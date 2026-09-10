@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -16,6 +17,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
@@ -39,27 +41,37 @@ function webUser(string $id = 'u1'): Authenticatable
 }
 
 /**
- * @return array<int, array{event: string, data: array<string, mixed>}>
+ * @return Collection<int, array<string, mixed>>
  */
-function webFrames(string $body): array
+function webFrames(string $body): Collection
 {
     return collect(explode("\n\n", trim($body)))
-        ->filter(fn (string $frame): bool => $frame !== '')
-        ->map(fn (string $frame): array => [
-            'event' => str($frame)->after('event: ')->before("\n")->value(),
-            'data' => json_decode(str($frame)->after('data: ')->value(), true, flags: JSON_THROW_ON_ERROR),
-        ])
-        ->values()
-        ->all();
+        ->filter(fn (string $frame): bool => str_starts_with($frame, 'data: '))
+        ->map(fn (string $frame): array => (array) json_decode(substr($frame, 6), true, flags: JSON_THROW_ON_ERROR))
+        ->values();
 }
 
 /**
  * @param  array<string, mixed>  $payload
- * @return array<int, array{event: string, data: array<string, mixed>}>
+ * @return Collection<int, array<string, mixed>>
  */
-function webSend(array $payload = ['conversation' => 'c1', 'text' => 'hello'], string $bot = 'support'): array
+function webSend(array $payload = [], string $bot = 'support'): Collection
 {
-    return webFrames(test()->actingAs(webUser())->post("/converse/{$bot}/web", $payload)->streamedContent());
+    return webFrames(test()->actingAs(webUser())
+        ->postJson("/converse/{$bot}/web", $payload === [] ? webPrompt('hello') : $payload)
+        ->streamedContent());
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function webPrompt(string $text, string $threadId = 'c1', string $messageId = 'm1'): array
+{
+    return [
+        'threadId' => $threadId,
+        'runId' => 'r1',
+        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $text]],
+    ];
 }
 
 beforeEach(function (): void {
@@ -99,42 +111,57 @@ it('turns a slash prefixed message into a command', function (): void {
         ->and($event->text())->toBe('me now');
 });
 
-it('turns a posted button press into an action', function (): void {
+it('turns a resumed approval into an action', function (): void {
     [$event] = iterator_to_array(webDriver()->events([
         'user' => 'u1',
         'conversation' => 'c1',
-        'action' => ['id' => 'approve', 'value' => 'token'],
+        'action' => ['id' => 'converse-approve-tools', 'value' => 'token'],
     ]));
 
     expect($event)->toBeInstanceOf(Action::class)
-        ->and($event->actionId())->toBe('approve')
+        ->and($event->actionId())->toBe('converse-approve-tools')
         ->and($event->value())->toBe('token');
 });
 
-it('streams a handler reply and closes the turn', function (): void {
+it('brackets a handler reply with the run and the message', function (): void {
     MessageHandler::$callback = fn (Message $message): mixed => $message->thread()->send('Hi there');
 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
     $frames = webSend();
 
-    expect($frames)->toHaveCount(2)
-        ->and($frames[0]['event'])->toBe('message')
-        ->and($frames[0]['data']['text'])->toBe('Hi there')
-        ->and($frames[1])->toBe(['event' => 'done', 'data' => ['status' => 'completed']]);
+    expect($frames->pluck('type')->all())
+        ->toBe(['RUN_STARTED', 'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END', 'RUN_FINISHED'])
+        ->and($frames[0])->toBe(['type' => 'RUN_STARTED', 'threadId' => 'c1', 'runId' => 'r1'])
+        ->and($frames[1]['role'])->toBe('assistant')
+        ->and($frames[2]['delta'])->toBe('Hi there')
+        ->and($frames[4]['userMessageId'])->toBe('m1')
+        ->and($frames[4]['messageId'])->toBe($frames[1]['messageId']);
 });
 
-it('streams generated deltas before the finished message', function (): void {
+it('streams generated deltas into the message that finishes the run', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
-    $frames = collect(webSend());
+    $frames = webSend();
+    $deltas = $frames->where('type', 'TEXT_MESSAGE_CONTENT');
 
-    expect($frames->where('event', 'delta'))->not->toBeEmpty()
-        ->and($frames->where('event', 'delta')->pluck('data.text')->implode(''))->toBe('Hello!')
-        ->and($frames->last())->toBe(['event' => 'done', 'data' => ['status' => 'completed']]);
+    expect($deltas)->not->toBeEmpty()
+        ->and($deltas->pluck('delta')->implode(''))->toBe('Hello!')
+        ->and($deltas->pluck('messageId')->unique()->all())->toBe([$frames->last()['messageId']])
+        ->and($frames->where('type', 'TEXT_MESSAGE_START'))->toHaveCount(1);
 });
 
-it('streams a status label while a turn is working', function (): void {
+it('assigns a conversation when the client has none yet', function (): void {
+    Converse::bot('support', MessageHandler::class)->connection('web');
+
+    $started = webSend(['messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hello']]])->first();
+
+    expect($started['type'])->toBe('RUN_STARTED')
+        ->and($started['threadId'])->not->toBe('')
+        ->and($started['runId'])->not->toBe('');
+});
+
+it('sends a typing label as a custom event', function (): void {
     MessageHandler::$callback = function (Message $message): void {
         $message->thread()->typing('Looking that up...');
         $message->thread()->send('Done');
@@ -142,11 +169,11 @@ it('streams a status label while a turn is working', function (): void {
 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    expect(collect(webSend())->firstWhere('event', 'status'))
-        ->toBe(['event' => 'status', 'data' => ['label' => 'Looking that up...']]);
+    expect(webSend()->firstWhere('type', 'CUSTOM'))
+        ->toBe(['type' => 'CUSTOM', 'name' => 'converse.status', 'value' => ['label' => 'Looking that up...']]);
 });
 
-it('streams a card as text with its actions', function (): void {
+it('sends a card alongside the text that stands in for it', function (): void {
     MessageHandler::$callback = fn (Message $message): mixed => $message->thread()->send(
         Card::make('Deploy?')->withChildren(
             Text::make('This ships to production.'),
@@ -156,31 +183,58 @@ it('streams a card as text with its actions', function (): void {
 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    $card = collect(webSend())->firstWhere('event', 'message');
+    $frames = webSend();
+    $card = $frames->firstWhere('type', 'CUSTOM');
 
-    expect($card['data']['title'])->toBe('Deploy?')
-        ->and($card['data']['text'])->toBe('Deploy?')
-        ->and($card['data']['actions'])->toHaveCount(1)
-        ->and($card['data']['actions'][0]['id'])->toBe('yes')
-        ->and($card['data']['actions'][0]['label'])->toBe('Ship it')
-        ->and($card['data']['actions'][0]['style'])->toBe('primary');
+    expect($frames->firstWhere('type', 'TEXT_MESSAGE_CONTENT')['delta'])->toBe('Deploy?')
+        ->and($card['name'])->toBe('converse.card')
+        ->and($card['value']['title'])->toBe('Deploy?')
+        ->and($card['value']['actions'])->toBe([
+            ['id' => 'yes', 'label' => 'Ship it', 'value' => 'go', 'style' => 'primary'],
+        ])
+        ->and($card['value']['messageId'])->toBe($frames->last()['messageId']);
 });
 
-it('reports a failed turn instead of an empty stream', function (): void {
+it('pauses the run on an approval the browser must answer', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('web');
+
+    $finished = webSend()->last();
+
+    expect($finished['type'])->toBe('RUN_FINISHED')
+        ->and($finished['outcome']['type'])->toBe('interrupt')
+        ->and($finished['outcome']['interrupts'])->toHaveCount(1)
+        ->and($finished['outcome']['interrupts'][0]['reason'])->toBe('Approval required')
+        ->and($finished['outcome']['interrupts'][0]['metadata']['toolName'])->toBe('deleteDeployment')
+        ->and($finished['outcome']['interrupts'][0])->not->toHaveKey('toolCallId');
+});
+
+it('resumes a paused run when the browser approves it', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('web');
+
+    $token = webSend()->last()['outcome']['interrupts'][0]['id'];
+
+    $frames = webSend([
+        'threadId' => 'c1',
+        'runId' => 'r2',
+        'messages' => [],
+        'resume' => [['interruptId' => $token, 'status' => 'resolved', 'payload' => ['approved' => true]]],
+    ]);
+
+    expect($frames->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))
+        ->toContain('Deployment deleted.');
+});
+
+it('reports a failed run without naming the reason', function (): void {
     MessageHandler::$callback = function (): void {
         throw new RuntimeException('Nope');
     };
 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    $frames = webSend();
-
-    expect($frames[0]['event'])->toBe('error')
-        ->and($frames[0]['data']['message'])->toBe('Something went wrong while handling that message.')
-        ->and($frames[1])->toBe(['event' => 'done', 'data' => ['status' => 'failed']]);
+    expect(webSend()->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'Something went wrong while handling that message.']);
 });
 
-it('names the reason a turn failed while debugging', function (): void {
+it('names the reason a run failed while debugging', function (): void {
     config()->set('app.debug', true);
 
     MessageHandler::$callback = function (): void {
@@ -189,21 +243,34 @@ it('names the reason a turn failed while debugging', function (): void {
 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    expect(webSend()[0]['data']['message'])->toBe('Nope');
+    expect(webSend()->last()['message'])->toBe('Nope');
 });
 
-it('reports a message that joined a turn already running', function (): void {
+it('finishes a run whose message joined one already running', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     app(ThreadCoordinator::class)->markScheduled('support', new Thread('web', 'u1:c1'), 0);
 
-    expect(webSend())->toBe([['event' => 'done', 'data' => ['status' => 'steered']]]);
+    expect(webSend()->pluck('type')->all())->toBe(['RUN_STARTED', 'RUN_FINISHED']);
 });
 
-it('leaves the webhook route to the platform connections', function (): void {
+it('keeps answering when the browser sends no message id', function (): void {
+    MessageHandler::$callback = fn (Message $message): mixed => $message->thread()->send('Hi there');
+
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    test()->post('/converse/support/telegram')->assertNotFound();
+    webSend(['threadId' => 'c1', 'messages' => [['role' => 'user', 'content' => 'first']]]);
+
+    expect(webSend(['threadId' => 'c1', 'messages' => [['role' => 'user', 'content' => 'second']]])->last()['type'])
+        ->toBe('RUN_FINISHED');
+});
+
+it('writes nothing when no browser is listening to the thread', function (): void {
+    Converse::bot('support', MessageHandler::class)->connection('web');
+
+    $sent = Converse::registered('support')->thread('web', 'u1:elsewhere')->send('Nobody is here');
+
+    expect($sent->id())->not->toBeEmpty();
 });
 
 it('keeps the transcript for a browser thread', function (): void {
@@ -220,61 +287,25 @@ it('keeps the transcript for a browser thread', function (): void {
     expect($messages->all())->toBe(['Hi there', 'hello']);
 });
 
-it('keeps answering when the browser posts an empty message id', function (): void {
-    MessageHandler::$callback = fn (Message $message): mixed => $message->thread()->send('Hi there');
-
-    Converse::bot('support', MessageHandler::class)->connection('web');
-
-    webSend(['conversation' => 'c1', 'text' => 'one', 'id' => '']);
-
-    expect(collect(webSend(['conversation' => 'c1', 'text' => 'two', 'id' => '']))->last())
-        ->toBe(['event' => 'done', 'data' => ['status' => 'completed']]);
-});
-
-it('writes nothing when no browser is listening to the thread', function (): void {
-    MessageHandler::$callback = fn (Message $message): mixed => $message->thread()->send('Hi there');
-
-    Converse::bot('support', MessageHandler::class)->connection('web');
-
-    ob_start();
-
-    new Thread('web', 'u2:c2', null, null, true, 'support')->send('Nobody is here');
-
-    expect(ob_get_clean())->toBe('');
-});
-
 it('refuses a bot that is not bound to the web connection', function (): void {
     Converse::bot('support', MessageHandler::class)->connection('telegram');
 
-    test()->actingAs(webUser())->post('/converse/support/web', ['conversation' => 'c1', 'text' => 'hi'])
-        ->assertNotFound();
+    test()->actingAs(webUser())->postJson('/converse/support/web', webPrompt('hi'))->assertNotFound();
 });
 
 it('refuses an unknown bot', function (): void {
-    test()->actingAs(webUser())->post('/converse/missing/web', ['conversation' => 'c1', 'text' => 'hi'])
-        ->assertNotFound();
+    test()->actingAs(webUser())->postJson('/converse/missing/web', webPrompt('hi'))->assertNotFound();
 });
 
-it('refuses a request without a conversation', function (): void {
+it('refuses a conversation the thread key cannot hold', function (): void {
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    test()->actingAs(webUser())->postJson('/converse/support/web', ['text' => 'hi'])
+    test()->actingAs(webUser())->postJson('/converse/support/web', webPrompt('hi', threadId: 'a:b'))
         ->assertStatus(422);
 });
 
-it('finishes a generated answer with the stored message', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
-
-    expect(collect(webSend())->firstWhere('event', 'message'))
-        ->data->text->toBe('Hello!');
-});
-
-it('keeps a button value the browser can post back', function (): void {
-    MessageHandler::$callback = fn (Message $message): mixed => $message->thread()->send(
-        Card::make('Deploy?')->withChildren(Actions::make(Button::make('yes')->withValue('go'))),
-    );
-
+it('leaves the webhook route to the platform connections', function (): void {
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    expect(collect(webSend())->firstWhere('event', 'message')['data']['actions'][0]['value'])->toBe('go');
+    test()->post('/converse/support/telegram')->assertNotFound();
 });

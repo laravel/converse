@@ -8,6 +8,8 @@ use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -102,12 +104,30 @@ class WebDriver extends Driver implements SupportsStreamMessages, SupportsUpdate
                 ? Container::getInstance()->make(CallbackRegistry::class)->register($content)
                 : $content;
 
-            $id = (string) Str::uuid();
+            $stream = $this->streamFor($thread);
+            $card = $content instanceof Card ? CardRenderer::render($content) : null;
 
-            $this->send($thread, 'message', ['id' => $id] + CardRenderer::render($content));
-
-            return new SentMessage($thread, $id);
+            return new SentMessage($thread, $stream?->deliver($this->fallback($content), $card) ?? (string) Str::uuid());
         });
+    }
+
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        $tool = $approval->tools()->first();
+
+        $this->streamFor($thread)?->interrupt(array_filter([
+            'id' => $approval->token(),
+            'reason' => $approval->summary(),
+            'message' => $tool?->reason(),
+            'metadata' => array_filter([
+                'kind' => 'tool_approval',
+                'toolName' => $tool?->name(),
+                'input' => $tool?->arguments(),
+                'tools' => $approval->tools()->map(fn (ApprovalTool $each): array => $each->toArray())->all(),
+            ], fn (mixed $value): bool => $value !== null && $value !== []),
+        ], fn (mixed $value): bool => $value !== null));
+
+        return new SentMessage($thread, $approval->token());
     }
 
     public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
@@ -115,24 +135,24 @@ class WebDriver extends Driver implements SupportsStreamMessages, SupportsUpdate
         $label = $status instanceof ThreadStatus ? $status->value : $status ?? ThreadStatus::Thinking->value;
 
         if ($label !== '') {
-            $this->send($thread, 'status', ['label' => $label]);
+            $this->streamFor($thread)?->custom('converse.status', ['label' => $label]);
         }
     }
 
     public function streamMessage(Thread $thread, string $delta): void
     {
-        $this->send($thread, 'delta', ['text' => $delta]);
+        $this->streamFor($thread)?->delta($delta);
     }
 
-    /**
-     * @param  array<string, mixed>  $data
-     */
-    protected function send(Thread $thread, string $event, array $data): void
+    protected function fallback(Card|Markdown|string $content): string
+    {
+        return $content instanceof Card ? $content->fallbackText() : (string) $content;
+    }
+
+    protected function streamFor(Thread $thread): ?WebStream
     {
         $stream = Container::getInstance()->make(WebStream::class);
 
-        if ($stream->owns($thread)) {
-            $stream->send($event, $data);
-        }
+        return $stream->owns($thread) ? $stream : null;
     }
 }

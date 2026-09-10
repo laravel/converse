@@ -16,6 +16,9 @@
     - [Listing Bots](#listing-bots)
 - [Talking From the Terminal](#talking-from-the-terminal)
 - [Talking From the Browser](#talking-from-the-browser)
+    - [The Chat Endpoint](#the-chat-endpoint)
+    - [Approvals](#approvals)
+    - [Cards and Status](#cards-and-status)
 - [Bot Events](#bot-events)
     - [Messages](#messages)
     - [Commands](#commands)
@@ -413,7 +416,7 @@ Whatever you type reaches your bot as a direct message, and the bot's replies ar
 
 ## Talking From the Browser
 
-Bots bound to the `web` connection answer over [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events), so a browser, a terminal client, or any HTTP client may talk to them without Slack or Telegram. Bind the connection to your bot to expose it:
+Bots bound to the `web` connection answer over [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events), so a browser or any HTTP client may talk to them without Slack or Telegram. The reply streams as it is generated. Bind the connection to expose the bot:
 
 ```php
 use Laravel\Converse\Facades\Converse;
@@ -421,37 +424,49 @@ use Laravel\Converse\Facades\Converse;
 Converse::agent('support', SupportAgent::class)->connection('web');
 ```
 
-That bot now answers `POST /converse/support/web`. Post a conversation name along with the message:
+That bot now answers `POST /converse/support/web`, speaking the [AG-UI protocol](https://github.com/laravel/chat), so [`@laravel/chat-vue`](https://www.npmjs.com/package/@laravel/chat-vue) and [`@laravel/chat-react`](https://www.npmjs.com/package/@laravel/chat-react) drive it with no server code of your own:
 
-```shell
-curl -N -X POST https://your-app.test/converse/support/web \
-    -H "Accept: text/event-stream" \
-    -d "conversation=general" \
-    -d "text=How do I reset my password?"
+```tsx
+import { Chat } from '@laravel/chat-react';
+
+<Chat agent={{ endpoint: '/converse/support/web' }}>
+    {({ messages, send, status }) => (
+        // ...
+    )}
+</Chat>
 ```
 
-The request stays open while the turn runs and the reply arrives as it is generated:
+### The Chat Endpoint
 
-```
-event: status
-data: {"label":"Running search_docs..."}
+Post the conversation, the run, and the newest message. Only the newest message travels, since Converse already stores the rest:
 
-event: delta
-data: {"text":"You may reset"}
-
-event: delta
-data: {"text":" your password from"}
-
-event: message
-data: {"id":"9d1f...","text":"You may reset your password from your profile."}
-
-event: done
-data: {"status":"completed"}
+```json
+{
+    "threadId": "c1",
+    "runId": "r1",
+    "messages": [{"id": "m1", "role": "user", "content": "How do I reset my password?"}]
+}
 ```
 
-A `delta` carries the next fragment of an agent's answer and a `message` carries a finished message, so treat the deltas you have gathered as a preview and replace them with the text of the `message` that follows. Every turn ends with exactly one `done`. Its `status` is `completed`, `failed` when the turn threw, or `steered` when the message joined a turn that was already running. A `failed` turn is preceded by an `error` event carrying the reason.
+Send an empty `threadId` to start a conversation. Converse assigns one and names it in the `RUN_STARTED` event, and the client sends that value from then on. A `threadId` may contain letters, numbers, dashes, and underscores.
 
-The signed-in user identifies the thread, so two people using the same conversation name never see each other's messages. The route is the only unsigned entry point Converse exposes: guard it with the `middleware` array of the connection, which is applied to the route:
+The response is a stream of AG-UI events:
+
+```
+data: {"type":"RUN_STARTED","threadId":"c1","runId":"r1"}
+
+data: {"type":"TEXT_MESSAGE_START","messageId":"9d1f...","role":"assistant"}
+
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"9d1f...","delta":"You may reset"}
+
+data: {"type":"TEXT_MESSAGE_END","messageId":"9d1f..."}
+
+data: {"type":"RUN_FINISHED","threadId":"c1","runId":"r1","messageId":"9d1f...","userMessageId":"m1"}
+```
+
+Every run begins with `RUN_STARTED` and ends with either `RUN_FINISHED` or `RUN_ERROR`. The `messageId` of a finished run is the id Converse stored, so a client may adopt it in place of the one it invented.
+
+The signed-in user identifies the thread, so two people who use the same `threadId` never see each other's messages. The route is the only unsigned entry point Converse exposes: guard it with the `middleware` array of the connection, which is applied to the route:
 
 ```php
 'web' => [
@@ -462,30 +477,63 @@ The signed-in user identifies the thread, so two people using the same conversat
 
 The default `web` group verifies CSRF tokens, so a browser must send its `X-CSRF-TOKEN` header and a client that cannot must be excluded from that middleware.
 
-A line beginning with a slash arrives as a [command](#commands), and posting an `action` presses one of the bot's own [card](#cards) buttons, which is how an [approval](#tool-approvals) is answered:
+### Approvals
 
-```shell
-curl -N -X POST https://your-app.test/converse/support/web \
-    -d "conversation=general" \
-    -d "action[id]=converse-approve-tools" \
-    -d "action[value]=9d1f..."
-```
-
-Cards reach the browser as their text along with the controls you may press:
+A run that needs a [tool approval](#tool-approvals) finishes with an interrupt rather than an answer:
 
 ```json
 {
-    "id": "9d1f...",
-    "title": "Deploy?",
-    "text": "Deploy?",
-    "actions": [
-        {"id": "yes", "label": "Ship it", "value": "go", "style": "primary"}
-    ]
+    "type": "RUN_FINISHED",
+    "outcome": {
+        "type": "interrupt",
+        "interrupts": [{
+            "id": "9f2c...",
+            "reason": "Approval required",
+            "metadata": {"kind": "tool_approval", "toolName": "deleteDeployment", "input": {}}
+        }]
+    }
 }
 ```
-Sending a second message while a turn is still streaming [steers](#steering) that turn rather than starting a new one, exactly as it does on Slack. The second request answers `{"status":"steered"}` and closes, and the revised reply continues on the stream that is already open, so leave it open until you receive its `done` event.
 
-Nothing is lost when a client disconnects: the turn finishes and the whole conversation is stored in your database, so a reloaded page may replay a thread through its [message history](#message-history).
+Answer it by posting the decision, which resumes the paused run:
+
+```json
+{
+    "threadId": "c1",
+    "runId": "r2",
+    "messages": [],
+    "resume": [{"interruptId": "9f2c...", "status": "resolved", "payload": {"approved": true}}]
+}
+```
+
+> [!NOTE]
+> Converse decides every tool in one approval together, so an approval is one interrupt however many tools it covers. Each of them is listed under `metadata.tools`.
+
+### Cards and Status
+
+A [card](#cards) reaches the browser twice: as the text that stands in for it, and as a `CUSTOM` event carrying the controls you may press:
+
+```json
+{
+    "type": "CUSTOM",
+    "name": "converse.card",
+    "value": {
+        "messageId": "9d1f...",
+        "title": "Deploy?",
+        "text": "Deploy?",
+        "actions": [{"id": "yes", "label": "Ship it", "value": "go", "style": "primary"}]
+    }
+}
+```
+
+A typing status arrives the same way, as `converse.status` with a `label`. Both reach `@laravel/chat` as `data-converse.card` and `data-converse.status` message parts, so a client that ignores them still renders the text.
+
+> [!NOTE]
+> The run happens inside the request rather than on your queue, so each conversation in flight holds a PHP worker until it finishes. Give the route its own PHP-FPM pool, or serve your application with [Octane](https://laravel.com/docs/octane), before you expect many conversations at once.
+
+Sending a second message while a run is still streaming [steers](#steering) the run that is already going, exactly as it does on Slack. The second request finishes with no message of its own, and the revised answer continues on the stream that is already open, so leave it open until you receive its `RUN_FINISHED`.
+
+Nothing is lost when a client disconnects: the run finishes and the whole conversation is stored in your database, so a reloaded page may replay a thread through its [message history](#message-history).
 
 ## Bot Events
 
