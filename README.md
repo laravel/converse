@@ -15,6 +15,7 @@
     - [Middleware](#middleware)
     - [Listing Bots](#listing-bots)
 - [Talking From the Terminal](#talking-from-the-terminal)
+- [Talking From the Browser](#talking-from-the-browser)
 - [Bot Events](#bot-events)
     - [Messages](#messages)
     - [Commands](#commands)
@@ -99,8 +100,15 @@ Every chat platform your bots use is configured as a "connection" in the `connec
         'bot_username' => env('TELEGRAM_BOT_USERNAME'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
     ],
+
+    'web' => [
+        'driver' => 'web',
+        'middleware' => ['web', 'auth'],
+    ],
 ],
 ```
+
+The `terminal` and `web` connections need no credentials: they let you talk to a bot [from your terminal](#talking-from-the-terminal) and [from a browser](#talking-from-the-browser).
 
 ### Slack
 
@@ -402,6 +410,82 @@ php artisan converse:chat support
 ```
 
 Whatever you type reaches your bot as a direct message, and the bot's replies are printed as they are sent, including its typing status and the name of each tool an [agent](#ai-agents) runs. A line beginning with a slash arrives as a [command](#commands) instead, so `/help` reaches your `handleCommand` method. Type `exit` to leave.
+
+## Talking From the Browser
+
+Bots bound to the `web` connection answer over [server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events), so a browser, a terminal client, or any HTTP client may talk to them without Slack or Telegram. Bind the connection to your bot to expose it:
+
+```php
+use Laravel\Converse\Facades\Converse;
+
+Converse::agent('support', SupportAgent::class)->connection('web');
+```
+
+That bot now answers `POST /converse/support/web`. Post a conversation name along with the message:
+
+```shell
+curl -N -X POST https://your-app.test/converse/support/web \
+    -H "Accept: text/event-stream" \
+    -d "conversation=general" \
+    -d "text=How do I reset my password?"
+```
+
+The request stays open while the turn runs and the reply arrives as it is generated:
+
+```
+event: status
+data: {"label":"Running search_docs..."}
+
+event: delta
+data: {"text":"You may reset"}
+
+event: delta
+data: {"text":" your password from"}
+
+event: message
+data: {"id":"9d1f...","text":"You may reset your password from your profile."}
+
+event: done
+data: {"status":"completed"}
+```
+
+A `delta` carries the next fragment of an agent's answer and a `message` carries a finished message, so treat the deltas you have gathered as a preview and replace them with the text of the `message` that follows. Every turn ends with exactly one `done`. Its `status` is `completed`, `failed` when the turn threw, or `steered` when the message joined a turn that was already running. A `failed` turn is preceded by an `error` event carrying the reason.
+
+The signed-in user identifies the thread, so two people using the same conversation name never see each other's messages. The route is the only unsigned entry point Converse exposes: guard it with the `middleware` array of the connection, which is applied to the route:
+
+```php
+'web' => [
+    'driver' => 'web',
+    'middleware' => ['web', 'auth'],
+],
+```
+
+The default `web` group verifies CSRF tokens, so a browser must send its `X-CSRF-TOKEN` header and a client that cannot must be excluded from that middleware.
+
+A line beginning with a slash arrives as a [command](#commands), and posting an `action` presses one of the bot's own [card](#cards) buttons, which is how an [approval](#tool-approvals) is answered:
+
+```shell
+curl -N -X POST https://your-app.test/converse/support/web \
+    -d "conversation=general" \
+    -d "action[id]=converse-approve-tools" \
+    -d "action[value]=9d1f..."
+```
+
+Cards reach the browser as their text along with the controls you may press:
+
+```json
+{
+    "id": "9d1f...",
+    "title": "Deploy?",
+    "text": "Deploy?",
+    "actions": [
+        {"id": "yes", "label": "Ship it", "value": "go", "style": "primary"}
+    ]
+}
+```
+Sending a second message while a turn is still streaming [steers](#steering) that turn rather than starting a new one, exactly as it does on Slack. The second request answers `{"status":"steered"}` and closes, and the revised reply continues on the stream that is already open, so leave it open until you receive its `done` event.
+
+Nothing is lost when a client disconnects: the turn finishes and the whole conversation is stored in your database, so a reloaded page may replay a thread through its [message history](#message-history).
 
 ## Bot Events
 

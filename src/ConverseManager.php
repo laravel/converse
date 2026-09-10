@@ -8,6 +8,7 @@ use Illuminate\Support\MultipleInstanceManager;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
 use Laravel\Converse\Models\Thread;
@@ -97,5 +98,13 @@ class ConverseManager extends MultipleInstanceManager
     protected function createTerminalDriver(array $config): TerminalDriver
     {
         return new TerminalDriver($config);
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function createWebDriver(array $config): WebDriver
+    {
+        return new WebDriver($config);
     }
 }

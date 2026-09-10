@@ -40,7 +40,9 @@ abstract class Action
      */
     protected function optionalDriverFor(Thread $thread, string $contract): ?Driver
     {
-        return $thread->driver() instanceof $contract ? $thread->driver() : null;
+        $driver = $thread->driver();
+
+        return $driver instanceof $contract ? $driver : null;
     }
 
     /**

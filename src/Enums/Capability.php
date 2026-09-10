@@ -18,6 +18,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsStreamMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 
 enum Capability: string
@@ -48,6 +49,8 @@ enum Capability: string
 
     case SendEphemeralMessage = 'send-ephemeral-message';
 
+    case StreamMessage = 'stream-message';
+
     case UpdateStatus = 'update-status';
 
     /**
@@ -70,6 +73,7 @@ enum Capability: string
             self::SendAttachment => SupportsSendAttachments::class,
             self::SendEphemeralMessage => SupportsSendEphemeralMessages::class,
             self::UpdateStatus => SupportsUpdateStatuses::class,
+            self::StreamMessage => SupportsStreamMessages::class,
         };
     }
 
@@ -102,6 +106,7 @@ enum Capability: string
             self::RemoveReaction => 'removing reactions',
             self::SendAttachment => 'sending attachments',
             self::SendEphemeralMessage => 'ephemeral messages',
+            self::StreamMessage => 'streaming replies',
             self::UpdateStatus => 'typing indicators',
         };
     }

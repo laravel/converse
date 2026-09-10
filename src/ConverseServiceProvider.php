@@ -17,6 +17,7 @@ use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Http\Controllers\WebController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
@@ -58,6 +59,10 @@ class ConverseServiceProvider extends ServiceProvider
         if ($this->app->routesAreCached()) {
             return;
         }
+
+        Route::post('/converse/{bot}/web', WebController::class)
+            ->middleware(config()->array('converse.connections.web.middleware'))
+            ->name('converse.web');
 
         Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
     }

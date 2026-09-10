@@ -11,6 +11,10 @@ return [
     | bots use. Each entry names a connection along with its own credentials,
     | and a single platform may appear multiple times with its own tokens.
     |
+    | The "web" connection answers browsers over server-sent events instead of
+    | a signed webhook, so its middleware is the only thing standing in front
+    | of your bots: the person it authenticates is the person it answers.
+    |
     */
 
     'connections' => [
@@ -25,6 +29,11 @@ return [
             'bot_token' => env('TELEGRAM_BOT_TOKEN'),
             'bot_username' => env('TELEGRAM_BOT_USERNAME'),
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        ],
+
+        'web' => [
+            'driver' => 'web',
+            'middleware' => ['web', 'auth'],
         ],
 
     ],

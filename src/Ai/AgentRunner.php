@@ -27,6 +27,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
@@ -251,6 +252,7 @@ class AgentRunner
         $text = '';
         $checkedAt = microtime(true);
         $typedAt = null;
+        $streams = $thread->supports(Capability::StreamMessage);
 
         foreach ($stream as $event) {
             if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= static::TYPING_INTERVAL)) {
@@ -259,7 +261,12 @@ class AgentRunner
                 $thread->updateStatus("Running {$event->toolCall->name}...");
             }
 
-            $text .= $adapter->text($event);
+            $delta = $adapter->text($event);
+            $text .= $delta;
+
+            if ($streams && $delta !== '') {
+                $thread->stream($delta);
+            }
 
             if (microtime(true) - $checkedAt >= static::STEER_INTERVAL) {
                 $checkedAt = microtime(true);

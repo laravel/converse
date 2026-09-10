@@ -24,6 +24,7 @@ use Laravel\Converse\Actions\ResolveApprovalAction;
 use Laravel\Converse\Actions\SendAttachmentAction;
 use Laravel\Converse\Actions\SendEphemeralMessageAction;
 use Laravel\Converse\Actions\SendMessageAction;
+use Laravel\Converse\Actions\StreamMessageAction;
 use Laravel\Converse\Actions\SubscribeAction;
 use Laravel\Converse\Actions\UnsubscribeAction;
 use Laravel\Converse\Actions\UpdateStatusAction;
@@ -179,6 +180,11 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function send(Card|Markdown|string $content): SentMessage
     {
         return Container::getInstance()->make(SendMessageAction::class)->handle($this, $content);
+    }
+
+    public function stream(string $delta): void
+    {
+        Container::getInstance()->make(StreamMessageAction::class)->handle($this, $delta);
     }
 
     public function prompt(string $prompt, ?string $key = null): void
