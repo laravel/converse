@@ -13,9 +13,14 @@ class WebStream
 
     protected ?string $delivered = null;
 
+    protected ?string $streamed = null;
+
     protected int $step = 0;
 
-    /** @var array<string, mixed> */
+    /** @var array<string, string> */
+    protected array $provider = [];
+
+    /** @var array<string, int> */
     protected array $usage = [];
 
     protected ?string $reason = null;
@@ -47,7 +52,7 @@ class WebStream
             'runId' => $this->runId,
             'messageId' => $this->delivered,
             'userMessageId' => $userMessageId,
-            'usage' => $this->usage === [] ? null : [$this->usage],
+            'usage' => $this->usage === [] ? null : [$this->provider + $this->usage],
             'metadata' => $this->reason === null ? null : ['finishReason' => $this->reason],
             'outcome' => $this->interrupts === [] ? null : ['type' => 'interrupt', 'interrupts' => $this->interrupts],
         ], fn (mixed $value): bool => $value !== null));
@@ -72,7 +77,8 @@ class WebStream
                 $this->start($id);
             }
 
-            $this->open = $id;
+            $this->streamed = $id;
+            $this->open = $event['type'] === 'TEXT_MESSAGE_END' ? null : $id;
         }
 
         $this->write($event);
@@ -84,21 +90,24 @@ class WebStream
      */
     protected function step(array $event): array
     {
-        if ($event['type'] === 'STEP_STARTED') {
-            $this->usage = array_filter([
+        if (($event['type'] ?? null) === 'STEP_STARTED') {
+            $this->provider = array_filter([
                 'provider' => $event['provider'] ?? null,
                 'model' => $event['model'] ?? null,
-            ] + $this->usage, fn (mixed $value): bool => $value !== null);
+            ], is_string(...)) + $this->provider;
 
             return ['type' => 'STEP_STARTED', 'stepName' => (string) ++$this->step];
         }
 
-        if ($event['type'] !== 'STEP_FINISHED') {
+        if (($event['type'] ?? null) !== 'STEP_FINISHED') {
             return $event;
         }
 
         $this->reason = is_string($event['finishReason'] ?? null) ? $event['finishReason'] : $this->reason;
-        $this->usage += is_array($event['usage'] ?? null) ? $event['usage'] : [];
+
+        foreach (is_array($event['usage'] ?? null) ? $event['usage'] : [] as $key => $value) {
+            $this->usage[(string) $key] = ($this->usage[$key] ?? 0) + (is_int($value) ? $value : 0);
+        }
 
         return ['type' => 'STEP_FINISHED', 'stepName' => (string) $this->step];
     }
@@ -108,13 +117,17 @@ class WebStream
      */
     public function deliver(string $text, ?array $card = null): string
     {
-        $id = $this->open;
+        $id = $this->streamed;
 
         if ($id === null) {
             $id = $this->begin();
+            $this->open = $id;
 
             $this->write(['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => $id, 'delta' => $text]);
-            $this->write(['type' => 'TEXT_MESSAGE_END', 'messageId' => $id]);
+        }
+
+        if ($this->open !== null) {
+            $this->write(['type' => 'TEXT_MESSAGE_END', 'messageId' => $this->open]);
         }
 
         if ($card !== null) {
@@ -122,6 +135,7 @@ class WebStream
         }
 
         $this->open = null;
+        $this->streamed = null;
 
         return $this->delivered = $id;
     }

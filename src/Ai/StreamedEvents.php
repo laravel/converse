@@ -7,7 +7,6 @@ namespace Laravel\Converse\Ai;
 use Laravel\Ai\Responses\Data;
 use Laravel\Ai\Responses\Data\UrlCitation;
 use Laravel\Ai\Streaming\Events\Citation;
-use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\ProviderToolEvent;
 use Laravel\Ai\Streaming\Events\ReasoningDelta;
 use Laravel\Ai\Streaming\Events\ReasoningEnd;
@@ -74,11 +73,6 @@ class StreamedEvents
             ],
             $event instanceof ToolCall => static::toolCall($event->toolCall),
             $event instanceof ToolResult => [static::toolResult($event)],
-            $event instanceof Error => [[
-                'type' => 'RUN_ERROR',
-                'message' => $event->message,
-                'code' => $event->type,
-            ]],
             $event instanceof Citation => static::citation($event),
             $event instanceof ProviderToolEvent => [[
                 'type' => 'CUSTOM',

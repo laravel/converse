@@ -192,6 +192,7 @@ it('reports a tool call and its result as the agent runs it', function (): void 
         'TOOL_CALL_RESULT',
         'TEXT_MESSAGE_START',
         'TEXT_MESSAGE_CONTENT',
+        'TEXT_MESSAGE_END',
         'RUN_FINISHED',
     ])
         ->and($frames->firstWhere('type', 'TOOL_CALL_START'))
@@ -233,6 +234,7 @@ it('streams every kind of event the agent produces', function (): void {
         'TEXT_MESSAGE_START',
         'TEXT_MESSAGE_CONTENT',
         'STEP_FINISHED',
+        'TEXT_MESSAGE_END',
         'RUN_FINISHED',
     ])
         ->and($frames->firstWhere('type', 'STEP_STARTED'))->toBe(['type' => 'STEP_STARTED', 'stepName' => '1'])
@@ -256,6 +258,33 @@ it('streams every kind of event the agent produces', function (): void {
             'reasoningTokens' => 0,
             'cachedInputTokens' => 0,
         ]]);
+});
+
+it('adds up the usage of every step the run took', function (): void {
+    StreamingAgent::$events = [
+        new StreamStart('start-1', 'openai', 'gpt-5', time()),
+        new TextDelta('delta-1', 'message', 'Looking.', time()),
+        new StreamEnd('end-1', 'tool_calls', new Usage(promptTokens: 12, completionTokens: 8), time()),
+        new StreamStart('start-2', 'openai', 'gpt-5', time()),
+        new TextDelta('delta-2', 'message', ' Done.', time()),
+        new StreamEnd('end-2', 'stop', new Usage(promptTokens: 5, completionTokens: 3), time()),
+    ];
+
+    Converse::agent('support', StreamingAgent::class)->connection('web');
+
+    $frames = webSend();
+    $finished = $frames->last();
+
+    expect($frames->where('type', 'STEP_STARTED')->pluck('stepName')->all())->toBe(['1', '2'])
+        ->and($frames->where('type', 'STEP_FINISHED')->pluck('stepName')->all())->toBe(['1', '2'])
+        ->and($finished['metadata'])->toBe(['finishReason' => 'stop'])
+        ->and($finished['usage'][0])->toMatchArray([
+            'provider' => 'openai',
+            'model' => 'gpt-5',
+            'inputTokens' => 17,
+            'outputTokens' => 11,
+            'totalTokens' => 28,
+        ]);
 });
 
 it('reports a rejected tool so its result never sits unanswered', function (): void {
