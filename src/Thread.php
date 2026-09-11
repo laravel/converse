@@ -182,9 +182,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return Container::getInstance()->make(SendMessageAction::class)->handle($this, $content);
     }
 
-    public function stream(string $delta): void
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    public function stream(array $event): void
     {
-        Container::getInstance()->make(StreamMessageAction::class)->handle($this, $delta);
+        Container::getInstance()->make(StreamMessageAction::class)->handle($this, $event);
     }
 
     public function prompt(string $prompt, ?string $key = null): void

@@ -261,12 +261,13 @@ class AgentRunner
                 $thread->updateStatus("Running {$event->toolCall->name}...");
             }
 
-            $delta = $adapter->text($event);
-            $text .= $delta;
-
-            if ($streams && $delta !== '') {
-                $thread->stream($delta);
+            if ($streams) {
+                foreach (StreamedEvents::parts($event) as $part) {
+                    $thread->stream($part);
+                }
             }
+
+            $text .= $adapter->text($event);
 
             if (microtime(true) - $checkedAt >= static::STEER_INTERVAL) {
                 $checkedAt = microtime(true);

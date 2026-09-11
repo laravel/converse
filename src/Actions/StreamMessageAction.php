@@ -9,11 +9,13 @@ use Laravel\Converse\Thread;
 
 class StreamMessageAction extends Action
 {
-    public function handle(Thread $thread, string $delta): void
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    public function handle(Thread $thread, array $event): void
     {
-        rescue(function () use ($thread, $delta): void {
-            $this->optionalDriverFor($thread, SupportsStreamMessages::class)
-                ?->streamMessage($thread, $delta);
+        rescue(function () use ($thread, $event): void {
+            $this->optionalDriverFor($thread, SupportsStreamMessages::class)?->stream($thread, $event);
         });
     }
 }

@@ -19,6 +19,7 @@
     - [The Chat Endpoint](#the-chat-endpoint)
     - [Approvals](#approvals)
     - [Cards and Status](#cards-and-status)
+    - [Agent Events](#agent-events)
 - [Bot Events](#bot-events)
     - [Messages](#messages)
     - [Commands](#commands)
@@ -527,6 +528,38 @@ A [card](#cards) reaches the browser twice: as the text that stands in for it, a
 ```
 
 A typing status arrives the same way, as `converse.status` with a `label`. Both reach `@laravel/chat` as `data-converse.card` and `data-converse.status` message parts, so a client that ignores them still renders the text.
+
+### Agent Events
+
+Everything an [agent](#ai-agents) streams reaches the browser, not only its answer. Reasoning arrives as `REASONING_MESSAGE_*`, each tool call as `TOOL_CALL_START`, `TOOL_CALL_ARGS`, and `TOOL_CALL_END`, and its outcome as `TOOL_CALL_RESULT`:
+
+```json
+{
+    "type": "TOOL_CALL_RESULT",
+    "messageId": "result-1",
+    "toolCallId": "tool-1",
+    "content": "Two pages.",
+    "role": "tool"
+}
+```
+
+A tool that was rejected or failed carries the reason in `metadata`, so a client never leaves the call waiting:
+
+```json
+{"metadata": {"error": "Rejected.", "denied": true}}
+```
+
+Each round trip to the provider is bracketed by `STEP_STARTED` and `STEP_FINISHED`, and the tokens it spent are reported on `RUN_FINISHED`:
+
+```json
+{
+    "type": "RUN_FINISHED",
+    "usage": [{"provider": "openai", "model": "gpt-5", "inputTokens": 12, "outputTokens": 8, "totalTokens": 20}],
+    "metadata": {"finishReason": "stop"}
+}
+```
+
+Citations arrive as a `citation` custom event, and a provider's own tools as `provider-tool`.
 
 > [!NOTE]
 > The run happens inside the request rather than on your queue, so each conversation in flight holds a PHP worker until it finishes. Give the route its own PHP-FPM pool, or serve your application with [Octane](https://laravel.com/docs/octane), before you expect many conversations at once.

@@ -5,6 +5,19 @@ declare(strict_types=1);
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Laravel\Ai\Responses\Data;
+use Laravel\Ai\Responses\Data\UrlCitation;
+use Laravel\Ai\Responses\Data\Usage;
+use Laravel\Ai\Streaming\Events\Citation;
+use Laravel\Ai\Streaming\Events\ProviderToolEvent;
+use Laravel\Ai\Streaming\Events\ReasoningDelta;
+use Laravel\Ai\Streaming\Events\ReasoningEnd;
+use Laravel\Ai\Streaming\Events\ReasoningStart;
+use Laravel\Ai\Streaming\Events\StreamEnd;
+use Laravel\Ai\Streaming\Events\StreamStart;
+use Laravel\Ai\Streaming\Events\TextDelta;
+use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Streaming\Events\ToolResult;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -19,6 +32,7 @@ use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
+use Laravel\Converse\Tests\Fixtures\StreamingAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 
@@ -76,6 +90,7 @@ function webPrompt(string $text, string $threadId = 'c1', string $messageId = 'm
 
 beforeEach(function (): void {
     MessageHandler::$callback = null;
+    StreamingAgent::$events = [];
     SupportAgent::fake(['Hello!']);
 });
 
@@ -148,7 +163,119 @@ it('streams generated deltas into the message that finishes the run', function (
     expect($deltas)->not->toBeEmpty()
         ->and($deltas->pluck('delta')->implode(''))->toBe('Hello!')
         ->and($deltas->pluck('messageId')->unique()->all())->toBe([$frames->last()['messageId']])
-        ->and($frames->where('type', 'TEXT_MESSAGE_START'))->toHaveCount(1);
+        ->and($frames->where('type', 'TEXT_MESSAGE_START'))->toHaveCount(1)
+        ->and($frames->where('type', 'TEXT_MESSAGE_END'))->toHaveCount(1);
+});
+
+it('reports a tool call and its result as the agent runs it', function (): void {
+    StreamingAgent::$events = [
+        new ToolCall('call', new Data\ToolCall('tool-1', 'searchDocs', ['query' => 'passwords']), time()),
+        new ToolResult(
+            'result',
+            new Data\ToolResult('tool-1', 'searchDocs', [], 'Two pages.', 'result-1'),
+            successful: true,
+            error: null,
+            timestamp: time(),
+        ),
+        new TextDelta('delta', 'message', 'Here you go.', time()),
+    ];
+
+    Converse::agent('support', StreamingAgent::class)->connection('web');
+
+    $frames = webSend();
+
+    expect($frames->pluck('type')->reject(fn (string $type): bool => $type === 'CUSTOM')->values()->all())->toBe([
+        'RUN_STARTED',
+        'TOOL_CALL_START',
+        'TOOL_CALL_ARGS',
+        'TOOL_CALL_END',
+        'TOOL_CALL_RESULT',
+        'TEXT_MESSAGE_START',
+        'TEXT_MESSAGE_CONTENT',
+        'RUN_FINISHED',
+    ])
+        ->and($frames->firstWhere('type', 'TOOL_CALL_START'))
+        ->toBe(['type' => 'TOOL_CALL_START', 'toolCallId' => 'tool-1', 'toolCallName' => 'searchDocs'])
+        ->and($frames->firstWhere('type', 'TOOL_CALL_ARGS')['delta'])->toBe('{"query":"passwords"}')
+        ->and($frames->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))->toBe('Here you go.');
+
+    $result = $frames->firstWhere('type', 'TOOL_CALL_RESULT');
+
+    expect($result['content'])->toBe('Two pages.')
+        ->and($result['messageId'])->toBe('result-1')
+        ->and($result)->not->toHaveKey('metadata');
+});
+
+it('streams every kind of event the agent produces', function (): void {
+    StreamingAgent::$events = [
+        new StreamStart('start', 'openai', 'gpt-5', time()),
+        new ReasoningStart('reason-start', 'reason-1', time()),
+        new ReasoningDelta('reason-delta', 'reason-1', 'Thinking it over.', time()),
+        new ReasoningEnd('reason-end', 'reason-1', time()),
+        new TextDelta('delta', 'message', 'Here you go.', time()),
+        new Citation('cite', 'message', new UrlCitation('https://laravel.com', 'Docs'), time()),
+        new ProviderToolEvent('provider', 'item-1', 'web_search', ['query' => 'passwords'], 'completed', time(), 'openai'),
+        new StreamEnd('end', 'stop', new Usage(promptTokens: 12, completionTokens: 8), time()),
+    ];
+
+    Converse::agent('support', StreamingAgent::class)->connection('web');
+
+    $frames = webSend();
+
+    expect($frames->pluck('type')->reject(fn (string $type): bool => $type === 'CUSTOM')->values()->all())->toBe([
+        'RUN_STARTED',
+        'STEP_STARTED',
+        'REASONING_START',
+        'REASONING_MESSAGE_START',
+        'REASONING_MESSAGE_CONTENT',
+        'REASONING_MESSAGE_END',
+        'REASONING_END',
+        'TEXT_MESSAGE_START',
+        'TEXT_MESSAGE_CONTENT',
+        'STEP_FINISHED',
+        'RUN_FINISHED',
+    ])
+        ->and($frames->firstWhere('type', 'STEP_STARTED'))->toBe(['type' => 'STEP_STARTED', 'stepName' => '1'])
+        ->and($frames->firstWhere('type', 'STEP_FINISHED'))->toBe(['type' => 'STEP_FINISHED', 'stepName' => '1'])
+        ->and($frames->firstWhere('type', 'REASONING_MESSAGE_CONTENT')['delta'])->toBe('Thinking it over.');
+
+    $custom = $frames->where('type', 'CUSTOM')->pluck('name');
+    $finished = $frames->last();
+
+    expect($custom)->toContain('citation')
+        ->and($custom)->toContain('provider-tool')
+        ->and($frames->firstWhere('name', 'citation')['value'])->toBe(['url' => 'https://laravel.com', 'title' => 'Docs'])
+        ->and($frames->firstWhere('name', 'provider-tool')['value']['type'])->toBe('web_search')
+        ->and($finished['metadata'])->toBe(['finishReason' => 'stop'])
+        ->and($finished['usage'])->toBe([[
+            'provider' => 'openai',
+            'model' => 'gpt-5',
+            'inputTokens' => 12,
+            'outputTokens' => 8,
+            'totalTokens' => 20,
+            'reasoningTokens' => 0,
+            'cachedInputTokens' => 0,
+        ]]);
+});
+
+it('reports a rejected tool so its result never sits unanswered', function (): void {
+    StreamingAgent::$events = [
+        new ToolResult(
+            'result',
+            new Data\ToolResult('tool-1', 'searchDocs', [], 'Rejected.', 'result-1', denied: true),
+            successful: false,
+            error: 'Rejected.',
+            timestamp: time(),
+            denied: true,
+        ),
+    ];
+
+    Converse::agent('support', StreamingAgent::class)->connection('web');
+
+    $result = webSend()->firstWhere('type', 'TOOL_CALL_RESULT');
+
+    expect($result['content'])->toBe('Rejected.')
+        ->and($result['metadata'])->toBe(['error' => 'Rejected.', 'denied' => true]);
 });
 
 it('assigns a conversation when the client has none yet', function (): void {

@@ -139,9 +139,12 @@ class WebDriver extends Driver implements SupportsStreamMessages, SupportsUpdate
         }
     }
 
-    public function streamMessage(Thread $thread, string $delta): void
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    public function stream(Thread $thread, array $event): void
     {
-        $this->streamFor($thread)?->delta($delta);
+        $this->streamFor($thread)?->part($event);
     }
 
     protected function fallback(Card|Markdown|string $content): string

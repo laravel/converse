@@ -8,5 +8,8 @@ use Laravel\Converse\Thread;
 
 interface SupportsStreamMessages extends Driver
 {
-    public function streamMessage(Thread $thread, string $delta): void;
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    public function stream(Thread $thread, array $event): void;
 }

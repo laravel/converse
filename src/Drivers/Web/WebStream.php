@@ -13,6 +13,13 @@ class WebStream
 
     protected ?string $delivered = null;
 
+    protected int $step = 0;
+
+    /** @var array<string, mixed> */
+    protected array $usage = [];
+
+    protected ?string $reason = null;
+
     /** @var array<int, array<string, mixed>> */
     protected array $interrupts = [];
 
@@ -40,6 +47,8 @@ class WebStream
             'runId' => $this->runId,
             'messageId' => $this->delivered,
             'userMessageId' => $userMessageId,
+            'usage' => $this->usage === [] ? null : [$this->usage],
+            'metadata' => $this->reason === null ? null : ['finishReason' => $this->reason],
             'outcome' => $this->interrupts === [] ? null : ['type' => 'interrupt', 'interrupts' => $this->interrupts],
         ], fn (mixed $value): bool => $value !== null));
     }
@@ -49,9 +58,49 @@ class WebStream
         $this->write(['type' => 'RUN_ERROR', 'message' => $message]);
     }
 
-    public function delta(string $delta): void
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    public function part(array $event): void
     {
-        $this->write(['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => $this->open ??= $this->begin(), 'delta' => $delta]);
+        $event = $this->step($event);
+
+        $id = $event['messageId'] ?? null;
+
+        if (is_string($id) && in_array($event['type'] ?? null, ['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END'], true)) {
+            if ($this->open !== $id && $event['type'] !== 'TEXT_MESSAGE_START') {
+                $this->start($id);
+            }
+
+            $this->open = $id;
+        }
+
+        $this->write($event);
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     * @return array<string, mixed>
+     */
+    protected function step(array $event): array
+    {
+        if ($event['type'] === 'STEP_STARTED') {
+            $this->usage = array_filter([
+                'provider' => $event['provider'] ?? null,
+                'model' => $event['model'] ?? null,
+            ] + $this->usage, fn (mixed $value): bool => $value !== null);
+
+            return ['type' => 'STEP_STARTED', 'stepName' => (string) ++$this->step];
+        }
+
+        if ($event['type'] !== 'STEP_FINISHED') {
+            return $event;
+        }
+
+        $this->reason = is_string($event['finishReason'] ?? null) ? $event['finishReason'] : $this->reason;
+        $this->usage += is_array($event['usage'] ?? null) ? $event['usage'] : [];
+
+        return ['type' => 'STEP_FINISHED', 'stepName' => (string) $this->step];
     }
 
     /**
@@ -59,14 +108,14 @@ class WebStream
      */
     public function deliver(string $text, ?array $card = null): string
     {
-        $streamed = $this->open !== null;
-        $id = $this->open ?? $this->begin();
+        $id = $this->open;
 
-        if (! $streamed) {
+        if ($id === null) {
+            $id = $this->begin();
+
             $this->write(['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => $id, 'delta' => $text]);
+            $this->write(['type' => 'TEXT_MESSAGE_END', 'messageId' => $id]);
         }
-
-        $this->write(['type' => 'TEXT_MESSAGE_END', 'messageId' => $id]);
 
         if ($card !== null) {
             $this->custom('converse.card', ['messageId' => $id] + $card);
@@ -97,9 +146,19 @@ class WebStream
     {
         $id = (string) Str::uuid();
 
-        $this->write(['type' => 'TEXT_MESSAGE_START', 'messageId' => $id, 'role' => 'assistant']);
+        $this->start($id);
 
         return $id;
+    }
+
+    protected function start(string $id): void
+    {
+        $this->write(['type' => 'TEXT_MESSAGE_START', 'messageId' => $id, 'role' => 'assistant']);
+    }
+
+    protected function json(mixed $value): string
+    {
+        return (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     /**
@@ -107,7 +166,7 @@ class WebStream
      */
     protected function write(array $event): void
     {
-        echo 'data: '.json_encode($event, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
+        echo 'data: '.$this->json($event)."\n\n";
 
         if (ob_get_level() > 0) {
             ob_flush();
