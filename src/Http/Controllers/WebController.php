@@ -8,8 +8,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Drivers\Web\WebStream;
+use Laravel\Converse\Thread;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -17,7 +19,7 @@ class WebController
 {
     protected const string FAILURE_MESSAGE = 'Something went wrong while handling that message.';
 
-    public function __construct(protected BotRegistrar $registrar) {}
+    public function __construct(protected BotRegistrar $registrar, protected ThreadCoordinator $coordinator) {}
 
     public function __invoke(Request $request, string $bot): StreamedResponse
     {
@@ -39,7 +41,7 @@ class WebController
             'resume.*.payload.approved' => ['nullable', 'boolean'],
         ]);
 
-        $payload = $this->payload($request, (string) $user);
+        $payload = $this->payload($request, (string) $user, $bot);
 
         return response()->stream(fn (): null => $this->talk($bot, $payload), 200, [
             'Content-Type' => 'text/event-stream',
@@ -52,20 +54,21 @@ class WebController
     /**
      * @return array<string, mixed>
      */
-    protected function payload(Request $request, string $user): array
+    protected function payload(Request $request, string $user, string $bot): array
     {
         $prompt = collect($request->array('messages'))
             ->last(fn (mixed $message): bool => is_array($message) && ($message['role'] ?? 'user') === 'user');
 
         $prompt = is_array($prompt) ? $prompt : [];
+        $conversation = $this->identifier($request->string('threadId')->trim()->value());
 
         return array_filter([
             'user' => $user,
-            'conversation' => $this->identifier($request->string('threadId')->trim()->value()),
+            'conversation' => $conversation,
             'run' => $this->identifier($request->string('runId')->trim()->value()),
             'id' => $this->identifier(is_string($prompt['id'] ?? null) ? $prompt['id'] : ''),
             'text' => (string) ($prompt['content'] ?? ''),
-            'action' => $this->decision($request),
+            'action' => $this->decision($request, $bot, $user, $conversation),
         ], fn (mixed $value): bool => $value !== null);
     }
 
@@ -77,7 +80,7 @@ class WebController
     /**
      * @return array{id: string, value: string}|null
      */
-    protected function decision(Request $request): ?array
+    protected function decision(Request $request, string $bot, string $user, string $conversation): ?array
     {
         $entry = collect($request->array('resume'))->first(fn (mixed $entry): bool => is_array($entry));
 
@@ -89,8 +92,17 @@ class WebController
 
         return [
             'id' => $approved ? Approval::APPROVE_ACTION : Approval::REJECT_ACTION,
-            'value' => $entry['interruptId'],
+            'value' => $this->token($bot, $user, $conversation) ?? $entry['interruptId'],
         ];
+    }
+
+    protected function token(string $bot, string $user, string $conversation): ?string
+    {
+        return $this->coordinator->pendingApproval($bot, new Thread(
+            WebDriver::CONNECTION,
+            WebDriver::channel($user, $conversation),
+            directMessage: true,
+        ));
     }
 
     /**

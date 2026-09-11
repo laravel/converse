@@ -361,7 +361,7 @@ it('pauses the run on an approval the browser must answer', function (): void {
         ->and($finished['outcome']['interrupts'])->toHaveCount(1)
         ->and($finished['outcome']['interrupts'][0]['reason'])->toBe('Approval required')
         ->and($finished['outcome']['interrupts'][0]['metadata']['toolName'])->toBe('deleteDeployment')
-        ->and($finished['outcome']['interrupts'][0])->not->toHaveKey('toolCallId');
+        ->and($finished['outcome']['interrupts'][0]['toolCallId'])->toBe('tool-1');
 });
 
 it('resumes a paused run when the browser approves it', function (): void {
@@ -378,6 +378,38 @@ it('resumes a paused run when the browser approves it', function (): void {
 
     expect($frames->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))
         ->toContain('Deployment deleted.');
+});
+
+it('resumes a paused run the browser answered by tool call', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('web');
+
+    $call = webSend()->last()['outcome']['interrupts'][0]['toolCallId'];
+
+    $frames = webSend([
+        'threadId' => 'c1',
+        'runId' => 'r2',
+        'messages' => [],
+        'resume' => [['interruptId' => $call, 'status' => 'resolved', 'payload' => ['approved' => true]]],
+    ]);
+
+    expect($frames->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))
+        ->toContain('Deployment deleted.');
+});
+
+it('answers a resolved approval without echoing the decision', function (): void {
+    Converse::agent('support', ApprovalAgent::class)->connection('web');
+
+    $token = webSend()->last()['outcome']['interrupts'][0]['id'];
+
+    $frames = webSend([
+        'threadId' => 'c1',
+        'runId' => 'r2',
+        'messages' => [],
+        'resume' => [['interruptId' => $token, 'status' => 'resolved', 'payload' => ['approved' => true]]],
+    ]);
+
+    expect($frames->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))
+        ->toBe('Deployment deleted.');
 });
 
 it('reports a failed run without naming the reason', function (): void {

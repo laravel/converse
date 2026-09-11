@@ -117,6 +117,7 @@ class WebDriver extends Driver implements SupportsStreamMessages, SupportsUpdate
 
         $this->streamFor($thread)?->interrupt(array_filter([
             'id' => $approval->token(),
+            'toolCallId' => $tool?->id(),
             'reason' => $approval->summary(),
             'message' => $tool?->reason(),
             'metadata' => array_filter([
@@ -128,6 +129,14 @@ class WebDriver extends Driver implements SupportsStreamMessages, SupportsUpdate
         ], fn (mixed $value): bool => $value !== null));
 
         return new SentMessage($thread, $approval->token());
+    }
+
+    /**
+     * @param  array<string, bool>  $decisions
+     */
+    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
+    {
+        return $request;
     }
 
     public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
