@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
@@ -16,6 +17,7 @@ use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 
 beforeEach(function (): void {
@@ -128,4 +130,56 @@ it('runs a queued handler turn on a worker', function (): void {
 
     expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'From the worker.'])
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
+});
+
+it("stores the user message as processed beside the handler's reply", function (): void {
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('Hello!');
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler();
+
+    $rows = Laravel\Converse\Models\Message::query()->orderBy('id')->get();
+
+    expect($rows->pluck('role')->all())->toBe(['user', 'bot'])
+        ->and($rows[0]->external_id)->toBe('m1')
+        ->and($rows[0]->text)->toBe('hello')
+        ->and($rows[0]->status)->toBe(MessageStatus::Processed)
+        ->and($rows[1]->text)->toBe('Hello!');
+});
+
+it('answers a message only once, however often it is sent', function (): void {
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('Hello!');
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler()->assertAccepted();
+
+    sendToHandler()
+        ->assertStatus(409)
+        ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'tail' => -1]);
+
+    expect(Laravel\Converse\Models\Message::query()->where('role', 'bot')->count())->toBe(1)
+        ->and(Run::query()->live()->count())->toBe(0);
+});
+
+it('answers a new message with a new reply', function (): void {
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Re: {$message->text()}");
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler('first');
+    $this->postJson('/converse/helper/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm2', 'role' => 'user', 'content' => 'second']]])->assertAccepted();
+
+    expect(Laravel\Converse\Models\Message::query()->where('role', 'bot')->pluck('text')->all())->toBe(['Re: first', 'Re: second']);
+});
+
+it('keeps agent conversations out of the handler transcript', function (): void {
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
+
+    $this->postJson('/converse/memory/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]])->assertAccepted();
+
+    expect(Laravel\Converse\Models\Message::query()->count())->toBe(0);
 });

@@ -13,6 +13,7 @@ use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Drivers\Web\HandlerTurn;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Routing\EventRouter;
@@ -45,11 +46,15 @@ class WebChatController
             return $this->busy($thread);
         }
 
-        [$turn, $cursor] = $this->finishingRunOnFailure($runId, function () use ($request, $thread, $runId): array {
-            $turn = $this->turn($request, $thread, $runId);
+        try {
+            [$turn, $cursor] = $this->finishingRunOnFailure($runId, function () use ($request, $thread, $runId): array {
+                $turn = $this->turn($request, $thread, $runId);
 
-            return [$turn, $this->turns->recordPrompt($turn, $runId)];
-        });
+                return [$turn, $this->turns->recordPrompt($turn, $runId)];
+            });
+        } catch (DuplicateMessageException) {
+            return new JsonResponse(['message' => 'This message was already sent.', 'runId' => null, 'tail' => -1], 409, ['Cache-Control' => 'no-store']);
+        }
 
         $job = new RunWebTurn(
             bot: $request->bot()->name(),
