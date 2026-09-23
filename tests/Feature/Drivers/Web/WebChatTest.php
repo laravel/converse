@@ -58,7 +58,7 @@ function webFrames(TestResponse $response): Collection
 function streamFrames(TestResponse $stream): Collection
 {
     return collect(explode("\n\n", trim($stream->streamedContent())))
-        ->reject(fn (string $chunk): bool => str_contains($chunk, 'event: chat-eof'))
+        ->reject(fn (string $chunk): bool => str_contains($chunk, 'event: converse-stream-end'))
         ->map(fn (string $chunk): array => json_decode(Str::after($chunk, 'data: '), true, flags: JSON_THROW_ON_ERROR))
         ->values();
 }
@@ -314,7 +314,7 @@ it('tells a sender the thread is answering when another turn claims it first', f
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $thread = webThread();
-    app(RunStore::class)->claim($thread, 'live-run', 1, 30);
+    app(RunStore::class)->claim($thread, 'live-run', 30);
 
     app()->instance(RunStore::class, new class extends DatabaseRunStore
     {
@@ -342,14 +342,14 @@ it('tells a second sender the thread is still answering', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $thread = webThread();
-    app(RunStore::class)->claim($thread, 'live-run', 1, 30);
+    app(RunStore::class)->claim($thread, 'live-run', 30);
     app(RunStore::class)->append('live-run', [['type' => 'RUN_STARTED'], ['type' => 'TEXT_MESSAGE_START']]);
 
     $this->actingAs(new GenericUser(['id' => 7]))
         ->post('/converse/support/web', webTurn())
         ->assertStatus(409)
         ->assertHeader('Cache-Control', 'no-store, private')
-        ->assertExactJson(['message' => 'This chat thread is already answering.', 'runId' => 'live-run', 'tail' => 2]);
+        ->assertExactJson(['message' => 'This chat thread is already answering.', 'runId' => 'live-run', 'lastSequence' => 2]);
 
     SupportAgent::assertNeverPrompted();
 });
@@ -358,7 +358,7 @@ it("accepts a send once the stuck run's timeout runs out", function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $thread = webThread();
-    app(RunStore::class)->claim($thread, 'stuck-run', 1, 30);
+    app(RunStore::class)->claim($thread, 'stuck-run', 30);
 
     $this->travel(31)->seconds();
 

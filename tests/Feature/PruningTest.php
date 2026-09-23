@@ -206,13 +206,13 @@ it('keeps a thread with recent runs and prunes one whose runs are old', function
     $stale = new Thread('web', 'user:1', 'stale', directMessage: true, bot: 'demo');
 
     Date::setTestNow(now()->subDays(40));
-    $runs->claim($active, 'run-old-active', 1, 30);
+    $runs->claim($active, 'run-old-active', 30);
     $runs->finish('run-old-active', RunStatus::Completed);
-    $runs->claim($stale, 'run-old-stale', 1, 30);
+    $runs->claim($stale, 'run-old-stale', 30);
     $runs->finish('run-old-stale', RunStatus::Completed);
     Date::setTestNow();
 
-    $runs->claim($active, 'run-new', 1, 30);
+    $runs->claim($active, 'run-new', 30);
 
     $this->artisan('model:prune', ['--model' => [ThreadModel::class]]);
 

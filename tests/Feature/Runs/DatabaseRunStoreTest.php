@@ -23,7 +23,7 @@ it('is bound as the database run store', function (): void {
 });
 
 it('claims a thread, appends events and finishes', function (): void {
-    expect($this->store->claim($this->thread, 'run-1', 1, 30))->toBeTrue()
+    expect($this->store->claim($this->thread, 'run-1', 30))->toBeTrue()
         ->and($this->store->append('run-1', [['type' => 'RUN_STARTED'], ['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'Hi']]))->toBe(2)
         ->and($this->store->append('run-1', [['type' => 'RUN_FINISHED']]))->toBe(3)
         ->and($this->store->lastSequence('run-1'))->toBe(3)
@@ -45,27 +45,27 @@ it('claims a thread, appends events and finishes', function (): void {
 });
 
 it('refuses a second live run on the same thread', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
-    expect($this->store->claim($this->thread, 'run-2', 1, 30))->toBeFalse()
+    expect($this->store->claim($this->thread, 'run-2', 30))->toBeFalse()
         ->and(Run::query()->count())->toBe(1);
 });
 
 it('claims the thread again once its run finishes', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
     $this->store->finish('run-1', RunStatus::Completed);
 
-    expect($this->store->claim($this->thread, 'run-2', 1, 30))->toBeTrue();
+    expect($this->store->claim($this->thread, 'run-2', 30))->toBeTrue();
 });
 
 it('keeps threads with the same conversation apart across connections', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
-    expect($this->store->claim(new Thread('admin', 'user:7', 'thread-1', directMessage: true, bot: 'support'), 'run-2', 1, 30))->toBeTrue();
+    expect($this->store->claim(new Thread('admin', 'user:7', 'thread-1', directMessage: true, bot: 'support'), 'run-2', 30))->toBeTrue();
 });
 
 it('refuses events after the run finishes', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
     $this->store->append('run-1', [['type' => 'RUN_STARTED']]);
     $this->store->finish('run-1', RunStatus::Completed);
 
@@ -75,7 +75,7 @@ it('refuses events after the run finishes', function (): void {
 });
 
 it('refuses events from a run that lost its thread', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     Run::query()->whereKey('run-1')->update(['thread_lock' => 'released:run-1']);
 
@@ -85,7 +85,7 @@ it('refuses events from a run that lost its thread', function (): void {
 });
 
 it('lets the first finished status stand', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     $this->store->finish('run-1', RunStatus::Failed);
     $this->store->finish('run-1', RunStatus::Completed);
@@ -94,7 +94,7 @@ it('lets the first finished status stand', function (): void {
 });
 
 it('only finishes a run with a finished status', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     expect(fn () => $this->store->finish('run-1', RunStatus::Running))
         ->toThrow(InvalidArgumentException::class, 'Run status [running] does not finish a run.')
@@ -102,14 +102,8 @@ it('only finishes a run with a finished status', function (): void {
         ->and(Run::query()->findOrFail('run-1')->thread_lock)->toBe(Run::threadLockFor(ThreadModel::query()->sole()->id));
 });
 
-it('stamps the stream version the run is written in', function (): void {
-    $this->store->claim($this->thread, 'run-1', 7, 30);
-
-    expect($this->store->liveRun($this->thread)?->streamVersion())->toBe(7);
-});
-
 it('starts a claimed run with its own timeout from the moment it starts', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     $this->travel(20)->seconds();
 
@@ -120,7 +114,7 @@ it('starts a claimed run with its own timeout from the moment it starts', functi
 });
 
 it('does not start a run that expired while it was queued', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     $this->travel(31)->seconds();
     $this->store->liveRun($this->thread);
@@ -130,14 +124,14 @@ it('does not start a run that expired while it was queued', function (): void {
 });
 
 it('does not begin a finished run', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
     $this->store->finish('run-1', RunStatus::Cancelled);
 
     expect($this->store->start('run-1', 30))->toBeFalse();
 });
 
 it('does not extend the timeout when events are appended', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
     $deadline = Run::query()->findOrFail('run-1')->expires_at->timestamp;
 
     $this->travel(20)->seconds();
@@ -148,7 +142,7 @@ it('does not extend the timeout when events are appended', function (): void {
 });
 
 it('refuses events from a run past its timeout, even when nobody noticed yet', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     $this->travel(31)->seconds();
 
@@ -159,17 +153,17 @@ it('refuses events from a run past its timeout, even when nobody noticed yet', f
 });
 
 it('fails a run past its timeout and frees its thread', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     $this->travel(31)->seconds();
 
     expect($this->store->liveRun($this->thread))->toBeNull()
         ->and($this->store->status('run-1'))->toBe(RunStatus::Failed)
-        ->and($this->store->claim($this->thread, 'run-2', 1, 30))->toBeTrue();
+        ->and($this->store->claim($this->thread, 'run-2', 30))->toBeTrue();
 });
 
 it('reports a stale run as failed when its status is read', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
 
     $this->travel(31)->seconds();
 
@@ -178,7 +172,7 @@ it('reports a stale run as failed when its status is read', function (): void {
 });
 
 it('never expires a run without a timeout', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 0);
+    $this->store->claim($this->thread, 'run-1', 0);
 
     $this->travel(1)->day();
 
@@ -189,10 +183,10 @@ it('never expires a run without a timeout', function (): void {
 it('describes the live run of a thread', function (): void {
     expect($this->store->liveRun($this->thread))->toBeNull();
 
-    $this->store->claim($this->thread, 'run-1', 1, 30);
+    $this->store->claim($this->thread, 'run-1', 30);
     $this->store->append('run-1', [['type' => 'RUN_STARTED']]);
 
-    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', 1, 1));
+    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', 1));
 });
 
 it('reports a run that does not exist', function (string $method, array $arguments): void {

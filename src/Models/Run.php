@@ -21,7 +21,6 @@ use Laravel\Converse\Enums\RunStatus;
  * @property string|null $prompt_message_id
  * @property RunStatus $status
  * @property int $last_sequence
- * @property int $stream_version
  * @property CarbonImmutable|null $finished_at
  * @property CarbonImmutable $expires_at
  * @property int $timeout_seconds
@@ -53,7 +52,6 @@ class Run extends Model
         return [
             'status' => RunStatus::class,
             'last_sequence' => 'integer',
-            'stream_version' => 'integer',
             'timeout_seconds' => 'integer',
             'finished_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',

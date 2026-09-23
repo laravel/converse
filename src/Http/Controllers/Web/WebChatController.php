@@ -12,7 +12,6 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
-use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
 use Laravel\Converse\Enums\RunStatus;
@@ -55,7 +54,7 @@ class WebChatController
             return new JsonResponse(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch'], 409, ['Cache-Control' => 'no-store']);
         }
 
-        if (! $this->runs->claim($thread, $request->runId(), WebDriver::STREAM_VERSION, $options->expirySeconds())) {
+        if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds())) {
             return $this->busy($thread);
         }
 
@@ -147,7 +146,7 @@ class WebChatController
         return new JsonResponse([
             'message' => 'This chat thread is already answering.',
             'runId' => $live?->id(),
-            'tail' => $live?->lastSequence() ?? -1,
+            'lastSequence' => $live?->lastSequence() ?? -1,
         ], 409, ['Cache-Control' => 'no-store']);
     }
 }

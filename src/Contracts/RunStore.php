@@ -13,7 +13,7 @@ use Laravel\Converse\Thread;
 
 interface RunStore
 {
-    public function claim(Thread $thread, string $runId, int $streamVersion, int $timeoutSeconds): bool;
+    public function claim(Thread $thread, string $runId, int $timeoutSeconds): bool;
 
     public function start(string $runId, int $timeoutSeconds): bool;
 

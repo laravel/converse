@@ -9,7 +9,6 @@ use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
-use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Laravel\Converse\RunState;
@@ -32,7 +31,7 @@ class WebChatStreamController
             $request->session()->save();
         }
 
-        return $this->stream($request->driver()->options(), $this->events($request, $live, $run), $run?->streamVersion() ?? WebDriver::STREAM_VERSION);
+        return $this->stream($request->driver()->options(), $this->events($request, $live, $run));
     }
 
     protected function run(WebChatStreamRequest $request, ?RunState $live): ?RunState
@@ -52,7 +51,7 @@ class WebChatStreamController
     protected function events(WebChatStreamRequest $request, ?RunState $live, ?RunState $run): Generator
     {
         if ($this->isSuperseded($request, $live)) {
-            yield $this->endOfStream(['reason' => 'superseded', 'run' => $live?->id(), 'tail' => $live?->lastSequence()]);
+            yield $this->endOfStream(['reason' => 'superseded', 'runId' => $live?->id(), 'lastSequence' => $live?->lastSequence()]);
 
             return;
         }
@@ -91,7 +90,7 @@ class WebChatStreamController
         ['reason' => $reason, 'lastSequence' => $lastSequence] = $events->getReturn();
 
         if ($reason === 'finished') {
-            yield $this->endOfStream(['reason' => 'settled']);
+            yield $this->endOfStream(['reason' => 'finished']);
 
             return;
         }
@@ -114,7 +113,7 @@ class WebChatStreamController
         }
 
         if ($finished) {
-            yield $this->endOfStream(['reason' => 'settled']);
+            yield $this->endOfStream(['reason' => 'finished']);
 
             return;
         }
@@ -151,7 +150,7 @@ class WebChatStreamController
             yield $this->event(++$sequence, $event);
         }
 
-        yield $this->endOfStream(['reason' => 'settled']);
+        yield $this->endOfStream(['reason' => 'finished']);
     }
 
     protected function eventsWerePruned(RunState $run): bool
@@ -161,7 +160,7 @@ class WebChatStreamController
 
     protected function idleEndOfStream(RunState $run, int $lastSequence): string
     {
-        return $this->endOfStream(['reason' => 'idle', 'tail' => $lastSequence, 'live' => ! $this->runs->status($run->id())->finished()]);
+        return $this->endOfStream(['reason' => 'idle', 'lastSequence' => $lastSequence, 'live' => ! $this->runs->status($run->id())->finished()]);
     }
 
     /**
@@ -177,7 +176,7 @@ class WebChatStreamController
      */
     protected function endOfStream(array $payload): string
     {
-        return "event: chat-eof\n".$this->data($payload);
+        return "event: converse-stream-end\n".$this->data($payload);
     }
 
     /**
@@ -191,7 +190,7 @@ class WebChatStreamController
     /**
      * @param  Generator<int, string>  $events
      */
-    protected function stream(WebChatOptions $options, Generator $events, int $streamVersion): StreamedResponse
+    protected function stream(WebChatOptions $options, Generator $events): StreamedResponse
     {
         set_time_limit(0);
 
@@ -201,8 +200,7 @@ class WebChatStreamController
         return response()->stream(fn (): Generator => yield from $untilDisconnected, headers: [
             'Content-Type' => 'text/event-stream',
             'Cache-Control' => 'no-cache, no-transform',
-            'X-Chat-Stream-Version' => (string) $streamVersion,
-            'X-Chat-Follow-Window-Ms' => (string) $options->followWindowMilliseconds(),
+            'X-Converse-Follow-Window-Milliseconds' => (string) $options->followWindowMilliseconds(),
         ]);
     }
 }

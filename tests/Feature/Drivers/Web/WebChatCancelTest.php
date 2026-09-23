@@ -31,7 +31,7 @@ function cancelRun(string $runId = 'run-1', string $threadId = 'thread-1'): Test
 }
 
 it('stops a live run and frees its thread', function (): void {
-    $this->runs->claim($this->thread, 'run-1', 1, 630);
+    $this->runs->claim($this->thread, 'run-1', 630);
     $this->runs->append('run-1', [['type' => 'RUN_STARTED']]);
 
     cancelRun()
@@ -41,13 +41,13 @@ it('stops a live run and frees its thread', function (): void {
 
     expect($this->runs->status('run-1'))->toBe(RunStatus::Cancelled)
         ->and(RunEvent::query()->orderByDesc('sequence')->first()->payload)->toBe(['type' => 'RUN_CANCELLED', 'threadId' => 'thread-1', 'runId' => 'run-1'])
-        ->and($this->runs->claim($this->thread, 'run-2', 1, 630))->toBeTrue();
+        ->and($this->runs->claim($this->thread, 'run-2', 630))->toBeTrue();
 });
 
 it('has nothing to stop for a finished, unknown or expired run', function (string $runId): void {
-    $this->runs->claim($this->thread, 'finished', 1, 630);
+    $this->runs->claim($this->thread, 'finished', 630);
     $this->runs->finish('finished', RunStatus::Completed);
-    $this->runs->claim($this->thread, 'expired', 1, 30);
+    $this->runs->claim($this->thread, 'expired', 30);
 
     $this->travel(31)->seconds();
 
@@ -56,7 +56,7 @@ it('has nothing to stop for a finished, unknown or expired run', function (strin
 
 it("never stops a run on someone else's thread", function (): void {
     $theirs = webThread(8);
-    $this->runs->claim($theirs, 'their-run', 1, 630);
+    $this->runs->claim($theirs, 'their-run', 630);
 
     cancelRun('their-run')->assertOk()->assertExactJson(['status' => 'no_active_run']);
 
@@ -64,7 +64,7 @@ it("never stops a run on someone else's thread", function (): void {
 });
 
 it('has nothing to stop when the run ended while cancelling', function (): void {
-    $this->runs->claim($this->thread, 'run-1', 1, 630);
+    $this->runs->claim($this->thread, 'run-1', 630);
 
     Run::query()->whereKey('run-1')->update(['thread_lock' => 'released:run-1']);
 
@@ -90,7 +90,7 @@ function cancelledMidAnswer(): string
     $turn = new AgentTurn(new PersistentMemoryAgent, $input, $thread, 'run-1', new GenericUser(['id' => 7]));
 
     $runs = app(RunStore::class);
-    $runs->claim($thread, 'run-1', 1, 630);
+    $runs->claim($thread, 'run-1', 630);
     app(TurnRunner::class)->recordPrompt($turn, 'run-1');
     $runs->append('run-1', [['type' => 'RUN_STARTED'], ['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => 'a1', 'delta' => 'Half an ans']]);
 
@@ -108,7 +108,7 @@ it('hands a reload the cancelled run so the partial answer comes back', function
 
     $replay = $this->get('/converse/memory/web/thread-1/stream?run=run-1')->streamedContent();
 
-    expect($replay)->toContain('Half an ans')->toContain('RUN_CANCELLED')->toContain('"reason":"settled"');
+    expect($replay)->toContain('Half an ans')->toContain('RUN_CANCELLED')->toContain('"reason":"finished"');
 });
 
 it('stops handing back a cancelled run once a later turn answered', function (): void {
@@ -150,7 +150,7 @@ it('hands back the newest interrupted run, even when two share a second', functi
     cancelledMidAnswer();
 
     $thread = webThread(7, bot: 'memory');
-    $this->runs->claim($thread, 'run-0', 1, 630);
+    $this->runs->claim($thread, 'run-0', 630);
     $this->runs->append('run-0', [['type' => 'RUN_STARTED']]);
     $this->runs->finish('run-0', RunStatus::Failed);
 

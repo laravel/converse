@@ -34,7 +34,7 @@ use Laravel\Converse\Thread;
 beforeEach(function (): void {
     $this->thread = new Thread('web', 'user:7', 'thread-1', directMessage: true, bot: 'support');
     $this->user = new GenericUser(['id' => 7]);
-    app(RunStore::class)->claim($this->thread, 'run-1', 1, 30);
+    app(RunStore::class)->claim($this->thread, 'run-1', 30);
 });
 
 function agentInput(string $text = 'Hi there', array $extra = []): Chat
@@ -167,7 +167,7 @@ it('sends the agent its history without the prompt it recorded ahead of the turn
     $first->run(new RunEventWriter(app(RunStore::class), 'run-1', 30));
 
     app(RunStore::class)->finish('run-1', RunStatus::Completed);
-    app(RunStore::class)->claim($this->thread, 'run-2', 1, 30);
+    app(RunStore::class)->claim($this->thread, 'run-2', 30);
 
     $second = new AgentTurn(new HistoryCapturingAgent, agentInput('second'), $this->thread, 'run-2', $this->user);
     $second->recordPrompt();

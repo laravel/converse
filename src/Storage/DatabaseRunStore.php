@@ -26,7 +26,7 @@ use Laravel\Converse\Thread;
 
 class DatabaseRunStore implements RunStore
 {
-    public function claim(Thread $thread, string $runId, int $streamVersion, int $timeoutSeconds): bool
+    public function claim(Thread $thread, string $runId, int $timeoutSeconds): bool
     {
         $threadRow = $this->threadRow($thread);
 
@@ -38,7 +38,6 @@ class DatabaseRunStore implements RunStore
                 'thread_id' => $threadRow->id,
                 'thread_lock' => Run::threadLockFor($threadRow->id),
                 'status' => RunStatus::Queued,
-                'stream_version' => $streamVersion,
                 'timeout_seconds' => max(0, $timeoutSeconds),
                 'expires_at' => $this->deadline($timeoutSeconds),
             ]);
@@ -356,7 +355,7 @@ class DatabaseRunStore implements RunStore
             return null;
         }
 
-        return new RunState($run->id, $run->last_sequence, $run->stream_version, $run->prompt_message_id);
+        return new RunState($run->id, $run->last_sequence, $run->prompt_message_id);
     }
 
     protected function find(string $runId): Run

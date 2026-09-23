@@ -9,7 +9,6 @@ class RunState
     public function __construct(
         protected string $id,
         protected int $lastSequence,
-        protected int $streamVersion,
         protected ?string $promptMessageId = null,
     ) {}
 
@@ -21,11 +20,6 @@ class RunState
     public function lastSequence(): int
     {
         return $this->lastSequence;
-    }
-
-    public function streamVersion(): int
-    {
-        return $this->streamVersion;
     }
 
     public function promptMessageId(): ?string

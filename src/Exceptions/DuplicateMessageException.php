@@ -15,6 +15,6 @@ class DuplicateMessageException extends ConverseException
 
     public function render(): JsonResponse
     {
-        return new JsonResponse(['message' => 'This message was already sent.', 'runId' => null, 'tail' => -1], 409, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['message' => 'This message was already sent.', 'runId' => null, 'lastSequence' => -1], 409, ['Cache-Control' => 'no-store']);
     }
 }

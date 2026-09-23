@@ -159,7 +159,7 @@ it('answers a message only once, however often it is sent', function (): void {
 
     sendToHandler()
         ->assertStatus(409)
-        ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'tail' => -1]);
+        ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'lastSequence' => -1]);
 
     expect(Laravel\Converse\Models\Message::query()->where('role', 'bot')->count())->toBe(1)
         ->and(Run::query()->live()->count())->toBe(0);

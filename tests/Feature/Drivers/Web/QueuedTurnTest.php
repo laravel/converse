@@ -126,7 +126,7 @@ it('ends a queued run with an error once the worker gives up on building its tur
     Converse::agent('helper', fn (): stdClass => new stdClass)->connection('web');
 
     $runs = app(RunStore::class);
-    $runs->claim(webThread(bot: 'helper'), 'run-1', 1, 630);
+    $runs->claim(webThread(bot: 'helper'), 'run-1', 630);
 
     $job = new RunWebTurn(
         bot: 'helper',

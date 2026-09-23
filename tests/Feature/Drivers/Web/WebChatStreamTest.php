@@ -24,7 +24,7 @@ function liveRunWithEvents(int $count = 3, bool $finish = false): void
 {
     $runs = app(RunStore::class);
 
-    $runs->claim(test()->thread, 'run-1', 1, 30);
+    $runs->claim(test()->thread, 'run-1', 30);
     $runs->append('run-1', collect(range(1, $count))->map(fn (int $index): array => ['type' => 'EVENT', 'index' => $index])->all());
 
     if ($finish) {
@@ -41,8 +41,7 @@ function readStream(string $query = ''): array
 
     $response->assertOk()
         ->assertHeader('Content-Type', 'text/event-stream; charset=utf-8')
-        ->assertHeader('X-Chat-Stream-Version', '1')
-        ->assertHeader('X-Chat-Follow-Window-Ms', (string) (config('converse.connections.web.idle_timeout', 30) * 1000));
+        ->assertHeader('X-Converse-Follow-Window-Milliseconds', (string) (config('converse.connections.web.idle_timeout', 30) * 1000));
 
     $events = [];
     $end = null;
@@ -50,7 +49,7 @@ function readStream(string $query = ''): array
     foreach (explode("\n\n", trim($response->streamedContent())) as $chunk) {
         $data = json_decode(Str::after($chunk, 'data: '), true);
 
-        if (str_starts_with($chunk, 'event: chat-eof')) {
+        if (str_starts_with($chunk, 'event: converse-stream-end')) {
             $end = $data;
 
             continue;
@@ -62,20 +61,20 @@ function readStream(string $query = ''): array
     return ['events' => $events, 'end' => $end];
 }
 
-it('replays a finished run from the cursor and ends it as settled', function (): void {
+it('replays a finished run from the cursor and ends it as finished', function (): void {
     liveRunWithEvents(3, finish: true);
 
     $stream = readStream('?run=run-1&after=1');
 
     expect(collect($stream['events'])->pluck('id')->all())->toBe(['2', '3'])
         ->and($stream['events'][0]['payload'])->toBe(['type' => 'EVENT', 'index' => 2])
-        ->and($stream['end'])->toBe(['reason' => 'settled']);
+        ->and($stream['end'])->toBe(['reason' => 'finished']);
 });
 
 it('rejoins the live run from the top after a reload', function (): void {
     liveRunWithEvents(2);
     $this->runs->finish('run-1', RunStatus::Completed);
-    $this->runs->claim($this->thread, 'run-2', 1, 30);
+    $this->runs->claim($this->thread, 'run-2', 30);
     $this->runs->append('run-2', [['type' => 'RUN_STARTED']]);
     $this->runs->finish('run-2', RunStatus::Completed);
 
@@ -91,7 +90,7 @@ it('follows the live run until it goes quiet and says it is still live', functio
     $stream = readStream();
 
     expect($stream['events'])->toHaveCount(2)
-        ->and($stream['end'])->toBe(['reason' => 'idle', 'tail' => 2, 'live' => true]);
+        ->and($stream['end'])->toBe(['reason' => 'idle', 'lastSequence' => 2, 'live' => true]);
 });
 
 it('catches up to where the log was without waiting for more', function (): void {
@@ -100,13 +99,13 @@ it('catches up to where the log was without waiting for more', function (): void
     $stream = readStream('?run=run-1&after=0&follow=0');
 
     expect($stream['events'])->toHaveCount(3)
-        ->and($stream['end'])->toBe(['reason' => 'idle', 'tail' => 3, 'live' => true]);
+        ->and($stream['end'])->toBe(['reason' => 'idle', 'lastSequence' => 3, 'live' => true]);
 });
 
-it('catches up on a finished run and ends it as settled', function (): void {
+it('catches up on a finished run and ends it as finished', function (): void {
     liveRunWithEvents(2, finish: true);
 
-    expect(readStream('?run=run-1&follow=0')['end'])->toBe(['reason' => 'settled']);
+    expect(readStream('?run=run-1&follow=0')['end'])->toBe(['reason' => 'finished']);
 });
 
 it('points a browser following an old run at the live one', function (): void {
@@ -115,7 +114,7 @@ it('points a browser following an old run at the live one', function (): void {
     $stream = readStream('?run=old-run&after=9');
 
     expect($stream['events'])->toBeEmpty()
-        ->and($stream['end'])->toBe(['reason' => 'superseded', 'run' => 'run-1', 'tail' => 4]);
+        ->and($stream['end'])->toBe(['reason' => 'superseded', 'runId' => 'run-1', 'lastSequence' => 4]);
 });
 
 it('sends the transcript as a snapshot when the thread has no run', function (): void {
@@ -125,7 +124,7 @@ it('sends the transcript as a snapshot when the thread has no run', function ():
         ->and(collect($stream['events'])->pluck('id')->all())->toBe(['1', '2', '3'])
         ->and($stream['events'][1]['payload']['messages'])->toBe([])
         ->and($stream['events'][0]['payload']['threadId'])->toBe('thread-1')
-        ->and($stream['end'])->toBe(['reason' => 'settled']);
+        ->and($stream['end'])->toBe(['reason' => 'finished']);
 });
 
 it("sends the transcript as a snapshot once a finished run's log is gone", function (): void {
@@ -145,7 +144,7 @@ it("sends the transcript as a snapshot once a finished run's log is gone", funct
         ->and($snapshot['type'])->toBe('MESSAGES_SNAPSHOT')
         ->and(collect($snapshot['messages'])->pluck('content')->all())->toBe(['hi', 'Hello!'])
         ->and(json_decode(Str::after($chunks[0], 'data: '), true)['runId'])->toBe($sent->json('runId'))
-        ->and($chunks->last())->toContain('"reason":"settled"');
+        ->and($chunks->last())->toContain('"reason":"finished"');
 });
 
 it('resumes from the id a reconnecting event source sends', function (): void {
@@ -157,7 +156,7 @@ it('resumes from the id a reconnecting event source sends', function (): void {
 });
 
 it('refuses a run that does not exist or belongs to another thread', function (): void {
-    $this->runs->claim(webThread(8), 'someone-else', 1, 30);
+    $this->runs->claim(webThread(8), 'someone-else', 30);
 
     $this->getJson('/converse/support/web/thread-1/stream?run=someone-else')->assertNotFound();
     $this->getJson('/converse/support/web/thread-1/stream?run=missing')->assertNotFound();
@@ -186,7 +185,7 @@ it('hands a reloaded page the live run to rejoin', function (): void {
 
     expect(Converse::chat('memory')['resume'])->toBeNull();
 
-    $this->runs->claim(webThread(7, bot: 'memory'), 'run-live', 1, 30);
+    $this->runs->claim(webThread(7, bot: 'memory'), 'run-live', 30);
 
     $chat = Converse::chat('memory');
 
@@ -196,11 +195,11 @@ it('hands a reloaded page the live run to rejoin', function (): void {
 });
 
 it('catches up on a log shorter than its last sequence', function (): void {
-    $this->runs->claim($this->thread, 'run-1', 1, 630);
+    $this->runs->claim($this->thread, 'run-1', 630);
     $this->runs->append('run-1', [['type' => 'RUN_STARTED']]);
     Run::query()->whereKey('run-1')->update(['last_sequence' => 5]);
 
     $stream = $this->get('/converse/support/web/thread-1/stream?run=run-1&follow=0')->streamedContent();
 
-    expect($stream)->toContain('id: 1')->toContain('"tail":5');
+    expect($stream)->toContain('id: 1')->toContain('"lastSequence":5');
 });

@@ -24,7 +24,7 @@ use Laravel\Converse\Tests\Fixtures\SupportAgent;
 
 beforeEach(function (): void {
     $this->runs = app(RunStore::class);
-    $this->runs->claim(webThread(), 'run-1', 1, 30);
+    $this->runs->claim(webThread(), 'run-1', 30);
     $this->runner = app(TurnRunner::class);
 });
 

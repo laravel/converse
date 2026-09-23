@@ -26,8 +26,6 @@ use Laravel\Converse\User;
 
 class WebDriver extends Driver
 {
-    public const int STREAM_VERSION = 1;
-
     /**
      * @return array<string, array<string, mixed>>
      */

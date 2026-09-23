@@ -32,7 +32,6 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
         'thread_id' => $thread->id,
         'thread_lock' => $status->finished() ? Run::releasedLockFor($id) : Run::threadLockFor($thread->id),
         'status' => $status,
-        'stream_version' => 1,
         'expires_at' => $expiresAt ?? now()->addSeconds($timeout),
         'timeout_seconds' => $timeout,
     ]);

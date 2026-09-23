@@ -93,7 +93,7 @@ it('tells a decision sent while the resumed turn still runs to rejoin it', funct
     askForApproval();
 
     $thread = webThread();
-    app(RunStore::class)->claim($thread, 'live-run', 1, 30);
+    app(RunStore::class)->claim($thread, 'live-run', 30);
 
     decide('tool-1')
         ->assertStatus(409)

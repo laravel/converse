@@ -52,7 +52,6 @@ return new class extends Migration
             $table->string('thread_lock')->unique();
             $table->string('status', 20);
             $table->unsignedInteger('last_sequence')->default(0);
-            $table->unsignedInteger('stream_version');
             $table->string('prompt_message_id', 64)->nullable();
             $table->timestamp('finished_at')->nullable();
             $table->timestamp('expires_at');
