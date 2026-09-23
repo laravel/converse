@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Drivers\Web\HandlerTurn;
@@ -100,13 +101,19 @@ class WebChatController
 
     protected function answers(WebChatRequest $request): bool
     {
-        return $request->bot()->isAgentBot() || $this->router->answers($request->bot(), $request->message(), $request->thread());
+        $event = $request->event();
+
+        return $event instanceof Command
+            || $request->bot()->isAgentBot()
+            || $this->router->answers($request->bot(), $event, $request->thread());
     }
 
     protected function turn(WebChatRequest $request, Thread $thread, string $runId): Turn
     {
-        if (! $request->bot()->isAgentBot()) {
-            return new HandlerTurn($request->bot(), $request->message(), $request->driver(), $runId);
+        $event = $request->event();
+
+        if ($event instanceof Command || ! $request->bot()->isAgentBot()) {
+            return new HandlerTurn($request->bot(), $event, $request->driver(), $runId);
         }
 
         return new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());

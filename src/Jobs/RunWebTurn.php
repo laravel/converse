@@ -13,6 +13,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
@@ -71,8 +72,10 @@ class RunWebTurn implements ShouldQueue
         $bot = $this->registrar()->registered($this->bot);
         $input = AgentUserInteraction::chat($this->input);
 
-        if (! $bot->isAgentBot()) {
-            return new HandlerTurn($bot, $this->driver()->message($this->thread, $input, $this->participant, $this->messageId), $this->driver(), $this->runId);
+        $event = $this->driver()->event($bot, $this->thread, $input, $this->participant, $this->messageId);
+
+        if ($event instanceof Command || ! $bot->isAgentBot()) {
+            return new HandlerTurn($bot, $event, $this->driver(), $this->runId);
         }
 
         return new AgentTurn(

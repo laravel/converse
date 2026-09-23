@@ -12,6 +12,7 @@ use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
@@ -68,6 +69,11 @@ class WebChatRequest extends FormRequest
     public function message(): Message
     {
         return $this->driver()->message($this->thread(), $this->chat(), $this->participant(), $this->messageId());
+    }
+
+    public function event(): Message|Command
+    {
+        return $this->driver()->event($this->bot(), $this->thread(), $this->chat(), $this->participant(), $this->messageId());
     }
 
     public function messageId(): ?string

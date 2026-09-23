@@ -190,12 +190,12 @@ class DatabaseConversationStore implements ConversationStore
         return ! $row->trashed();
     }
 
-    public function storeCommand(string $bot, Command $command): void
+    public function storeCommand(string $bot, Command $command): bool
     {
         $threadRow = $this->threadRow($command->thread(), $bot, create: true, directMessage: $command->isDirectMessage());
 
         if ($this->messageRow($threadRow, $command->eventId()) instanceof MessageModel) {
-            return;
+            return false;
         }
 
         try {
@@ -209,10 +209,12 @@ class DatabaseConversationStore implements ConversationStore
                 'status' => MessageStatus::Processed,
             ]);
         } catch (UniqueConstraintViolationException) {
-            return;
+            return false;
         }
 
         $threadRow->touch();
+
+        return true;
     }
 
     /**

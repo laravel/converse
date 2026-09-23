@@ -44,7 +44,7 @@ interface ConversationStore
 
     public function appendUserMessage(string $bot, Message $message): bool;
 
-    public function storeCommand(string $bot, Command $command): void;
+    public function storeCommand(string $bot, Command $command): bool;
 
     /**
      * @param  Collection<int, Attachment>  $attachments

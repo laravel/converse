@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\Bot;
+use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
@@ -121,6 +122,17 @@ class WebDriver extends Driver
         }
     }
 
+    public function event(Bot $bot, Thread $thread, Chat $input, Authenticatable $user, ?string $messageId = null): Message|Command
+    {
+        [$command, $arguments] = $this->command((string) $input->message()?->content);
+
+        if ($command === '' || $bot->handlerFor(Command::class) === null) {
+            return $this->message($thread, $input, $user, $messageId);
+        }
+
+        return new Command($thread, $command, new User((string) $user->getAuthIdentifier()), $arguments, eventId: $messageId, isDirectMessage: true);
+    }
+
     public function message(Thread $thread, Chat $input, Authenticatable $user, ?string $messageId = null): Message
     {
         return new Message(
@@ -131,6 +143,20 @@ class WebDriver extends Driver
             isDirectMessage: true,
             id: $messageId,
         );
+    }
+
+    /**
+     * @return array{string, string}
+     */
+    protected function command(string $text): array
+    {
+        if (! Str::startsWith($text, '/')) {
+            return ['', ''];
+        }
+
+        $length = strcspn($text, " \t");
+
+        return [Str::ltrim(substr($text, 0, $length), '/'), Str::trim(substr($text, $length))];
     }
 
     protected function writerKey(Thread $thread): string
