@@ -1,0 +1,106 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Auth\GenericUser;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\RunWebTurn;
+use Laravel\Converse\Models\Run;
+use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
+use Laravel\Converse\Thread;
+
+beforeEach(function (): void {
+    Queue::fake();
+
+    config()->set('converse.connections.web.execution', 'queued');
+    config()->set('converse.queue.connection', 'redis');
+    config()->set('converse.queue.name', 'converse');
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->actingAs(new GenericUser(['id' => 7]));
+});
+
+afterEach(function (): void {
+    unset($_SERVER['LARAVEL_OCTANE']);
+});
+
+function queuedSend(string $text = 'hi'): TestResponse
+{
+    return test()->post('/converse/support/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]]]);
+}
+
+function workOff(): void
+{
+    Queue::pushed(RunWebTurn::class)->each(fn (RunWebTurn $job) => app()->call([unserialize(serialize($job)), 'handle']));
+}
+
+it('queues the turn on the converse queue and leaves the run queued', function (): void {
+    $response = queuedSend()->assertAccepted();
+
+    Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 600 && $job->tries === 1);
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Queued)
+        ->and($response->json('cursor'))->toBe(3);
+});
+
+it('runs the queued turn on a worker without storing the prompt twice', function (): void {
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    queuedSend();
+    workOff();
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Completed)
+        ->and(DB::table('agent_conversations')->count())->toBe(1)
+        ->and(DB::table('agent_conversation_messages')->pluck('role')->all())->toBe(['user', 'assistant']);
+});
+
+it('continues the conversation on the worker for the next turn', function (): void {
+    PersistentMemoryAgent::fake(['Hello!', 'Again!']);
+
+    queuedSend('first');
+    workOff();
+    Queue::fake();
+    queuedSend('second');
+    workOff();
+
+    expect(DB::table('agent_conversations')->count())->toBe(1)
+        ->and(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['first', 'Hello!', 'second', 'Again!']);
+});
+
+it('frees the thread when the worker gives up on the turn', function (): void {
+    queuedSend();
+
+    Queue::pushed(RunWebTurn::class)->first()->failed(new RuntimeException('Worker killed.'));
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Failed)
+        ->and(app(RunStore::class)->liveRun(new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support')))->toBeNull();
+});
+
+it('queues turns under Octane by default and runs them after the response otherwise', function (bool $octane, bool $queued): void {
+    config()->set('converse.connections.web.execution', 'auto');
+
+    if ($octane) {
+        $_SERVER['LARAVEL_OCTANE'] = 1;
+    }
+
+    queuedSend();
+
+    expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe($queued ? 'redis' : 'sync');
+})->with([
+    'octane' => [true, true],
+    'php-fpm' => [false, false],
+]);
+
+it('runs turns after the response when told to', function (): void {
+    config()->set('converse.connections.web.execution', 'sync');
+
+    queuedSend();
+
+    expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
+});

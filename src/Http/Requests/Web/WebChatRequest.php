@@ -66,10 +66,18 @@ class WebChatRequest extends FormRequest
 
     public function chat(): Chat
     {
-        return $this->chat ??= AgentUserInteraction::chat([
+        return $this->chat ??= AgentUserInteraction::chat($this->chatInput());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function chatInput(): array
+    {
+        return [
             ...$this->safe()->only(['messages', 'resume']),
             'threadId' => $this->threadId(),
             'runId' => $this->runId(),
-        ]);
+        ];
     }
 }

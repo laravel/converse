@@ -34,6 +34,15 @@ class WebDriver extends Driver
         return [];
     }
 
+    public function runsTurnsAfterResponse(): bool
+    {
+        return match ($this->config['execution'] ?? 'auto') {
+            'sync' => true,
+            'queued' => false,
+            default => ! isset($_SERVER['LARAVEL_OCTANE']),
+        };
+    }
+
     public function runTimeoutSeconds(): int
     {
         return (int) ($this->config['run_timeout'] ?? 600);

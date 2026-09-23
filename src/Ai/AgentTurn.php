@@ -24,10 +24,6 @@ use Throwable;
 
 class AgentTurn implements Turn
 {
-    protected ?string $conversationId = null;
-
-    protected ?string $userMessageId = null;
-
     protected ?AgentEventStream $stream = null;
 
     public function __construct(
@@ -36,6 +32,8 @@ class AgentTurn implements Turn
         protected Thread $thread,
         protected string $runId,
         protected ?object $participant = null,
+        protected ?string $conversationId = null,
+        protected ?string $userMessageId = null,
     ) {}
 
     public function name(): string
@@ -61,8 +59,20 @@ class AgentTurn implements Turn
         return $this->promptEvents($this->userMessageId ?? (string) Str::uuid7(), $message->content ?? '');
     }
 
+    public function conversationId(): ?string
+    {
+        return $this->conversationId;
+    }
+
+    public function userMessageId(): ?string
+    {
+        return $this->userMessageId;
+    }
+
     public function run(RunEventWriter $events): void
     {
+        $this->continueRecordedConversation();
+
         $stream = $this->stream();
 
         $this->withRecordedPrompt(function () use ($stream, $events): void {
@@ -83,6 +93,15 @@ class AgentTurn implements Turn
     protected function stream(): AgentEventStream
     {
         return $this->stream ??= new AgentEventStream($this->thread->id(), $this->runId);
+    }
+
+    protected function continueRecordedConversation(): void
+    {
+        if ($this->conversationId === null || ! AgentRunner::remembersConversations($this->agent)) {
+            return;
+        }
+
+        $this->agent->continue($this->conversationId, as: $this->participant);
     }
 
     protected function continueConversation(): void

@@ -12,13 +12,12 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
+use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Throwable;
-
-use function Illuminate\Support\defer;
 
 class WebChatController
 {
@@ -44,12 +43,17 @@ class WebChatController
             return [$turn, $this->turns->recordPrompt($turn, $runId)];
         });
 
-        defer(function () use ($turn, $runId, $driver): void {
-            ignore_user_abort(true);
-            set_time_limit(0);
+        $job = new RunWebTurn(
+            bot: $request->bot()->name(),
+            thread: $thread,
+            runId: $runId,
+            input: $request->chatInput(),
+            participant: $request->participant(),
+            conversationId: $turn->conversationId(),
+            userMessageId: $turn->userMessageId(),
+        );
 
-            $this->turns->run($turn, $runId, $driver->timeoutSeconds(), $driver->idleTimeoutSeconds());
-        });
+        dispatch($job)->afterResponse($driver->runsTurnsAfterResponse());
 
         return new JsonResponse([
             'threadId' => $request->threadId(),
