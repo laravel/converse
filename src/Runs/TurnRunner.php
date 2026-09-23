@@ -50,7 +50,7 @@ class TurnRunner
 
         $this->runs->finish($runId, $status);
 
-        return $status;
+        return $this->runs->status($runId);
     }
 
     public function abandon(string $runId): void

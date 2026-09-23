@@ -187,6 +187,30 @@ class DatabaseRunStore implements RunStore
     }
 
     /**
+     * @param  array<int, Thread>  $threads
+     */
+    public function latestThread(array $threads): ?Thread
+    {
+        $threads = collect($threads)->keyBy(fn (Thread $thread): string => $thread->externalId());
+        $first = $threads->first();
+
+        if (! $first instanceof Thread) {
+            return null;
+        }
+
+        $run = $this->newRunQuery()
+            ->with('thread')
+            ->whereHas('thread', fn (Builder $query): Builder => $query
+                ->where('bot', $first->bot() ?? '')
+                ->where('connection', $first->connection())
+                ->whereIn('external_id', $threads->keys()))
+            ->orderByDesc('id')
+            ->first();
+
+        return $run instanceof Run ? $threads->get($run->thread->external_id) : null;
+    }
+
+    /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
      */
     public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator
@@ -251,7 +275,7 @@ class DatabaseRunStore implements RunStore
             throw RunNoLongerLiveException::threadTakenOver($run->id);
         }
 
-        if ($this->expireIfStale($run)) {
+        if ($run->isStale()) {
             throw RunNoLongerLiveException::expired($run->id);
         }
     }
@@ -336,7 +360,7 @@ class DatabaseRunStore implements RunStore
             return null;
         }
 
-        return new RunState($run->id, $run->status, $run->last_sequence, $run->stream_version, $run->prompt_message_id);
+        return new RunState($run->id, $run->last_sequence, $run->stream_version, $run->prompt_message_id);
     }
 
     protected function find(string $runId): Run

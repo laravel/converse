@@ -53,14 +53,18 @@ class HandlerTurn implements Turn
     public function run(RunEventWriter $events): void
     {
         $thread = $this->event->thread();
+        $container = Container::getInstance();
+        $writers = $container->make(RunWriters::class);
+        $context = $container->make(ThreadContext::class);
+        $router = $container->make(EventRouter::class);
 
         $events->write($this->runEvent('RUN_STARTED'));
 
         $this->started = true;
 
-        Container::getInstance()->make(RunWriters::class)->writingTo($thread, $events, fn () => Container::getInstance()->make(ThreadContext::class)->for(
+        $writers->writingTo($thread, $events, fn () => $context->for(
             $thread,
-            fn () => Container::getInstance()->make(EventRouter::class)->route($this->bot, $this->event, $thread),
+            fn () => $router->route($this->bot, $this->event, $thread),
         ));
 
         $events->write($this->runEvent('RUN_FINISHED'));

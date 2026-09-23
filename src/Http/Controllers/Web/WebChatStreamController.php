@@ -32,7 +32,7 @@ class WebChatStreamController
             $request->session()->save();
         }
 
-        return $this->stream($request->driver()->options(), $this->events($request, $live, $run), $run->streamVersion ?? WebDriver::STREAM_VERSION);
+        return $this->stream($request->driver()->options(), $this->events($request, $live, $run), $run?->streamVersion() ?? WebDriver::STREAM_VERSION);
     }
 
     protected function run(WebChatStreamRequest $request, ?RunState $live): ?RunState
@@ -52,7 +52,7 @@ class WebChatStreamController
     protected function events(WebChatStreamRequest $request, ?RunState $live, ?RunState $run): Generator
     {
         if ($this->isSuperseded($request, $live)) {
-            yield $this->endOfStream(['reason' => 'superseded', 'run' => $live?->id, 'tail' => $live?->lastSequence]);
+            yield $this->endOfStream(['reason' => 'superseded', 'run' => $live?->id(), 'tail' => $live?->lastSequence()]);
 
             return;
         }
@@ -74,7 +74,7 @@ class WebChatStreamController
 
     protected function isSuperseded(WebChatStreamRequest $request, ?RunState $live): bool
     {
-        return $live instanceof RunState && $request->runId() !== null && $request->runId() !== $live->id;
+        return $live instanceof RunState && $request->runId() !== null && $request->runId() !== $live->id();
     }
 
     /**
@@ -82,7 +82,7 @@ class WebChatStreamController
      */
     protected function follow(WebChatOptions $options, RunState $run, int $after): Generator
     {
-        $events = $this->runs->follow($run->id, $after, $options->pollMilliseconds, $options->followWindowMilliseconds());
+        $events = $this->runs->follow($run->id(), $after, $options->pollMilliseconds(), $options->followWindowMilliseconds());
 
         foreach ($events as $event) {
             yield $this->event($event['sequence'], $event['payload']);
@@ -104,8 +104,8 @@ class WebChatStreamController
      */
     protected function catchUp(RunState $run, int $after): Generator
     {
-        $finished = $this->runs->status($run->id)->finished();
-        $lastSequence = $this->runs->lastSequence($run->id);
+        $finished = $this->runs->status($run->id())->finished();
+        $lastSequence = $this->runs->lastSequence($run->id());
 
         foreach ($this->eventsUpTo($run, $after, $lastSequence) as $event) {
             $after = $event['sequence'];
@@ -128,7 +128,7 @@ class WebChatStreamController
     protected function eventsUpTo(RunState $run, int $after, int $lastSequence): Generator
     {
         while ($after < $lastSequence) {
-            $events = $this->runs->read($run->id, $after);
+            $events = $this->runs->read($run->id(), $after);
 
             if ($events === []) {
                 return;
@@ -156,12 +156,12 @@ class WebChatStreamController
 
     protected function eventsWerePruned(RunState $run): bool
     {
-        return $this->runs->read($run->id, -1, 1) === [];
+        return $this->runs->read($run->id(), -1, 1) === [];
     }
 
     protected function idleEndOfStream(RunState $run, int $lastSequence): string
     {
-        return $this->endOfStream(['reason' => 'idle', 'tail' => $lastSequence, 'live' => ! $this->runs->status($run->id)->finished()]);
+        return $this->endOfStream(['reason' => 'idle', 'tail' => $lastSequence, 'live' => ! $this->runs->status($run->id())->finished()]);
     }
 
     /**

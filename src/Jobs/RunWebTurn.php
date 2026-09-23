@@ -28,15 +28,15 @@ class RunWebTurn implements ShouldQueue
      * @param  array<string, mixed>  $input
      */
     public function __construct(
-        public string $bot,
-        public Thread $thread,
-        public string $runId,
-        public array $input,
-        public Authenticatable $participant,
+        protected string $bot,
+        protected Thread $thread,
+        protected string $runId,
+        protected array $input,
+        protected Authenticatable $participant,
         public int $timeout,
-        public ?string $messageId = null,
-        public ?string $conversationId = null,
-        public ?string $userMessageId = null,
+        protected ?string $messageId = null,
+        protected ?string $conversationId = null,
+        protected ?string $userMessageId = null,
     ) {
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
@@ -47,17 +47,11 @@ class RunWebTurn implements ShouldQueue
         ignore_user_abort(true);
         set_time_limit(0);
 
-        try {
-            $turn = $this->turn($registrar, $factory);
-        } catch (Throwable $throwable) {
-            $this->failed($throwable);
-
-            throw $throwable;
-        }
+        $turn = $this->turn($registrar, $factory);
 
         $options = $registrar->webConnection($this->bot, $this->thread->connection())->options();
 
-        $turns->run($turn, $this->runId, $options->expirySeconds(), $options->idleTimeoutSeconds);
+        $turns->run($turn, $this->runId, $options->expirySeconds(), $options->idleTimeoutSeconds());
     }
 
     public function failed(?Throwable $exception = null): void

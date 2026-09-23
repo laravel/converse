@@ -13,11 +13,13 @@ use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     Converse::agent('support', WebApprovalAgent::class)->connection('web');
@@ -84,7 +86,20 @@ it('refuses a decision the conversation is not paused on', function (array $pend
 })->with([
     'already decided' => [[], 'tool-1'],
     'unknown tool call' => [['tool-1'], 'tool-9'],
+    'wildcard only' => [['tool-1'], '*'],
 ]);
+
+it('tells a decision sent while the resumed turn still runs to rejoin it', function (): void {
+    pausedOn(['tool-1']);
+    askForApproval();
+
+    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    app(RunStore::class)->claim($thread, 'live-run', 1, 30);
+
+    decide('tool-1')
+        ->assertStatus(409)
+        ->assertJson(['runId' => 'live-run']);
+});
 
 it('refuses a decision on a thread without a conversation', function (): void {
     pausedOn(['tool-1']);

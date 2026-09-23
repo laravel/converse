@@ -113,7 +113,7 @@ it('refuses to queue a turn on a connection that would retry it while it runs', 
     $this->withoutExceptionHandling();
 
     expect(fn (): TestResponse => queuedSend())->toThrow(ConverseException::class, "Queue connection [redis] retries jobs after [90] seconds, within a web turn's [600] second run timeout. Raise its [retry_after] above the run timeout.")
-        ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed);
+        ->and(Run::query()->exists())->toBeFalse();
 
     Queue::assertNothingPushed();
 });

@@ -24,6 +24,8 @@ use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\RunState;
+use Laravel\Converse\Storage\DatabaseRunStore;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
@@ -299,6 +301,34 @@ it('writes the turn to the run log and completes the run', function (): void {
         ->and(array_slice($logged, 0, 3))->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END'])
         ->and(array_slice($logged, 3))->toBe($streamed)
         ->and(DB::table('agent_conversation_messages')->where('role', 'user')->count())->toBe(1);
+});
+
+it('tells a sender the thread is answering when another turn claims it first', function (): void {
+    Converse::agent('support', SupportAgent::class)->connection('web');
+
+    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    app(RunStore::class)->claim($thread, 'live-run', 1, 30);
+
+    app()->instance(RunStore::class, new class extends DatabaseRunStore
+    {
+        protected bool $checked = false;
+
+        public function liveRun(Thread $thread): ?RunState
+        {
+            if ($this->checked) {
+                return parent::liveRun($thread);
+            }
+
+            $this->checked = true;
+
+            return null;
+        }
+    });
+
+    $this->actingAs(new GenericUser(['id' => 7]))
+        ->post('/converse/support/web', webTurn())
+        ->assertStatus(409)
+        ->assertJson(['runId' => 'live-run']);
 });
 
 it('tells a second sender the thread is still answering', function (): void {

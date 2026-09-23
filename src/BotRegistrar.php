@@ -122,7 +122,7 @@ class BotRegistrar
     public function webConnection(string $bot, ?string $connection = null): WebDriver
     {
         $name = $connection ?? $this->registered($bot)->connectionNames()->first(
-            fn (string $name): bool => config("converse.connections.{$name}.driver") === 'web',
+            fn (string $name): bool => array_key_exists($name, WebDriver::connections()),
         );
 
         if ($name === null) {

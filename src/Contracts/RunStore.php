@@ -53,6 +53,11 @@ interface RunStore
     public function lastInterruptedRun(Thread $thread): ?RunState;
 
     /**
+     * @param  array<int, Thread>  $threads
+     */
+    public function latestThread(array $threads): ?Thread;
+
+    /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
      */
     public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator;

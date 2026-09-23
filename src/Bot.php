@@ -351,15 +351,6 @@ class Bot
     }
 
     /**
-     * @param  array<string, mixed>  $parameters
-     * @return class-string<Agent>
-     */
-    public function agentClass(array $parameters = []): string
-    {
-        return is_string($this->agent) ? $this->agent : $this->resolveAgent($parameters)::class;
-    }
-
-    /**
      * @param  class-string<Agent>|Closure  $agent
      */
     protected function registerAgent(string|Closure $agent): void

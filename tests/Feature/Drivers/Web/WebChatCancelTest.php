@@ -155,5 +155,5 @@ it('hands back the newest interrupted run, even when two share a second', functi
     $this->runs->append('run-0', [['type' => 'RUN_STARTED']]);
     $this->runs->finish('run-0', RunStatus::Failed);
 
-    expect($this->runs->lastInterruptedRun($thread)?->id)->toBe('run-1');
+    expect($this->runs->lastInterruptedRun($thread)?->id())->toBe('run-1');
 });

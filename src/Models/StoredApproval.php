@@ -19,6 +19,7 @@ use Laravel\Converse\Exceptions\ShouldNotHappenException;
  * @property string $thread
  * @property string|null $user
  * @property string $continuation
+ * @property bool $awaiting_reply
  * @property CarbonImmutable $expires_at
  * @property CarbonImmutable|null $created_at
  */
@@ -50,6 +51,7 @@ class StoredApproval extends Model
     protected function casts(): array
     {
         return [
+            'awaiting_reply' => 'boolean',
             'expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
         ];

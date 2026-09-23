@@ -28,6 +28,16 @@ class WebDriver extends Driver
 {
     public const int STREAM_VERSION = 1;
 
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    public static function connections(): array
+    {
+        return collect((array) config('converse.connections'))
+            ->filter(fn (mixed $config): bool => is_array($config) && ($config['driver'] ?? null) === 'web')
+            ->all();
+    }
+
     public function verify(Request $request): bool
     {
         return false;

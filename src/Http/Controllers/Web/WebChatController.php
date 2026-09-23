@@ -16,11 +16,11 @@ use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
 use Laravel\Converse\Enums\RunStatus;
-use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Runs\TurnRunner;
+use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 use Throwable;
 
@@ -45,7 +45,13 @@ class WebChatController
             return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
         }
 
-        if (! $this->decidesPendingApprovals($request)) {
+        $options->assertQueueOutlastsTurn();
+
+        if ($this->runs->liveRun($thread) instanceof RunState) {
+            return $this->busy($thread);
+        }
+
+        if (! $this->decisionsMatchPendingApprovals($request)) {
             return new JsonResponse(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch'], 409, ['Cache-Control' => 'no-store']);
         }
 
@@ -77,7 +83,7 @@ class WebChatController
         return $this->router->answers($bot, $event, $request->thread());
     }
 
-    protected function decidesPendingApprovals(WebChatRequest $request): bool
+    protected function decisionsMatchPendingApprovals(WebChatRequest $request): bool
     {
         $decisions = $request->chat()->decisions();
 
@@ -93,7 +99,7 @@ class WebChatController
 
         $decided = collect(array_keys($decisions->all()))->reject(fn (string $id): bool => $id === '*');
 
-        return $pending !== [] && $decided->diff($pending)->isEmpty();
+        return $decided->isNotEmpty() && $decided->diff($pending)->isEmpty();
     }
 
     protected function start(WebChatRequest $request, Message|Command $event, WebChatOptions $options): int
@@ -102,40 +108,19 @@ class WebChatController
 
         $cursor = $this->turns->recordPrompt($turn, $request->runId());
 
-        $this->dispatch(new RunWebTurn(
+        dispatch(new RunWebTurn(
             bot: $request->bot()->name(),
             thread: $request->thread(),
             runId: $request->runId(),
             input: $request->chatInput(),
             participant: $request->participant(),
-            timeout: $options->runTimeoutSeconds,
+            timeout: $options->runTimeoutSeconds(),
             messageId: $request->messageId(),
             conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
             userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
-        ), $options);
+        ))->afterResponse($options->runsTurnsAfterResponse());
 
         return $cursor;
-    }
-
-    protected function dispatch(RunWebTurn $job, WebChatOptions $options): void
-    {
-        if (! $options->runsTurnsAfterResponse()) {
-            $this->assertQueueOutlastsTurn($options);
-        }
-
-        dispatch($job)->afterResponse($options->runsTurnsAfterResponse());
-    }
-
-    protected function assertQueueOutlastsTurn(WebChatOptions $options): void
-    {
-        $connection = config('converse.queue.connection') ?? config('queue.default');
-        $retryAfter = config("queue.connections.{$connection}.retry_after");
-
-        if (! is_numeric($retryAfter) || (int) $retryAfter > $options->runTimeoutSeconds) {
-            return;
-        }
-
-        throw new ConverseException("Queue connection [{$connection}] retries jobs after [{$retryAfter}] seconds, within a web turn's [{$options->runTimeoutSeconds}] second run timeout. Raise its [retry_after] above the run timeout.");
     }
 
     /**
@@ -161,8 +146,8 @@ class WebChatController
 
         return new JsonResponse([
             'message' => 'This chat thread is already answering.',
-            'runId' => $live?->id,
-            'tail' => $live->lastSequence ?? -1,
+            'runId' => $live?->id(),
+            'tail' => $live?->lastSequence() ?? -1,
         ], 409, ['Cache-Control' => 'no-store']);
     }
 }

@@ -77,7 +77,9 @@ class EventRouter
             return;
         }
 
-        if ($handler === null && $event instanceof Message && $this->shouldRunAgent($bot, $event, $thread)) {
+        if ($handler === null && $event instanceof Message && $this->agentAnswers($bot, $event, $thread)) {
+            $this->subscribeToMention($bot, $event, $thread);
+
             $this->agents->handle($bot, $event, $thread);
 
             return;
@@ -111,17 +113,13 @@ class EventRouter
             || $bot->handlerFor(RoutingSlot::Fallback) !== null;
     }
 
-    protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
+    protected function subscribeToMention(Bot $bot, Message $message, Thread $thread): void
     {
-        if (! $this->agentAnswers($bot, $message, $thread)) {
-            return false;
+        if ($message->isScheduled() || ! $message->isMention() || ! $bot->subscribesToMentions()) {
+            return;
         }
 
-        if (! $message->isScheduled() && $message->isMention() && $bot->subscribesToMentions()) {
-            $thread->subscribe();
-        }
-
-        return true;
+        $thread->subscribe();
     }
 
     protected function agentAnswers(Bot $bot, Message $message, Thread $thread): bool

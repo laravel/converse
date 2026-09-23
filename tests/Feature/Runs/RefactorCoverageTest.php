@@ -75,7 +75,11 @@ it('ends a queued run with an error when its turn cannot be built', function ():
     );
 
     expect(fn () => app()->call($job->handle(...)))->toThrow(AgentException::class)
-        ->and($this->runs->status('run-1'))->toBe(RunStatus::Failed)
+        ->and($this->runs->status('run-1'))->toBe(RunStatus::Queued);
+
+    $job->failed(new AgentException('The worker gave up.'));
+
+    expect($this->runs->status('run-1'))->toBe(RunStatus::Failed)
         ->and(RunEvent::query()->pluck('payload')->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
 });
 

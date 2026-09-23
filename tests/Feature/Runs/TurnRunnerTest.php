@@ -147,7 +147,7 @@ it('stays quiet when the run ends while it writes the error', function (): void 
         throw new RuntimeException('Nope.');
     }), 'run-1', 30, 30);
 
-    expect($status)->toBe(RunStatus::Failed)
+    expect($status)->toBe(RunStatus::Cancelled)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled);
 });
 

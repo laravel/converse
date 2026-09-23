@@ -58,6 +58,8 @@ return new class extends Migration
             $table->timestamp('expires_at');
             $table->unsignedInteger('timeout_seconds');
             $table->timestamps();
+
+            $table->index(['thread_id', 'status']);
         });
 
         Schema::create('converse_run_events', function (Blueprint $table): void {
@@ -77,6 +79,7 @@ return new class extends Migration
             $table->string('thread');
             $table->string('user')->nullable();
             $table->longText('continuation');
+            $table->boolean('awaiting_reply')->default(true);
             $table->timestamp('expires_at')->index();
             $table->timestamp('created_at')->nullable();
 

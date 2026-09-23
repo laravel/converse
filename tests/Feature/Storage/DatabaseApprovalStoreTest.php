@@ -91,6 +91,24 @@ it('knows which approval a thread is waiting on until it expires', function (): 
 
     $this->travel(61)->seconds();
 
+    expect($this->approvals->pendingFor('support', $this->thread))->toBeNull();
+});
+
+it('lets a text reply decide only the newest approval while older buttons keep working', function (): void {
+    $this->approvals->put('older', continuation($this->thread), 3600);
+    $this->approvals->put('newer', continuation($this->thread), 3600);
+
+    $this->approvals->consume('newer', 'support', $this->thread, 'U1');
+
+    expect($this->approvals->pendingFor('support', $this->thread))->toBeNull()
+        ->and($this->approvals->consume('older', 'support', $this->thread, 'U1'))->toBeInstanceOf(ApprovalContinuation::class);
+});
+
+it('waits on a restored approval again', function (): void {
+    $this->approvals->put('older', continuation($this->thread), 3600);
+    $this->approvals->put('newer', continuation($this->thread), 3600);
+    $this->approvals->put('older', continuation($this->thread), 3600);
+
     expect($this->approvals->pendingFor('support', $this->thread))->toBe('older');
 });
 

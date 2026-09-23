@@ -20,6 +20,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
@@ -35,6 +36,8 @@ use Symfony\Component\Console\Output\ConsoleOutput;
 
 class ConverseServiceProvider extends ServiceProvider
 {
+    protected const string WEB_ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
+
     public function register(): void
     {
         $this->replaceConfigRecursivelyFrom(
@@ -72,25 +75,10 @@ class ConverseServiceProvider extends ServiceProvider
             return;
         }
 
-        $webConnections = $this->webConnections();
+        $webConnections = WebDriver::connections();
 
-        foreach ($webConnections as $name => $middleware) {
-            Route::post("/converse/{bot}/{$name}", WebChatController::class)
-                ->middleware([PrefersJsonResponses::class, ...$middleware])
-                ->defaults('connection', $name)
-                ->name("converse.{$name}.send");
-
-            Route::get("/converse/{bot}/{$name}/{thread}/stream", WebChatStreamController::class)
-                ->middleware([PrefersJsonResponses::class, ...$middleware])
-                ->where('thread', '[A-Za-z0-9_-]{1,64}')
-                ->defaults('connection', $name)
-                ->name("converse.{$name}.stream");
-
-            Route::post("/converse/{bot}/{$name}/{thread}/runs/{run}/cancel", WebChatCancelController::class)
-                ->middleware([PrefersJsonResponses::class, ...$middleware])
-                ->where(['thread' => '[A-Za-z0-9_-]{1,64}', 'run' => '[A-Za-z0-9_-]{1,64}'])
-                ->defaults('connection', $name)
-                ->name("converse.{$name}.cancel");
+        foreach ($webConnections as $name => $config) {
+            $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
         }
 
         $webhook = Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
@@ -103,14 +91,19 @@ class ConverseServiceProvider extends ServiceProvider
     }
 
     /**
-     * @return array<string, array<int, string>>
+     * @param  list<string>  $middleware
      */
-    protected function webConnections(): array
+    protected function registerWebRoutes(string $connection, array $middleware): void
     {
-        return collect((array) config('converse.connections'))
-            ->filter(fn (mixed $config): bool => is_array($config) && ($config['driver'] ?? null) === 'web')
-            ->mapWithKeys(fn (array $config, string $name): array => [$name => WebChatOptions::fromConfig($config)->middleware])
-            ->all();
+        Route::prefix("converse/{bot}/{$connection}")
+            ->name("converse.{$connection}.")
+            ->middleware([PrefersJsonResponses::class, ...$middleware])
+            ->where(['thread' => static::WEB_ID_PATTERN, 'run' => static::WEB_ID_PATTERN])
+            ->group(function () use ($connection): void {
+                Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
+                Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->name('stream');
+                Route::post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection)->name('cancel');
+            });
     }
 
     protected function registerBots(): void

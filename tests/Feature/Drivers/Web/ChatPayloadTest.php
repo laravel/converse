@@ -6,6 +6,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
@@ -64,6 +65,18 @@ it('picks the most recently active conversation', function (): void {
     sendAs(7, 'back again', 'older');
 
     expect(Converse::chat('support')['threadId'])->toBe('older');
+});
+
+it('finds the conversation of an agent resolved from the message', function (): void {
+    Converse::agent('resolved', fn (Message $message): PersistentMemoryAgent => new PersistentMemoryAgent)->connection('web');
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/resolved/web', [
+        'threadId' => 'thread-1',
+        'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']],
+    ])->assertAccepted();
+
+    expect(Converse::chat('resolved')['threadId'])->toBe('thread-1');
 });
 
 it('starts a new conversation when asked', function (): void {

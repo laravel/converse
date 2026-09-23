@@ -22,11 +22,11 @@ class WebChatCancelController
             return $this->noActiveRun();
         }
 
-        if (! $this->runs->cancel($run->id, TurnEvents::cancelled($request->threadId(), $run->id))) {
+        if (! $this->runs->cancel($run->id(), TurnEvents::cancelled($request->threadId(), $run->id()))) {
             return $this->noActiveRun();
         }
 
-        return new JsonResponse(['status' => 'accepted', 'threadId' => $request->threadId(), 'runId' => $run->id], 202, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['status' => 'accepted', 'threadId' => $request->threadId(), 'runId' => $run->id()], 202, ['Cache-Control' => 'no-store']);
     }
 
     protected function noActiveRun(): JsonResponse

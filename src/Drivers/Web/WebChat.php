@@ -8,14 +8,12 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Support\Str;
-use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadContext;
 
 class WebChat
 {
@@ -25,8 +23,6 @@ class WebChat
         protected RunStore $runs,
         protected WebTranscript $transcript,
         protected Auth $auth,
-        protected ThreadContext $context,
-        protected AiConversationStore $agentConversations,
     ) {}
 
     /**
@@ -55,9 +51,6 @@ class WebChat
     }
 
     /**
-     * @return array{threadId: string, runId: string}|null
-     */
-    /**
      * @return array<string, bool>
      */
     protected function capabilities(Bot $bot): array
@@ -76,18 +69,18 @@ class WebChat
     {
         $run = $this->runs->liveRun($thread) ?? $this->interruptedRun($thread);
 
-        return $run instanceof RunState ? ['threadId' => (string) $thread->id(), 'runId' => $run->id] : null;
+        return $run instanceof RunState ? ['threadId' => (string) $thread->id(), 'runId' => $run->id()] : null;
     }
 
     protected function interruptedRun(Thread $thread): ?RunState
     {
         $run = $this->runs->lastInterruptedRun($thread);
 
-        if (! $run instanceof RunState || $run->promptMessageId === null) {
+        if (! $run instanceof RunState || $run->promptMessageId() === null) {
             return null;
         }
 
-        return $run->promptMessageId === $this->transcript->newestUserMessageId($thread) ? $run : null;
+        return $run->promptMessageId() === $this->transcript->newestUserMessageId($thread) ? $run : null;
     }
 
     protected function threadId(Bot $bot, WebDriver $driver, Authenticatable $user, bool $new): string
@@ -107,7 +100,7 @@ class WebChat
             return $this->currentHandlerThreadId($bot, $channel);
         }
 
-        return $this->currentAgentThreadId($bot, $driver, $user, $channel);
+        return $this->currentAgentThreadId($bot, $channel);
     }
 
     protected function currentHandlerThreadId(Bot $bot, Thread $channel): ?string
@@ -117,20 +110,13 @@ class WebChat
         return $newest?->thread()->id();
     }
 
-    protected function currentAgentThreadId(Bot $bot, WebDriver $driver, Authenticatable $user, Thread $channel): ?string
+    protected function currentAgentThreadId(Bot $bot, Thread $channel): ?string
     {
-        [$type, $key] = $driver->participant($user);
+        $threads = collect($this->conversations->agentConversations($bot->name(), $channel))
+            ->keys()
+            ->map(fn (int|string $id): Thread => $channel->withThread((string) $id))
+            ->all();
 
-        $latest = $this->agentConversations->latestConversationId(
-            $type, $key, $this->context->for($channel, fn (): string => $bot->agentClass(['thread' => $channel])),
-        );
-
-        if ($latest === null) {
-            return null;
-        }
-
-        $conversation = array_search($latest, $this->conversations->agentConversations($bot->name(), $channel), true);
-
-        return is_string($conversation) ? $conversation : null;
+        return $this->runs->latestThread($threads)?->id();
     }
 }

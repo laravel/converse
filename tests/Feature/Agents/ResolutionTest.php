@@ -92,8 +92,3 @@ it('resolves the agent with the parameters it is given', function (): void {
 it('refuses to resolve an agent for a bot without one', function (): void {
     Converse::bot('plain', MessageHandler::class)->resolveAgent();
 })->throws(ShouldNotHappenException::class, 'Bot [plain] has no agent.');
-
-it("knows the class of the bot's agent", function (): void {
-    expect(Converse::agent('support', SupportAgent::class)->agentClass())->toBe(SupportAgent::class)
-        ->and(Converse::agent('docs', fn (): SupportAgent => new SupportAgent)->agentClass())->toBe(SupportAgent::class);
-});

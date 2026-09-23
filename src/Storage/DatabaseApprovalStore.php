@@ -17,13 +17,21 @@ class DatabaseApprovalStore implements ApprovalStore
 {
     public function put(string $token, ApprovalContinuation $continuation, int $seconds): void
     {
-        $this->newQuery()->updateOrCreate(['token' => $token], [
-            'bot' => $continuation->bot(),
-            'thread' => $continuation->threadId(),
-            'user' => $continuation->user(),
-            'continuation' => Crypt::encrypt($continuation),
-            'expires_at' => Date::now()->addSeconds($seconds),
-        ]);
+        $this->newQuery()->getConnection()->transaction(function () use ($token, $continuation, $seconds): void {
+            $this->newQuery()
+                ->where('bot', $continuation->bot())
+                ->where('thread', $continuation->threadId())
+                ->update(['awaiting_reply' => false]);
+
+            $this->newQuery()->updateOrCreate(['token' => $token], [
+                'bot' => $continuation->bot(),
+                'thread' => $continuation->threadId(),
+                'user' => $continuation->user(),
+                'continuation' => Crypt::encrypt($continuation),
+                'awaiting_reply' => true,
+                'expires_at' => Date::now()->addSeconds($seconds),
+            ]);
+        });
     }
 
     public function pendingFor(string $bot, Thread $thread): ?string
@@ -31,7 +39,7 @@ class DatabaseApprovalStore implements ApprovalStore
         $token = $this->unexpired()
             ->where('bot', $bot)
             ->where('thread', $thread->encode())
-            ->latest('created_at')
+            ->where('awaiting_reply', true)
             ->value('token');
 
         return is_string($token) ? $token : null;

@@ -105,7 +105,7 @@ it('only finishes a run with a finished status', function (): void {
 it('stamps the stream version the run is written in', function (): void {
     $this->store->claim($this->thread, 'run-1', 7, 30);
 
-    expect($this->store->liveRun($this->thread)?->streamVersion)->toBe(7);
+    expect($this->store->liveRun($this->thread)?->streamVersion())->toBe(7);
 });
 
 it('starts a claimed run with its own timeout from the moment it starts', function (): void {
@@ -192,7 +192,7 @@ it('describes the live run of a thread', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 30);
     $this->store->append('run-1', [['type' => 'RUN_STARTED']]);
 
-    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', RunStatus::Running, 1, 1));
+    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', 1, 1));
 });
 
 it('reports a run that does not exist', function (string $method, array $arguments): void {
