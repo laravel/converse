@@ -11,7 +11,6 @@ use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
-use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Messages\UserMessage;
@@ -155,7 +154,7 @@ class AgentTurn implements Turn
             return null;
         }
 
-        $unanswered = $this->unansweredPrompt($message);
+        $unanswered = $this->unansweredPrompt($this->conversationId, $message);
 
         if ($unanswered !== null) {
             return $unanswered;
@@ -166,9 +165,9 @@ class AgentTurn implements Turn
         );
     }
 
-    protected function unansweredPrompt(UserMessage $message): ?string
+    protected function unansweredPrompt(string $conversationId, UserMessage $message): ?string
     {
-        $newest = $this->newestStoredMessage();
+        $newest = AgentRunner::newestStoredMessage($this->aiConversations(), $conversationId);
 
         if (! $newest instanceof StoredMessage || $newest->role !== 'user') {
             return null;
@@ -179,17 +178,6 @@ class AgentTurn implements Turn
         }
 
         return $newest->id;
-    }
-
-    protected function newestStoredMessage(): ?StoredMessage
-    {
-        $store = $this->aiConversations();
-
-        if ($this->conversationId === null || ! $store instanceof PaginatesConversations) {
-            return null;
-        }
-
-        return collect($store->paginateConversationMessages($this->conversationId, 1)->items())->first();
     }
 
     protected function withRecordedPrompt(Closure $callback): void

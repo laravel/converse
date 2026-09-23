@@ -16,6 +16,7 @@ use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Facades\Converse;
@@ -77,6 +78,12 @@ it('streams an agent turn to the signed in user', function (): void {
         ->and(webFrames($response)->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))->toBe('Hello!');
 
     SupportAgent::assertPrompted('Hi there');
+});
+
+it('has no newest user message on an agent thread without a conversation', function (): void {
+    Converse::agent('support', SupportAgent::class)->connection('web');
+
+    expect(app(WebTranscript::class)->newestUserMessageId(webThread()))->toBeNull();
 });
 
 it('resolves the agent from a closure', function (): void {
@@ -306,7 +313,7 @@ it('writes the turn to the run log and completes the run', function (): void {
 it('tells a sender the thread is answering when another turn claims it first', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
-    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    $thread = webThread();
     app(RunStore::class)->claim($thread, 'live-run', 1, 30);
 
     app()->instance(RunStore::class, new class extends DatabaseRunStore
@@ -334,7 +341,7 @@ it('tells a sender the thread is answering when another turn claims it first', f
 it('tells a second sender the thread is still answering', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
-    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    $thread = webThread();
     app(RunStore::class)->claim($thread, 'live-run', 1, 30);
     app(RunStore::class)->append('live-run', [['type' => 'RUN_STARTED'], ['type' => 'TEXT_MESSAGE_START']]);
 
@@ -350,7 +357,7 @@ it('tells a second sender the thread is still answering', function (): void {
 it("accepts a send once the stuck run's timeout runs out", function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
-    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    $thread = webThread();
     app(RunStore::class)->claim($thread, 'stuck-run', 1, 30);
 
     $this->travel(31)->seconds();
@@ -380,7 +387,7 @@ it('releases the thread when the prompt cannot be recorded', function (): void {
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
     $store = app(ConversationStore::class);
-    $store->putAgentConversation('support', new Thread('web', GenericUser::class.':8', 'thread-1', directMessage: true, bot: 'support'), (string) $store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1')));
+    $store->putAgentConversation('support', webThread(8), (string) $store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1')));
 
     $this->actingAs(new GenericUser(['id' => 8]))->post('/converse/support/web', webTurn())->assertForbidden();
 

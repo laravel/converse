@@ -26,7 +26,7 @@ use Laravel\Converse\Thread;
 
 class DatabaseRunStore implements RunStore
 {
-    public function claim(Thread $thread, string $runId, int $streamVersion, int $timeoutSeconds, RunStatus $status = RunStatus::Running): bool
+    public function claim(Thread $thread, string $runId, int $streamVersion, int $timeoutSeconds): bool
     {
         $threadRow = $this->threadRow($thread);
 
@@ -37,7 +37,7 @@ class DatabaseRunStore implements RunStore
                 'id' => $runId,
                 'thread_id' => $threadRow->id,
                 'thread_lock' => Run::threadLockFor($threadRow->id),
-                'status' => $status,
+                'status' => RunStatus::Queued,
                 'stream_version' => $streamVersion,
                 'timeout_seconds' => max(0, $timeoutSeconds),
                 'expires_at' => $this->deadline($timeoutSeconds),
@@ -139,11 +139,7 @@ class DatabaseRunStore implements RunStore
             throw new InvalidArgumentException("Run status [{$status->value}] does not finish a run.");
         }
 
-        $this->newRunQuery()->whereKey($runId)->whereNull('finished_at')->update([
-            'status' => $status,
-            'thread_lock' => Run::releasedLockFor($runId),
-            'finished_at' => Date::now(),
-        ]);
+        $this->newRunQuery()->whereKey($runId)->whereNull('finished_at')->update($this->finishedAttributes($runId, $status));
     }
 
     public function liveRun(Thread $thread): ?RunState
@@ -381,11 +377,19 @@ class DatabaseRunStore implements RunStore
             return false;
         }
 
-        return $this->newRunQuery()->stale()->whereKey($run->id)->update([
-            'status' => RunStatus::Failed,
-            'thread_lock' => Run::releasedLockFor($run->id),
+        return $this->newRunQuery()->stale()->whereKey($run->id)->update($this->finishedAttributes($run->id, RunStatus::Failed)) > 0;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function finishedAttributes(string $runId, RunStatus $status): array
+    {
+        return [
+            'status' => $status,
+            'thread_lock' => Run::releasedLockFor($runId),
             'finished_at' => Date::now(),
-        ]) > 0;
+        ];
     }
 
     protected function deadline(int $seconds): DateTimeInterface

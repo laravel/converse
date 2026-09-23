@@ -58,7 +58,7 @@ class HandlerTurn implements Turn
         $context = $container->make(ThreadContext::class);
         $router = $container->make(EventRouter::class);
 
-        $events->write($this->runEvent('RUN_STARTED'));
+        $events->write(TurnEvents::runStarted($this->event->thread()->id(), $this->runId));
 
         $this->started = true;
 
@@ -67,7 +67,7 @@ class HandlerTurn implements Turn
             fn () => $router->route($this->bot, $this->event, $thread),
         ));
 
-        $events->write($this->runEvent('RUN_FINISHED'));
+        $events->write(TurnEvents::runFinished($this->event->thread()->id(), $this->runId));
     }
 
     /**
@@ -79,7 +79,7 @@ class HandlerTurn implements Turn
             return [TurnEvents::error()];
         }
 
-        return [$this->runEvent('RUN_STARTED'), TurnEvents::error()];
+        return [TurnEvents::runStarted($this->event->thread()->id(), $this->runId), TurnEvents::error()];
     }
 
     protected function store(): void
@@ -128,13 +128,5 @@ class HandlerTurn implements Turn
     protected function conversations(): ConversationStore
     {
         return Container::getInstance()->make(ConversationStore::class);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function runEvent(string $type): array
-    {
-        return ['type' => $type, 'threadId' => $this->event->thread()->id(), 'runId' => $this->runId];
     }
 }

@@ -12,11 +12,14 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
+use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Middleware\RememberConversation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
+use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\Approval;
@@ -197,6 +200,15 @@ class AgentRunner
     public static function remembersConversations(Agent $agent): bool
     {
         return RememberConversation::appliesTo($agent);
+    }
+
+    public static function newestStoredMessage(AiConversationStore $store, string $conversationId): ?StoredMessage
+    {
+        if (! $store instanceof PaginatesConversations) {
+            return null;
+        }
+
+        return collect($store->paginateConversationMessages($conversationId, 1)->items())->first();
     }
 
     /**

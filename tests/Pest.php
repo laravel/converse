@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
@@ -20,6 +21,11 @@ pest()->extend(TestCase::class)->in('Feature', 'Unit');
 function threadId(string $connection = 'slack', string $channel = 'C1', ?string $thread = null): Thread
 {
     return new Thread($connection, $channel, $thread);
+}
+
+function webThread(int $user = 7, string $bot = 'support'): Thread
+{
+    return new Thread('web', GenericUser::class.':'.$user, 'thread-1', directMessage: true, bot: $bot);
 }
 
 function bindConnection(Driver $driver, string $connection): void

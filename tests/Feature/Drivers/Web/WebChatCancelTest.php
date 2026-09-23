@@ -16,14 +16,13 @@ use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
-use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]));
     $this->runs = app(RunStore::class);
-    $this->thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    $this->thread = webThread();
 });
 
 function cancelRun(string $runId = 'run-1', string $threadId = 'thread-1'): TestResponse
@@ -56,12 +55,12 @@ it('has nothing to stop for a finished, unknown or expired run', function (strin
 })->with(['finished', 'missing', 'expired']);
 
 it("never stops a run on someone else's thread", function (): void {
-    $theirs = new Thread('web', GenericUser::class.':8', 'thread-1', directMessage: true, bot: 'support');
+    $theirs = webThread(8);
     $this->runs->claim($theirs, 'their-run', 1, 630);
 
     cancelRun('their-run')->assertOk()->assertExactJson(['status' => 'no_active_run']);
 
-    expect($this->runs->status('their-run'))->toBe(RunStatus::Running);
+    expect($this->runs->status('their-run'))->toBe(RunStatus::Queued);
 });
 
 it('has nothing to stop when the run ended while cancelling', function (): void {
@@ -86,7 +85,7 @@ function cancelledMidAnswer(): string
 {
     Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
 
-    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'memory');
+    $thread = webThread(7, bot: 'memory');
     $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
     $turn = new AgentTurn(new PersistentMemoryAgent, $input, $thread, 'run-1', new GenericUser(['id' => 7]));
 
@@ -150,7 +149,7 @@ it('hands back nothing for an interrupted run without a recorded prompt', functi
 it('hands back the newest interrupted run, even when two share a second', function (): void {
     cancelledMidAnswer();
 
-    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'memory');
+    $thread = webThread(7, bot: 'memory');
     $this->runs->claim($thread, 'run-0', 1, 630);
     $this->runs->append('run-0', [['type' => 'RUN_STARTED']]);
     $this->runs->finish('run-0', RunStatus::Failed);

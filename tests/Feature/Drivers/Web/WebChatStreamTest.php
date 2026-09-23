@@ -7,17 +7,17 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
-use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]));
     $this->runs = app(RunStore::class);
-    $this->thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    $this->thread = webThread();
 });
 
 function liveRunWithEvents(int $count = 3, bool $finish = false): void
@@ -157,7 +157,7 @@ it('resumes from the id a reconnecting event source sends', function (): void {
 });
 
 it('refuses a run that does not exist or belongs to another thread', function (): void {
-    $this->runs->claim(new Thread('web', GenericUser::class.':8', 'thread-1', directMessage: true, bot: 'support'), 'someone-else', 1, 30);
+    $this->runs->claim(webThread(8), 'someone-else', 1, 30);
 
     $this->getJson('/converse/support/web/thread-1/stream?run=someone-else')->assertNotFound();
     $this->getJson('/converse/support/web/thread-1/stream?run=missing')->assertNotFound();
@@ -186,11 +186,21 @@ it('hands a reloaded page the live run to rejoin', function (): void {
 
     expect(Converse::chat('memory')['resume'])->toBeNull();
 
-    $this->runs->claim(new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'memory'), 'run-live', 1, 30);
+    $this->runs->claim(webThread(7, bot: 'memory'), 'run-live', 1, 30);
 
     $chat = Converse::chat('memory');
 
     expect($chat['threadId'])->toBe('thread-1')
         ->and($chat['resume'])->toBe(['threadId' => 'thread-1', 'runId' => 'run-live'])
         ->and($chat['streamEndpoint'])->toBe('/converse/memory/web/:thread/stream');
+});
+
+it('catches up on a log shorter than its last sequence', function (): void {
+    $this->runs->claim($this->thread, 'run-1', 1, 630);
+    $this->runs->append('run-1', [['type' => 'RUN_STARTED']]);
+    Run::query()->whereKey('run-1')->update(['last_sequence' => 5]);
+
+    $stream = $this->get('/converse/support/web/thread-1/stream?run=run-1&follow=0')->streamedContent();
+
+    expect($stream)->toContain('id: 1')->toContain('"tail":5');
 });

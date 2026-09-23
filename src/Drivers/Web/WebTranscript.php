@@ -12,9 +12,11 @@ use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Storage\StoredMessage;
+use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\Thread;
 
 class WebTranscript
@@ -47,9 +49,9 @@ class WebTranscript
         $state = $this->state($thread);
 
         return [
-            ['type' => 'RUN_STARTED', 'threadId' => $thread->id(), 'runId' => $runId],
+            TurnEvents::runStarted($thread->id(), $runId),
             ['type' => 'MESSAGES_SNAPSHOT', 'messages' => $state['messages']],
-            ['type' => 'RUN_FINISHED', 'threadId' => $thread->id(), 'runId' => $runId, ...$this->outcome($state['interrupts'])],
+            TurnEvents::runFinished($thread->id(), $runId, $state['interrupts']),
         ];
     }
 
@@ -96,11 +98,11 @@ class WebTranscript
 
     protected function newestAgentUserMessageId(?string $agentConversation): ?string
     {
-        if ($agentConversation === null || ! $this->agentConversations instanceof PaginatesConversations) {
+        if ($agentConversation === null) {
             return null;
         }
 
-        $newest = collect($this->agentConversations->paginateConversationMessages($agentConversation, 1)->items())->first();
+        $newest = AgentRunner::newestStoredMessage($this->agentConversations, $agentConversation);
 
         if (! $newest instanceof StoredMessage || $newest->role !== 'user') {
             return null;
@@ -151,14 +153,5 @@ class WebTranscript
     protected function isAgentThread(Thread $thread): bool
     {
         return $this->registrar->registered((string) $thread->bot())->isAgentBot();
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $interrupts
-     * @return array<string, mixed>
-     */
-    protected function outcome(array $interrupts): array
-    {
-        return $interrupts === [] ? [] : ['outcome' => ['type' => 'interrupt', 'interrupts' => $interrupts]];
     }
 }

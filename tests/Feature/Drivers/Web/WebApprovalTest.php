@@ -19,7 +19,6 @@ use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     Converse::agent('support', WebApprovalAgent::class)->connection('web');
@@ -93,7 +92,7 @@ it('tells a decision sent while the resumed turn still runs to rejoin it', funct
     pausedOn(['tool-1']);
     askForApproval();
 
-    $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
+    $thread = webThread();
     app(RunStore::class)->claim($thread, 'live-run', 1, 30);
 
     decide('tool-1')

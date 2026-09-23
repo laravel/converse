@@ -55,7 +55,7 @@ class WebChatController
             return new JsonResponse(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch'], 409, ['Cache-Control' => 'no-store']);
         }
 
-        if (! $this->runs->claim($thread, $request->runId(), WebDriver::STREAM_VERSION, $options->expirySeconds(), RunStatus::Queued)) {
+        if (! $this->runs->claim($thread, $request->runId(), WebDriver::STREAM_VERSION, $options->expirySeconds())) {
             return $this->busy($thread);
         }
 

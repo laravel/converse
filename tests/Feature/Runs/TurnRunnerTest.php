@@ -21,18 +21,12 @@ use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
-use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     $this->runs = app(RunStore::class);
     $this->runs->claim(webThread(), 'run-1', 1, 30);
     $this->runner = app(TurnRunner::class);
 });
-
-function webThread(string $channel = 'user:7'): Thread
-{
-    return new Thread('web', $channel, 'thread-1', directMessage: true, bot: 'support');
-}
 
 function loggedTypes(): array
 {
@@ -226,4 +220,13 @@ it('does not run a turn whose run already finished', function (): void {
     expect($status)->toBe(RunStatus::Failed)
         ->and($ran)->toBeFalse()
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled);
+});
+
+it('leaves a finished run alone when it is abandoned', function (): void {
+    $this->runs->finish('run-1', RunStatus::Completed);
+
+    $this->runner->abandon('run-1');
+
+    expect($this->runs->status('run-1'))->toBe(RunStatus::Completed)
+        ->and(RunEvent::query()->count())->toBe(0);
 });

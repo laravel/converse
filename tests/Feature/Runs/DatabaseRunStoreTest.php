@@ -94,7 +94,7 @@ it('lets the first finished status stand', function (): void {
 });
 
 it('only finishes a run with a finished status', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30, RunStatus::Queued);
+    $this->store->claim($this->thread, 'run-1', 1, 30);
 
     expect(fn () => $this->store->finish('run-1', RunStatus::Running))
         ->toThrow(InvalidArgumentException::class, 'Run status [running] does not finish a run.')
@@ -109,7 +109,7 @@ it('stamps the stream version the run is written in', function (): void {
 });
 
 it('starts a claimed run with its own timeout from the moment it starts', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30, RunStatus::Queued);
+    $this->store->claim($this->thread, 'run-1', 1, 30);
 
     $this->travel(20)->seconds();
 
@@ -120,7 +120,7 @@ it('starts a claimed run with its own timeout from the moment it starts', functi
 });
 
 it('does not start a run that expired while it was queued', function (): void {
-    $this->store->claim($this->thread, 'run-1', 1, 30, RunStatus::Queued);
+    $this->store->claim($this->thread, 'run-1', 1, 30);
 
     $this->travel(31)->seconds();
     $this->store->liveRun($this->thread);
@@ -182,7 +182,7 @@ it('never expires a run without a timeout', function (): void {
 
     $this->travel(1)->day();
 
-    expect($this->store->status('run-1'))->toBe(RunStatus::Running)
+    expect($this->store->status('run-1'))->toBe(RunStatus::Queued)
         ->and($this->store->liveRun($this->thread))->toBeInstanceOf(RunState::class);
 });
 

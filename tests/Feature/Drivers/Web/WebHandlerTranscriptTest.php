@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
@@ -94,4 +95,10 @@ it('hands a reload the handler turn that was cancelled before it answered', func
     RunEvent::query()->create(['run_id' => $sent->json('runId'), 'sequence' => 99, 'payload' => ['type' => 'RUN_CANCELLED']]);
 
     expect(Converse::chat('helper')['resume'])->toBe(['threadId' => 'thread-1', 'runId' => $sent->json('runId')]);
+});
+
+it("knows the newest handler message is the bot's own reply", function (): void {
+    talkToHandler('m1', 'hi');
+
+    expect(app(WebTranscript::class)->newestUserMessageId(webThread(bot: 'helper')))->toBeNull();
 });

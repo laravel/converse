@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Run;
+use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     Queue::fake();
@@ -81,7 +83,7 @@ it('frees the thread when the worker gives up on the turn', function (): void {
     Queue::pushed(RunWebTurn::class)->first()->failed(new RuntimeException('Worker killed.'));
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Failed)
-        ->and(app(RunStore::class)->liveRun(new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support')))->toBeNull();
+        ->and(app(RunStore::class)->liveRun(webThread()))->toBeNull();
 });
 
 it('queues turns under Octane by default and runs them after the response otherwise', function (bool $octane, bool $queued): void {
@@ -116,4 +118,30 @@ it('refuses to queue a turn on a connection that would retry it while it runs', 
         ->and(Run::query()->exists())->toBeFalse();
 
     Queue::assertNothingPushed();
+});
+
+it('ends a queued run with an error once the worker gives up on building its turn', function (): void {
+    Exceptions::fake();
+
+    Converse::agent('helper', fn (): stdClass => new stdClass)->connection('web');
+
+    $runs = app(RunStore::class);
+    $runs->claim(webThread(bot: 'helper'), 'run-1', 1, 630);
+
+    $job = new RunWebTurn(
+        bot: 'helper',
+        thread: webThread(bot: 'helper'),
+        runId: 'run-1',
+        input: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]],
+        participant: new GenericUser(['id' => 7]),
+        timeout: 600,
+    );
+
+    expect(fn () => app()->call($job->handle(...)))->toThrow(AgentException::class)
+        ->and($runs->status('run-1'))->toBe(RunStatus::Queued);
+
+    $job->failed(new AgentException('The worker gave up.'));
+
+    expect($runs->status('run-1'))->toBe(RunStatus::Failed)
+        ->and(RunEvent::query()->pluck('payload')->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
 });

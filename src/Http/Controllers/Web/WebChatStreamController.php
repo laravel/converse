@@ -169,7 +169,7 @@ class WebChatStreamController
      */
     protected function event(int $sequence, array $payload): string
     {
-        return "id: {$sequence}\n".'data: '.json_encode($payload, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
+        return "id: {$sequence}\n".$this->data($payload);
     }
 
     /**
@@ -177,7 +177,15 @@ class WebChatStreamController
      */
     protected function endOfStream(array $payload): string
     {
-        return "event: chat-eof\n".'data: '.json_encode($payload, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
+        return "event: chat-eof\n".$this->data($payload);
+    }
+
+    /**
+     * @param  array<mixed>  $payload
+     */
+    protected function data(array $payload): string
+    {
+        return 'data: '.json_encode($payload, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
     }
 
     /**
