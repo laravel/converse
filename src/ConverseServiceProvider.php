@@ -17,7 +17,9 @@ use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Http\Controllers\Web\SendController;
 use Laravel\Converse\Http\Controllers\WebhookController;
+use Laravel\Converse\Http\Middleware\ExpectsJson;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
@@ -59,7 +61,33 @@ class ConverseServiceProvider extends ServiceProvider
             return;
         }
 
-        Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+        $web = $this->webConnections();
+
+        foreach ($web as $name => $middleware) {
+            Route::post("/converse/{bot}/{$name}", SendController::class)
+                ->middleware([ExpectsJson::class, ...$middleware])
+                ->defaults('connection', $name)
+                ->name("converse.{$name}.send");
+        }
+
+        $webhook = Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+
+        if ($web !== []) {
+            $names = implode('|', array_map(fn (string $name): string => preg_quote($name, '#'), array_keys($web)));
+
+            $webhook->where('connection', "(?!(?:{$names})$)[^/]+");
+        }
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    protected function webConnections(): array
+    {
+        return collect((array) config('converse.connections'))
+            ->filter(fn (mixed $config): bool => is_array($config) && ($config['driver'] ?? null) === 'web')
+            ->mapWithKeys(fn (array $config, string $name): array => [$name => array_values((array) ($config['middleware'] ?? ['web', 'auth']))])
+            ->all();
     }
 
     protected function registerBots(): void

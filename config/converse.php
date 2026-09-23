@@ -27,6 +27,11 @@ return [
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         ],
 
+        'web' => [
+            'driver' => 'web',
+            'middleware' => ['web', 'auth'],
+        ],
+
     ],
 
     /*
