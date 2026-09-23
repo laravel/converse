@@ -49,11 +49,11 @@ return new class extends Migration
         Schema::create('converse_runs', function (Blueprint $table): void {
             $table->string('id', 64)->primary();
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
-            // "thread:{id}" while the run is live and "run:{id}" once it finishes, so a thread has one live run at most.
-            $table->string('claim')->unique();
+            $table->string('thread_lock')->unique();
             $table->string('status', 20);
             $table->unsignedInteger('last_sequence')->default(0);
             $table->unsignedInteger('stream_version');
+            $table->string('prompt_message_id', 64)->nullable();
             $table->timestamp('finished_at')->nullable();
             $table->timestamp('expires_at');
             $table->unsignedInteger('timeout_seconds');

@@ -19,6 +19,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
 use Laravel\Converse\Drivers\Web\WebChat;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -116,6 +117,25 @@ class BotRegistrar
         $this->assertBound($bot, $name);
 
         return $this->connection($name);
+    }
+
+    public function webConnection(string $bot, ?string $connection = null): WebDriver
+    {
+        $name = $connection ?? $this->registered($bot)->connectionNames()->first(
+            fn (string $name): bool => config("converse.connections.{$name}.driver") === 'web',
+        );
+
+        if ($name === null) {
+            throw new InvalidBotException("Bot [{$bot}] has no web connection.");
+        }
+
+        $driver = $this->connectionFor($bot, $name);
+
+        if (! $driver instanceof WebDriver) {
+            throw new InvalidBotException("Bot [{$bot}] has no web connection named [{$name}].");
+        }
+
+        return $driver;
     }
 
     public function assertBound(string $bot, string $connection): void

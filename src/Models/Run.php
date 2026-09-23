@@ -17,7 +17,8 @@ use Laravel\Converse\Enums\RunStatus;
 /**
  * @property string $id
  * @property int $thread_id
- * @property string $claim
+ * @property string $thread_lock
+ * @property string|null $prompt_message_id
  * @property RunStatus $status
  * @property int $last_sequence
  * @property int $stream_version
@@ -77,14 +78,24 @@ class Run extends Model
         return $this->hasMany(ConverseManager::runEventModel(), 'run_id')->orderBy('sequence');
     }
 
-    public static function liveClaim(int $threadId): string
+    public static function threadLockFor(int $threadId): string
     {
         return "thread:{$threadId}";
     }
 
-    public static function finishedClaim(string $runId): string
+    public static function releasedLockFor(string $runId): string
     {
-        return "run:{$runId}";
+        return "released:{$runId}";
+    }
+
+    public function holdsThreadLock(): bool
+    {
+        return $this->thread_lock === static::threadLockFor($this->thread_id);
+    }
+
+    public function isStale(): bool
+    {
+        return ! $this->status->finished() && $this->timeout_seconds > 0 && $this->expires_at->isPast();
     }
 
     /**

@@ -18,12 +18,14 @@ use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Routing\CallbackRegistry;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Storage\DatabaseRunStore;
@@ -45,6 +47,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
         $this->app->singleton(RunStore::class, DatabaseRunStore::class);
+        $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
     }
 
@@ -103,7 +106,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         return collect((array) config('converse.connections'))
             ->filter(fn (mixed $config): bool => is_array($config) && ($config['driver'] ?? null) === 'web')
-            ->mapWithKeys(fn (array $config, string $name): array => [$name => array_values((array) ($config['middleware'] ?? ['web', 'auth']))])
+            ->mapWithKeys(fn (array $config, string $name): array => [$name => WebChatOptions::fromConfig($config)->middleware])
             ->all();
     }
 

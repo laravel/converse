@@ -14,6 +14,8 @@ interface Turn
      */
     public function recordPrompt(): array;
 
+    public function promptMessageId(): ?string;
+
     public function run(RunEventWriter $events): void;
 
     /**

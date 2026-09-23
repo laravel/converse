@@ -30,7 +30,7 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
     return ConverseManager::runModel()::query()->create([
         'id' => $id,
         'thread_id' => $thread->id,
-        'claim' => $status->finished() ? Run::finishedClaim($id) : Run::liveClaim($thread->id),
+        'thread_lock' => $status->finished() ? Run::releasedLockFor($id) : Run::threadLockFor($thread->id),
         'status' => $status,
         'stream_version' => 1,
         'expires_at' => $expiresAt ?? now()->addSeconds($timeout),

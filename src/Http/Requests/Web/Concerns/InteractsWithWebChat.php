@@ -46,11 +46,7 @@ trait InteractsWithWebChat
 
     public function driver(): WebDriver
     {
-        $driver = $this->container->make(BotRegistrar::class)->connection($this->connectionName());
-
-        return $driver instanceof WebDriver
-            ? $driver
-            : throw new ShouldNotHappenException("Connection [{$this->connectionName()}] is not a web connection.");
+        return $this->container->make(BotRegistrar::class)->webConnection((string) $this->route('bot'), $this->connectionName());
     }
 
     public function thread(): Thread

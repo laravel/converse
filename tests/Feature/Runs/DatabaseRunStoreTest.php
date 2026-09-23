@@ -38,7 +38,7 @@ it('claims a thread, appends events and finishes', function (): void {
     $run = Run::query()->findOrFail('run-1');
 
     expect($this->store->status('run-1'))->toBe(RunStatus::Completed)
-        ->and($run->claim)->toBe('run:run-1')
+        ->and($run->thread_lock)->toBe('released:run-1')
         ->and($run->finished_at)->not->toBeNull()
         ->and($run->thread->external_id)->toBe($this->thread->externalId())
         ->and($run->thread->isDirectMessage())->toBeTrue();
@@ -77,10 +77,10 @@ it('refuses events after the run finishes', function (): void {
 it('refuses events from a run that lost its thread', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 30);
 
-    Run::query()->whereKey('run-1')->update(['claim' => 'run:run-1']);
+    Run::query()->whereKey('run-1')->update(['thread_lock' => 'released:run-1']);
 
     expect(fn () => $this->store->append('run-1', [['type' => 'late']]))
-        ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] no longer holds its thread and takes no more events.')
+        ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] lost its thread to another run and takes no more events.')
         ->and($this->store->start('run-1', 30))->toBeFalse();
 });
 
@@ -99,7 +99,7 @@ it('only finishes a run with a finished status', function (): void {
     expect(fn () => $this->store->finish('run-1', RunStatus::Running))
         ->toThrow(InvalidArgumentException::class, 'Run status [running] does not finish a run.')
         ->and($this->store->status('run-1'))->toBe(RunStatus::Queued)
-        ->and(Run::query()->findOrFail('run-1')->claim)->toBe(Run::liveClaim(ThreadModel::query()->sole()->id));
+        ->and(Run::query()->findOrFail('run-1')->thread_lock)->toBe(Run::threadLockFor(ThreadModel::query()->sole()->id));
 });
 
 it('stamps the stream version the run is written in', function (): void {
@@ -174,7 +174,7 @@ it('reports a stale run as failed when its status is read', function (): void {
     $this->travel(31)->seconds();
 
     expect($this->store->status('run-1'))->toBe(RunStatus::Failed)
-        ->and(Run::query()->findOrFail('run-1')->claim)->toBe('run:run-1');
+        ->and(Run::query()->findOrFail('run-1')->thread_lock)->toBe('released:run-1');
 });
 
 it('never expires a run without a timeout', function (): void {

@@ -12,12 +12,14 @@ use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
+use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\Thread;
@@ -26,6 +28,8 @@ use Throwable;
 class AgentTurn implements Turn
 {
     protected ?AgentEventStream $stream = null;
+
+    protected ?string $promptMessageId = null;
 
     public function __construct(
         protected Agent $agent,
@@ -51,8 +55,14 @@ class AgentTurn implements Turn
         }
 
         $this->userMessageId = $this->storePrompt($message);
+        $this->promptMessageId = $this->userMessageId ?? (string) Str::uuid7();
 
-        return TurnEvents::message($this->userMessageId ?? (string) Str::uuid7(), 'user', $message->content ?? '');
+        return TurnEvents::message($this->promptMessageId, 'user', $message->content ?? '');
+    }
+
+    public function promptMessageId(): ?string
+    {
+        return $this->promptMessageId;
     }
 
     public function conversationId(): ?string
@@ -93,37 +103,50 @@ class AgentTurn implements Turn
 
     protected function continueRecordedConversation(): void
     {
-        if ($this->conversationId === null || ! AgentRunner::remembersConversations($this->agent)) {
+        if ($this->conversationId === null || ! $this->remembersConversations()) {
             return;
         }
 
-        $this->agent->continue($this->conversationId, as: $this->participant);
+        $this->agent->continue($this->conversationId, as: $this->participant());
     }
 
     protected function continueConversation(): void
     {
-        if ($this->participant === null || ! AgentRunner::remembersConversations($this->agent)) {
+        if (! $this->remembersConversations()) {
             return;
         }
 
-        $bot = (string) $this->thread->bot();
-        $conversationId = $this->conversations()->agentConversation($bot, $this->thread);
-
-        if ($conversationId === null) {
-            [$type, $key] = $this->participantKeys();
-
-            $conversationId = $this->aiConversations()->storeConversation($type, $key, $this->title());
-
-            $this->conversations()->putAgentConversation($bot, $this->thread, $conversationId);
-        }
+        $conversationId = $this->mappedConversation() ?? $this->startConversation();
 
         if (! $this->belongsToParticipant($conversationId)) {
             throw new AuthorizationException('This conversation belongs to someone else.');
         }
 
-        $this->agent->continue($conversationId, as: $this->participant);
+        $this->agent->continue($conversationId, as: $this->participant());
 
         $this->conversationId = $conversationId;
+    }
+
+    /**
+     * @phpstan-assert-if-true RemembersConversations $this->agent
+     */
+    protected function remembersConversations(): bool
+    {
+        return $this->participant !== null && AgentRunner::remembersConversations($this->agent);
+    }
+
+    protected function mappedConversation(): ?string
+    {
+        return $this->conversations()->agentConversation((string) $this->thread->bot(), $this->thread);
+    }
+
+    protected function startConversation(): string
+    {
+        $conversationId = $this->aiConversations()->storeConversation($this->participantType(), $this->participantKey(), $this->title());
+
+        $this->conversations()->putAgentConversation((string) $this->thread->bot(), $this->thread, $conversationId);
+
+        return $conversationId;
     }
 
     protected function storePrompt(UserMessage $message): ?string
@@ -132,28 +155,41 @@ class AgentTurn implements Turn
             return null;
         }
 
-        [$type, $key] = $this->participantKeys();
+        $unanswered = $this->unansweredPrompt($message);
 
-        return $this->unansweredPrompt($message)
-            ?? $this->aiConversations()->storeUserMessage($this->conversationId, $type, $key, $this->agent::class, $message);
+        if ($unanswered !== null) {
+            return $unanswered;
+        }
+
+        return $this->aiConversations()->storeUserMessage(
+            $this->conversationId, $this->participantType(), $this->participantKey(), $this->agent::class, $message,
+        );
     }
 
     protected function unansweredPrompt(UserMessage $message): ?string
     {
-        $store = $this->aiConversations();
+        $newest = $this->newestStoredMessage();
 
-        if (! $store instanceof PaginatesConversations) {
+        if (! $newest instanceof StoredMessage || $newest->role !== 'user') {
             return null;
         }
 
-        $newest = $store->paginateConversationMessages((string) $this->conversationId, 1)->items()[0] ?? null;
+        if ($newest->content !== $message->content || count($newest->attachments) !== $message->attachments->count()) {
+            return null;
+        }
 
-        return $newest instanceof StoredMessage
-            && $newest->role === 'user'
-            && $newest->content === $message->content
-            && count($newest->attachments) === $message->attachments->count()
-                ? $newest->id
-                : null;
+        return $newest->id;
+    }
+
+    protected function newestStoredMessage(): ?StoredMessage
+    {
+        $store = $this->aiConversations();
+
+        if ($this->conversationId === null || ! $store instanceof PaginatesConversations) {
+            return null;
+        }
+
+        return collect($store->paginateConversationMessages($this->conversationId, 1)->items())->first();
     }
 
     protected function withRecordedPrompt(Closure $callback): void
@@ -182,23 +218,31 @@ class AgentTurn implements Turn
     {
         $store = $this->aiConversations();
 
-        return ! $store instanceof VerifiesConversationOwnership
-            || $store->conversationBelongsTo($conversationId, ...$this->participantKeys());
+        if (! $store instanceof VerifiesConversationOwnership) {
+            return true;
+        }
+
+        return $store->conversationBelongsTo($conversationId, $this->participantType(), $this->participantKey());
     }
 
-    /**
-     * @return array{string, string|int}
-     */
-    protected function participantKeys(): array
+    protected function participant(): object
     {
-        $participant = (object) $this->participant;
+        return $this->participant ?? throw new ShouldNotHappenException('A remembered conversation needs a participant.');
+    }
 
-        return [Conversation::participantType($participant), Conversation::participantKey($participant)];
+    protected function participantType(): string
+    {
+        return Conversation::participantType($this->participant());
+    }
+
+    protected function participantKey(): string|int
+    {
+        return Conversation::participantKey($this->participant());
     }
 
     protected function title(): string
     {
-        return Str::limit($this->input->message()->content ?? '', 100, preserveWords: true);
+        return Str::limit($this->input->message()->content ?? '', 50, preserveWords: true);
     }
 
     protected function conversations(): ConversationStore

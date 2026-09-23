@@ -14,6 +14,7 @@ use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Runs\RunEventWriter;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\ThreadContext;
 use Throwable;
@@ -22,10 +23,11 @@ class HandlerTurn implements Turn
 {
     protected bool $started = false;
 
+    protected ?string $promptMessageId = null;
+
     public function __construct(
         protected Bot $bot,
         protected Message|Command $event,
-        protected WebDriver $driver,
         protected string $runId,
     ) {}
 
@@ -38,7 +40,14 @@ class HandlerTurn implements Turn
     {
         $this->store();
 
-        return TurnEvents::message($this->eventId() ?? (string) Str::uuid7(), 'user', $this->text());
+        $this->promptMessageId = $this->eventId() ?? (string) Str::uuid7();
+
+        return TurnEvents::message($this->promptMessageId, 'user', $this->text());
+    }
+
+    public function promptMessageId(): ?string
+    {
+        return $this->promptMessageId;
     }
 
     public function run(RunEventWriter $events): void
@@ -49,7 +58,7 @@ class HandlerTurn implements Turn
 
         $this->started = true;
 
-        $this->driver->writingTo($thread, $events, fn () => Container::getInstance()->make(ThreadContext::class)->for(
+        Container::getInstance()->make(RunWriters::class)->writingTo($thread, $events, fn () => Container::getInstance()->make(ThreadContext::class)->for(
             $thread,
             fn () => Container::getInstance()->make(EventRouter::class)->route($this->bot, $this->event, $thread),
         ));
@@ -62,9 +71,11 @@ class HandlerTurn implements Turn
      */
     public function failed(Throwable $exception): array
     {
-        $error = ['type' => 'RUN_ERROR', 'message' => 'An error occurred.'];
+        if ($this->started) {
+            return [TurnEvents::error()];
+        }
 
-        return $this->started ? [$error] : [$this->runEvent('RUN_STARTED'), $error];
+        return [$this->runEvent('RUN_STARTED'), TurnEvents::error()];
     }
 
     protected function store(): void

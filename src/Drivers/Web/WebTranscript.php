@@ -54,12 +54,21 @@ class WebTranscript
     public function newestUserMessageId(Thread $thread): ?string
     {
         if (! $this->isAgentThread($thread)) {
-            $newest = $this->conversations->messages($thread, $thread->bot(), 1)->first();
-
-            return $newest instanceof Message && ! $newest->user()->isSelf() ? $newest->id() : null;
+            return $this->newestHandlerUserMessageId($thread);
         }
 
         return $this->newestAgentUserMessageId($this->agentConversation($thread));
+    }
+
+    protected function newestHandlerUserMessageId(Thread $thread): ?string
+    {
+        $newest = $this->conversations->messages($thread, $thread->bot(), 1)->first();
+
+        if (! $newest instanceof Message || $newest->user()->isSelf()) {
+            return null;
+        }
+
+        return $newest->id();
     }
 
     protected function newestAgentUserMessageId(?string $agentConversation): ?string
@@ -68,9 +77,13 @@ class WebTranscript
             return null;
         }
 
-        $newest = $this->agentConversations->paginateConversationMessages($agentConversation, 1)->items()[0] ?? null;
+        $newest = collect($this->agentConversations->paginateConversationMessages($agentConversation, 1)->items())->first();
 
-        return $newest instanceof StoredMessage && $newest->role === 'user' ? $newest->id : null;
+        if (! $newest instanceof StoredMessage || $newest->role !== 'user') {
+            return null;
+        }
+
+        return $newest->id;
     }
 
     /**

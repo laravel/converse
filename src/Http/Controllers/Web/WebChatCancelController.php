@@ -6,9 +6,8 @@ namespace Laravel\Converse\Http\Controllers\Web;
 
 use Illuminate\Http\JsonResponse;
 use Laravel\Converse\Contracts\RunStore;
-use Laravel\Converse\Enums\RunStatus;
-use Laravel\Converse\Exceptions\RunNoLongerLiveException;
 use Laravel\Converse\Http\Requests\Web\WebChatCancelRequest;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 
 class WebChatCancelController
@@ -19,23 +18,15 @@ class WebChatCancelController
     {
         $run = $this->runs->findRun($request->thread(), $request->runId());
 
-        if (! $run instanceof RunState || $this->runs->status($run->id)->finished()) {
+        if (! $run instanceof RunState) {
             return $this->noActiveRun();
         }
 
-        try {
-            $this->runs->append($run->id, [['type' => 'RUN_CANCELLED', 'threadId' => $request->threadId(), 'runId' => $run->id]]);
-        } catch (RunNoLongerLiveException) {
+        if (! $this->runs->cancel($run->id, TurnEvents::cancelled($request->threadId(), $run->id))) {
             return $this->noActiveRun();
         }
 
-        $this->runs->finish($run->id, RunStatus::Cancelled);
-
-        return new JsonResponse([
-            'status' => 'accepted',
-            'threadId' => $request->threadId(),
-            'runId' => $run->id,
-        ], 202, ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['status' => 'accepted', 'threadId' => $request->threadId(), 'runId' => $run->id], 202, ['Cache-Control' => 'no-store']);
     }
 
     protected function noActiveRun(): JsonResponse

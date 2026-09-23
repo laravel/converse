@@ -17,7 +17,9 @@ class TurnRunner
 
     public function recordPrompt(Turn $turn, string $runId): int
     {
-        return $this->runs->append($runId, $turn->recordPrompt());
+        $events = $turn->recordPrompt();
+
+        return $this->runs->appendPrompt($runId, $turn->promptMessageId(), $events);
     }
 
     public function run(Turn $turn, string $runId, int $timeoutSeconds, int $idleTimeoutSeconds): RunStatus
@@ -35,7 +37,7 @@ class TurnRunner
 
             $status = RunStatus::Completed;
         } catch (RunNoLongerLiveException) {
-            return RunStatus::Failed;
+            return $this->runs->status($runId);
         } catch (Throwable $exception) {
             if (! $exception instanceof StreamErrorException) {
                 report($exception);
@@ -49,5 +51,16 @@ class TurnRunner
         $this->runs->finish($runId, $status);
 
         return $status;
+    }
+
+    public function abandon(string $runId): void
+    {
+        try {
+            $this->runs->append($runId, [TurnEvents::error()]);
+        } catch (RunNoLongerLiveException) {
+            return;
+        }
+
+        $this->runs->finish($runId, RunStatus::Failed);
     }
 }

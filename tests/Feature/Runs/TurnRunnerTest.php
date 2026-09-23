@@ -55,6 +55,11 @@ function turnThatRuns(Closure $run): Turn
             return [];
         }
 
+        public function promptMessageId(): ?string
+        {
+            return null;
+        }
+
         public function failed(Throwable $exception): array
         {
             return [['type' => 'RUN_STARTED'], ['type' => 'RUN_ERROR', 'message' => 'An error occurred.']];
@@ -129,8 +134,7 @@ it('leaves a run alone when something else ended it', function (): void {
         $events->write(['type' => 'RUN_STARTED']);
     }), 'run-1', 30, 30);
 
-    expect($status)->toBe(RunStatus::Failed)
-        ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled)
+    expect($status)->toBe(RunStatus::Cancelled)
         ->and(loggedTypes())->toBeEmpty();
 });
 

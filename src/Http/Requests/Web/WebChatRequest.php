@@ -12,8 +12,6 @@ use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
-use Laravel\Converse\BotEvents\Command;
-use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
 class WebChatRequest extends FormRequest
@@ -32,7 +30,7 @@ class WebChatRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'threadId' => ['nullable', 'string', 'alpha_dash', 'max:64'],
+            'threadId' => ['nullable', 'string', 'alpha_dash:ascii', 'max:64'],
             'messages' => ['required_without:resume', 'array'],
             'messages.*' => ['array'],
             'messages.*.id' => ['nullable', 'string'],
@@ -58,22 +56,14 @@ class WebChatRequest extends FormRequest
 
     public function threadId(): string
     {
-        return $this->threadId ??= $this->string('threadId')->toString() ?: (string) Str::uuid7();
+        $this->threadId ??= $this->filled('threadId') ? $this->string('threadId')->toString() : (string) Str::uuid7();
+
+        return $this->threadId;
     }
 
     public function runId(): string
     {
         return $this->runId ??= (string) Str::uuid7();
-    }
-
-    public function message(): Message
-    {
-        return $this->driver()->message($this->thread(), $this->chat(), $this->participant(), $this->messageId());
-    }
-
-    public function event(): Message|Command
-    {
-        return $this->driver()->event($this->bot(), $this->thread(), $this->chat(), $this->participant(), $this->messageId());
     }
 
     public function messageId(): ?string

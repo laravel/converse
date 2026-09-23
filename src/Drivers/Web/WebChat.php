@@ -10,11 +10,9 @@ use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Converse\Bot;
-use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
-use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -38,7 +36,7 @@ class WebChat
     {
         $user = $this->auth->guard()->user() ?? throw new AuthenticationException;
 
-        $driver = $this->driver($bot, $connection);
+        $driver = $this->registrar->webConnection($bot->name(), $connection);
 
         $threadId = $this->threadId($bot, $driver, $user, $new);
         $thread = $driver->thread($user, $threadId, $bot->name());
@@ -70,22 +68,11 @@ class WebChat
     {
         $run = $this->runs->lastInterruptedRun($thread);
 
-        if (! $run instanceof RunState) {
+        if (! $run instanceof RunState || $run->promptMessageId === null) {
             return null;
         }
 
-        $promptId = $this->promptId($run);
-
-        return $promptId !== null && $promptId === $this->transcript->newestUserMessageId($thread) ? $run : null;
-    }
-
-    protected function promptId(RunState $run): ?string
-    {
-        $start = collect($this->runs->read($run->id, 0, 3))
-            ->pluck('payload')
-            ->first(fn (array $event): bool => ($event['type'] ?? null) === 'TEXT_MESSAGE_START' && ($event['role'] ?? null) === 'user');
-
-        return is_array($start) && is_string($start['messageId'] ?? null) ? $start['messageId'] : null;
+        return $run->promptMessageId === $this->transcript->newestUserMessageId($thread) ? $run : null;
     }
 
     protected function threadId(Bot $bot, WebDriver $driver, Authenticatable $user, bool $new): string
@@ -102,32 +89,33 @@ class WebChat
         $channel = $driver->thread($user, null, $bot->name());
 
         if (! $bot->isAgentBot()) {
-            $newest = $this->conversations->messages($channel, $bot->name(), 1)->first();
-
-            return $newest instanceof Message ? $newest->thread()->id() : null;
+            return $this->currentHandlerThreadId($bot, $channel);
         }
 
+        return $this->currentAgentThreadId($bot, $driver, $user, $channel);
+    }
+
+    protected function currentHandlerThreadId(Bot $bot, Thread $channel): ?string
+    {
+        $newest = $this->conversations->messages($channel, $bot->name(), 1)->first();
+
+        return $newest?->thread()->id();
+    }
+
+    protected function currentAgentThreadId(Bot $bot, WebDriver $driver, Authenticatable $user, Thread $channel): ?string
+    {
         [$type, $key] = $driver->participant($user);
 
         $latest = $this->agentConversations->latestConversationId(
             $type, $key, $this->context->for($channel, fn (): string => $bot->agentClass(['thread' => $channel])),
         );
 
-        $conversation = $latest === null ? false : array_search($latest, $this->conversations->agentConversations($bot->name(), $channel), true);
+        if ($latest === null) {
+            return null;
+        }
+
+        $conversation = array_search($latest, $this->conversations->agentConversations($bot->name(), $channel), true);
 
         return is_string($conversation) ? $conversation : null;
-    }
-
-    protected function driver(Bot $bot, ?string $connection): WebDriver
-    {
-        $name = $connection ?? $bot->connectionNames()->first(
-            fn (string $name): bool => $this->registrar->connection($name) instanceof WebDriver,
-        );
-
-        $driver = $name === null ? null : $this->registrar->connectionFor($bot->name(), $name);
-
-        return $driver instanceof WebDriver
-            ? $driver
-            : throw new InvalidBotException("Bot [{$bot->name()}] has no web connection".($connection === null ? '.' : " named [{$connection}]."));
     }
 }

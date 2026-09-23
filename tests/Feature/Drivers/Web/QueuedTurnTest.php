@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Run;
@@ -20,6 +21,7 @@ beforeEach(function (): void {
     config()->set('converse.connections.web.execution', 'queued');
     config()->set('converse.queue.connection', 'redis');
     config()->set('converse.queue.name', 'converse');
+    config()->set('queue.connections.redis.retry_after', 700);
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
@@ -103,4 +105,15 @@ it('runs turns after the response when told to', function (): void {
     queuedSend();
 
     expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
+});
+
+it('refuses to queue a turn on a connection that would retry it while it runs', function (): void {
+    config()->set('queue.connections.redis.retry_after', 90);
+
+    $this->withoutExceptionHandling();
+
+    expect(fn (): TestResponse => queuedSend())->toThrow(ConverseException::class, "Queue connection [redis] retries jobs after [90] seconds, within a web turn's [600] second run timeout. Raise its [retry_after] above the run timeout.")
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed);
+
+    Queue::assertNothingPushed();
 });

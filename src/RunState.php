@@ -13,5 +13,6 @@ readonly class RunState
         public RunStatus $status,
         public int $lastSequence,
         public int $streamVersion,
+        public ?string $promptMessageId = null,
     ) {}
 }

@@ -67,7 +67,7 @@ it("never stops a run on someone else's thread", function (): void {
 it('has nothing to stop when the run ended while cancelling', function (): void {
     $this->runs->claim($this->thread, 'run-1', 1, 630);
 
-    Run::query()->whereKey('run-1')->update(['claim' => 'run:run-1']);
+    Run::query()->whereKey('run-1')->update(['thread_lock' => 'released:run-1']);
 
     cancelRun()->assertOk()->assertExactJson(['status' => 'no_active_run']);
 });
@@ -139,10 +139,10 @@ it('hands back nothing when the conversation store cannot page', function (): vo
     expect(Converse::chat('memory')['resume'])->toBeNull();
 });
 
-it('hands back nothing for an interrupted run whose log has no prompt', function (): void {
+it('hands back nothing for an interrupted run without a recorded prompt', function (): void {
     cancelledMidAnswer();
 
-    RunEvent::query()->where('sequence', '<=', 3)->delete();
+    Run::query()->update(['prompt_message_id' => null]);
 
     expect(Converse::chat('memory')['resume'])->toBeNull();
 });

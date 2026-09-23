@@ -30,6 +30,16 @@ interface RunStore
      */
     public function read(string $runId, int $after, int $limit = 200): array;
 
+    /**
+     * @param  list<array<string, mixed>>  $payloads
+     */
+    public function appendPrompt(string $runId, ?string $messageId, array $payloads): int;
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function cancel(string $runId, array $payload): bool;
+
     public function lastSequence(string $runId): int;
 
     public function status(string $runId): RunStatus;

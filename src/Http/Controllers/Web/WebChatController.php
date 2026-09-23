@@ -6,22 +6,21 @@ namespace Laravel\Converse\Http\Controllers\Web;
 
 use Closure;
 use Illuminate\Http\JsonResponse;
-use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
+use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
-use Laravel\Converse\Contracts\Turn;
-use Laravel\Converse\Drivers\Web\HandlerTurn;
+use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Drivers\Web\WebTurnFactory;
 use Laravel\Converse\Enums\RunStatus;
-use Laravel\Converse\Exceptions\DuplicateMessageException;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Runs\TurnRunner;
-use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadContext;
 use Throwable;
 
 class WebChatController
@@ -29,57 +28,83 @@ class WebChatController
     public function __construct(
         protected RunStore $runs,
         protected TurnRunner $turns,
-        protected ThreadContext $context,
+        protected WebTurnFactory $factory,
         protected EventRouter $router,
     ) {}
 
     public function __invoke(WebChatRequest $request): JsonResponse
     {
-        if (! $this->answers($request)) {
+        $bot = $request->bot();
+        $thread = $request->thread();
+        $options = $request->driver()->options();
+        $event = $request->driver()->event($bot, $thread, $request->chat(), $request->participant(), $request->messageId());
+
+        if (! $this->answers($bot, $event, $thread)) {
             return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
         }
 
-        $thread = $request->thread();
-        $runId = $request->runId();
-        $driver = $request->driver();
-
-        if (! $this->runs->claim($thread, $runId, WebDriver::STREAM_VERSION, $driver->timeoutSeconds(), RunStatus::Queued)) {
+        if (! $this->runs->claim($thread, $request->runId(), WebDriver::STREAM_VERSION, $options->expirySeconds(), RunStatus::Queued)) {
             return $this->busy($thread);
         }
 
-        try {
-            [$turn, $cursor] = $this->finishingRunOnFailure($runId, function () use ($request, $thread, $runId): array {
-                $turn = $this->turn($request, $thread, $runId);
-
-                return [$turn, $this->turns->recordPrompt($turn, $runId)];
-            });
-        } catch (DuplicateMessageException) {
-            return new JsonResponse(['message' => 'This message was already sent.', 'runId' => null, 'tail' => -1], 409, ['Cache-Control' => 'no-store']);
-        }
-
-        $job = new RunWebTurn(
-            bot: $request->bot()->name(),
-            thread: $thread,
-            runId: $runId,
-            input: $request->chatInput(),
-            participant: $request->participant(),
-            messageId: $request->message()->id(),
-            conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
-            userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
-        );
-
-        dispatch($job)->afterResponse($driver->runsTurnsAfterResponse());
+        $cursor = $this->finishingRunOnFailure($request->runId(), fn (): int => $this->start($request, $event, $options));
 
         return new JsonResponse([
             'threadId' => $request->threadId(),
-            'runId' => $runId,
+            'runId' => $request->runId(),
             'cursor' => $cursor,
         ], 202, ['Cache-Control' => 'no-store']);
     }
 
-    protected function agent(WebChatRequest $request, Thread $thread): Agent
+    protected function answers(Bot $bot, Message|Command $event, Thread $thread): bool
     {
-        return $this->context->for($thread, fn (): Agent => $request->bot()->resolveAgent(['thread' => $thread]));
+        if ($event instanceof Command || $bot->isAgentBot()) {
+            return true;
+        }
+
+        return $this->router->answers($bot, $event, $thread);
+    }
+
+    protected function start(WebChatRequest $request, Message|Command $event, WebChatOptions $options): int
+    {
+        $turn = $this->factory->make($request->bot(), $event, $request->thread(), $request->chat(), $request->participant(), $request->runId());
+
+        $cursor = $this->turns->recordPrompt($turn, $request->runId());
+
+        $this->dispatch(new RunWebTurn(
+            bot: $request->bot()->name(),
+            thread: $request->thread(),
+            runId: $request->runId(),
+            input: $request->chatInput(),
+            participant: $request->participant(),
+            timeout: $options->runTimeoutSeconds,
+            messageId: $request->messageId(),
+            conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
+            userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
+        ), $options);
+
+        return $cursor;
+    }
+
+    protected function dispatch(RunWebTurn $job, WebChatOptions $options): void
+    {
+        if (! $options->runsTurnsAfterResponse()) {
+            $this->assertQueueOutlastsTurn($options);
+        }
+
+        dispatch($job)->afterResponse($options->runsTurnsAfterResponse());
+    }
+
+    protected function assertQueueOutlastsTurn(WebChatOptions $options): void
+    {
+        $connection = config('converse.queue.connection') ?? config('queue.default');
+        $retryAfter = config("queue.connections.{$connection}.retry_after");
+
+        if (! is_numeric($retryAfter) || (int) $retryAfter > $options->runTimeoutSeconds) {
+            return;
+        }
+
+        throw new ConverseException("Queue connection [{$connection}] retries jobs after [{$retryAfter}] seconds, within a web turn's [{$options->runTimeoutSeconds}] second run timeout. Raise its [retry_after] above the run timeout.");
     }
 
     /**
@@ -99,26 +124,6 @@ class WebChatController
         }
     }
 
-    protected function answers(WebChatRequest $request): bool
-    {
-        $event = $request->event();
-
-        return $event instanceof Command
-            || $request->bot()->isAgentBot()
-            || $this->router->answers($request->bot(), $event, $request->thread());
-    }
-
-    protected function turn(WebChatRequest $request, Thread $thread, string $runId): Turn
-    {
-        $event = $request->event();
-
-        if ($event instanceof Command || ! $request->bot()->isAgentBot()) {
-            return new HandlerTurn($request->bot(), $event, $request->driver(), $runId);
-        }
-
-        return new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
-    }
-
     protected function busy(Thread $thread): JsonResponse
     {
         $live = $this->runs->liveRun($thread);
@@ -126,7 +131,7 @@ class WebChatController
         return new JsonResponse([
             'message' => 'This chat thread is already answering.',
             'runId' => $live?->id,
-            'tail' => $live instanceof RunState ? $live->lastSequence : -1,
+            'tail' => $live->lastSequence ?? -1,
         ], 409, ['Cache-Control' => 'no-store']);
     }
 }

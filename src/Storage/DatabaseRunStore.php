@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Storage;
 
+use Closure;
 use DateTimeInterface;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,7 +36,7 @@ class DatabaseRunStore implements RunStore
             $this->newRunQuery()->create([
                 'id' => $runId,
                 'thread_id' => $threadRow->id,
-                'claim' => Run::liveClaim($threadRow->id),
+                'thread_lock' => Run::threadLockFor($threadRow->id),
                 'status' => $status,
                 'stream_version' => $streamVersion,
                 'timeout_seconds' => max(0, $timeoutSeconds),
@@ -54,7 +55,7 @@ class DatabaseRunStore implements RunStore
 
         return $this->newRunQuery()
             ->whereKey($runId)
-            ->where('claim', Run::liveClaim($run->thread_id))
+            ->where('thread_lock', Run::threadLockFor($run->thread_id))
             ->whereNull('finished_at')
             ->update([
                 'status' => RunStatus::Running,
@@ -68,41 +69,37 @@ class DatabaseRunStore implements RunStore
      */
     public function append(string $runId, array $payloads): int
     {
-        return $this->newRunQuery()->getConnection()->transaction(function () use ($runId, $payloads): int {
-            $run = $this->newRunQuery()->lockForUpdate()->find($runId)
-                ?? throw RunNotFoundException::forRun($runId);
+        return $this->withLiveRun($runId, fn (Run $run): int => $this->insertEvents($run, $payloads));
+    }
 
-            if ($run->status->finished()) {
-                throw RunNoLongerLiveException::finished($runId);
-            }
+    /**
+     * @param  list<array<string, mixed>>  $payloads
+     */
+    public function appendPrompt(string $runId, ?string $messageId, array $payloads): int
+    {
+        return $this->withLiveRun($runId, function (Run $run) use ($messageId, $payloads): int {
+            $run->forceFill(['prompt_message_id' => $messageId]);
 
-            if (! $this->isLiveRunForThread($run)) {
-                throw RunNoLongerLiveException::lostThread($runId);
-            }
-
-            if ($this->isStale($run) && $this->expire($run)) {
-                throw RunNoLongerLiveException::expired($runId);
-            }
-
-            $sequence = $run->last_sequence;
-            $now = Date::now();
-            $rows = [];
-
-            foreach ($payloads as $payload) {
-                $rows[] = [
-                    'run_id' => $runId,
-                    'sequence' => ++$sequence,
-                    'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
-                    'created_at' => $now,
-                ];
-            }
-
-            $this->newRunEventQuery()->insert($rows);
-
-            $run->forceFill(['last_sequence' => $sequence])->save();
-
-            return $sequence;
+            return $this->insertEvents($run, $payloads);
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function cancel(string $runId, array $payload): bool
+    {
+        try {
+            return $this->withLiveRun($runId, function (Run $run) use ($payload): bool {
+                $this->insertEvents($run, [$payload]);
+
+                $this->finish($run->id, RunStatus::Cancelled);
+
+                return true;
+            });
+        } catch (RunNoLongerLiveException) {
+            return false;
+        }
     }
 
     /**
@@ -129,7 +126,11 @@ class DatabaseRunStore implements RunStore
     {
         $run = $this->find($runId);
 
-        return $this->isStale($run) && $this->expire($run) ? RunStatus::Failed : $run->status;
+        if ($this->expireIfStale($run)) {
+            return RunStatus::Failed;
+        }
+
+        return $run->status;
     }
 
     public function finish(string $runId, RunStatus $status): void
@@ -140,7 +141,7 @@ class DatabaseRunStore implements RunStore
 
         $this->newRunQuery()->whereKey($runId)->whereNull('finished_at')->update([
             'status' => $status,
-            'claim' => Run::finishedClaim($runId),
+            'thread_lock' => Run::releasedLockFor($runId),
             'finished_at' => Date::now(),
         ]);
     }
@@ -155,9 +156,7 @@ class DatabaseRunStore implements RunStore
 
         $this->expireStaleRuns($threadRow->id);
 
-        $run = $this->newRunQuery()->where('claim', Run::liveClaim($threadRow->id))->first();
-
-        return $run === null ? null : $this->state($run);
+        return $this->state($this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadRow->id))->first());
     }
 
     public function findRun(Thread $thread, string $runId): ?RunState
@@ -168,9 +167,7 @@ class DatabaseRunStore implements RunStore
             return null;
         }
 
-        $run = $this->newRunQuery()->whereKey($runId)->where('thread_id', $threadRow->id)->first();
-
-        return $run === null ? null : $this->state($run);
+        return $this->state($this->newRunQuery()->whereKey($runId)->where('thread_id', $threadRow->id)->first());
     }
 
     public function lastInterruptedRun(Thread $thread): ?RunState
@@ -181,14 +178,12 @@ class DatabaseRunStore implements RunStore
             return null;
         }
 
-        $run = $this->newRunQuery()
+        return $this->state($this->newRunQuery()
             ->where('thread_id', $threadRow->id)
             ->whereIn('status', [RunStatus::Cancelled, RunStatus::Failed])
             ->whereHas('events')
             ->orderByDesc('id')
-            ->first();
-
-        return $run === null ? null : $this->state($run);
+            ->first());
     }
 
     /**
@@ -224,6 +219,66 @@ class DatabaseRunStore implements RunStore
 
             Sleep::for($pollMilliseconds)->milliseconds();
         }
+    }
+
+    /**
+     * @template TResult
+     *
+     * @param  Closure(Run): TResult  $callback
+     * @return TResult
+     *
+     * @throws RunNoLongerLiveException
+     * @throws RunNotFoundException
+     */
+    protected function withLiveRun(string $runId, Closure $callback): mixed
+    {
+        return $this->newRunQuery()->getConnection()->transaction(function () use ($runId, $callback): mixed {
+            $run = $this->newRunQuery()->lockForUpdate()->find($runId) ?? throw RunNotFoundException::forRun($runId);
+
+            $this->assertLive($run);
+
+            return $callback($run);
+        });
+    }
+
+    protected function assertLive(Run $run): void
+    {
+        if ($run->status->finished()) {
+            throw RunNoLongerLiveException::finished($run->id);
+        }
+
+        if (! $run->holdsThreadLock()) {
+            throw RunNoLongerLiveException::threadTakenOver($run->id);
+        }
+
+        if ($this->expireIfStale($run)) {
+            throw RunNoLongerLiveException::expired($run->id);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $payloads
+     */
+    protected function insertEvents(Run $run, array $payloads): int
+    {
+        $sequence = $run->last_sequence;
+        $now = Date::now();
+        $rows = [];
+
+        foreach ($payloads as $payload) {
+            $rows[] = [
+                'run_id' => $run->id,
+                'sequence' => ++$sequence,
+                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $now,
+            ];
+        }
+
+        $this->newRunEventQuery()->insert($rows);
+
+        $run->forceFill(['last_sequence' => $sequence])->save();
+
+        return $sequence;
     }
 
     /**
@@ -275,9 +330,13 @@ class DatabaseRunStore implements RunStore
         ];
     }
 
-    protected function state(Run $run): RunState
+    protected function state(?Run $run): ?RunState
     {
-        return new RunState($run->id, $run->status, $run->last_sequence, $run->stream_version);
+        if (! $run instanceof Run) {
+            return null;
+        }
+
+        return new RunState($run->id, $run->status, $run->last_sequence, $run->stream_version, $run->prompt_message_id);
     }
 
     protected function find(string $runId): Run
@@ -285,28 +344,22 @@ class DatabaseRunStore implements RunStore
         return $this->newRunQuery()->find($runId) ?? throw RunNotFoundException::forRun($runId);
     }
 
-    protected function isLiveRunForThread(Run $run): bool
-    {
-        return $run->claim === Run::liveClaim($run->thread_id);
-    }
-
-    protected function isStale(Run $run): bool
-    {
-        return ! $run->status->finished() && $run->timeout_seconds > 0 && $run->expires_at->isPast();
-    }
-
     protected function expireStaleRuns(int $threadId): void
     {
         $this->newRunQuery()->stale()->where('thread_id', $threadId)->get()->each(function (Run $run): void {
-            $this->expire($run);
+            $this->expireIfStale($run);
         });
     }
 
-    protected function expire(Run $run): bool
+    protected function expireIfStale(Run $run): bool
     {
+        if (! $run->isStale()) {
+            return false;
+        }
+
         return $this->newRunQuery()->stale()->whereKey($run->id)->update([
             'status' => RunStatus::Failed,
-            'claim' => Run::finishedClaim($run->id),
+            'thread_lock' => Run::releasedLockFor($run->id),
             'finished_at' => Date::now(),
         ]) > 0;
     }

@@ -17,4 +17,20 @@ class TurnEvents
             ['type' => 'TEXT_MESSAGE_END', 'messageId' => $messageId],
         ];
     }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function error(): array
+    {
+        return ['type' => 'RUN_ERROR', 'message' => 'An error occurred.'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function cancelled(string $threadId, string $runId): array
+    {
+        return ['type' => 'RUN_CANCELLED', 'threadId' => $threadId, 'runId' => $runId];
+    }
 }

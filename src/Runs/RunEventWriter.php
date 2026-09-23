@@ -41,7 +41,9 @@ class RunEventWriter
     {
         $type = $event['type'] ?? null;
 
-        $this->ended = $this->ended || in_array($type, ['RUN_FINISHED', 'RUN_ERROR'], true);
+        if (in_array($type, ['RUN_FINISHED', 'RUN_ERROR'])) {
+            $this->ended = true;
+        }
 
         if ($this->batch === []) {
             $this->batchStartedAt = Date::now()->getPreciseTimestamp(3);
@@ -50,7 +52,7 @@ class RunEventWriter
         $this->batch[] = $event;
         $this->batchBytes += is_string($event['delta'] ?? null) ? strlen($event['delta']) : 0;
 
-        if (! in_array($type, static::BATCHED_EVENTS, true) || $this->batchIsFull()) {
+        if (! in_array($type, static::BATCHED_EVENTS) || $this->batchIsFull()) {
             $this->flush();
         }
     }

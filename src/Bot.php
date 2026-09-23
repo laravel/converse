@@ -333,15 +333,21 @@ class Bot
      */
     public function resolveAgent(array $parameters = []): Agent
     {
+        if ($this->agent === null) {
+            throw new ShouldNotHappenException("Bot [{$this->name}] has no agent.");
+        }
+
         $container = Container::getInstance();
 
         $agent = $this->agent instanceof Closure
             ? $container->call($this->agent, $parameters)
-            : $container->make($this->agent ?? throw new ShouldNotHappenException("Bot [{$this->name}] has no agent."));
+            : $container->make($this->agent);
 
-        return $agent instanceof Agent
-            ? $agent
-            : throw new AgentException("Bot [{$this->name}] did not resolve a Laravel AI agent.");
+        if (! $agent instanceof Agent) {
+            throw new AgentException("Bot [{$this->name}] did not resolve a Laravel AI agent.");
+        }
+
+        return $agent;
     }
 
     /**
