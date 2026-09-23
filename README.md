@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Installation](#installation)
+    - [Web Chat](#web-chat)
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
@@ -79,6 +80,14 @@ Finally, you may publish the Converse configuration file and the `routes/bot.php
 ```shell
 php artisan vendor:publish --tag=converse-config
 php artisan vendor:publish --tag=converse-bots
+```
+
+### Web Chat
+
+If your application uses Vue or React, the `converse:install` command does all of the above and scaffolds a chat for the browser. It registers an `assistant` bot on the `web` connection, publishes a chat page, adds a `/chat` route when the application uses Inertia, and installs `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names:
+
+```shell
+php artisan converse:install
 ```
 
 ## Configuration

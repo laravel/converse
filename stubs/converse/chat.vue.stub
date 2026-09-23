@@ -1,0 +1,90 @@
+<script setup lang="ts">
+import {
+    isAwaitingContent,
+    promptAttribute,
+    renderStreamingMarkdown,
+    useChat,
+    useChatComposer,
+    useTranscriptScroll,
+    type ChatPayload,
+} from '@laravel/converse-vue';
+
+const props = defineProps<{ chat: ChatPayload }>();
+
+// "New conversation" arrives as `?new=1`, dropped so a reload lands on that conversation.
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('new')) {
+    window.history.replaceState(null, '', window.location.pathname);
+}
+
+const { messages, status, streaming, error, can, approve, reject, cancel, clearError, store } = useChat(() => props.chat);
+const { container, spacerStyle, beginTurn } = useTranscriptScroll();
+const { draft, submit } = useChatComposer(store, { beginTurn });
+</script>
+
+<template>
+    <div class="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
+        <header class="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800">
+            <span>{{ status }}</span>
+            <a href="?new=1" class="ml-auto underline">New conversation</a>
+        </header>
+
+        <div ref="container" class="min-h-0 flex-1 overflow-y-auto">
+            <div class="flex min-h-full flex-col gap-6 py-6">
+                <p v-if="!messages.length" class="my-auto text-center text-sm text-neutral-400">Send a message to get started.</p>
+
+                <article v-for="message in messages" :key="message.id" class="flex" :class="message.role === 'user' ? 'justify-end' : ''">
+                    <div
+                        v-if="message.role === 'user'"
+                        v-bind="{ [promptAttribute]: '' }"
+                        class="max-w-[85%] rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                    >
+                        {{ message.content }}
+                    </div>
+
+                    <div v-else class="min-w-0 flex-1 space-y-3 text-sm">
+                        <p v-if="isAwaitingContent(message)" class="text-neutral-500">Thinking…</p>
+
+                        <template v-for="(part, index) in message.parts" :key="index">
+                            <div v-if="part.type === 'text' && part.text" class="prose prose-sm max-w-none dark:prose-invert" v-html="renderStreamingMarkdown(part.text)" />
+
+                            <div v-else-if="part.type === 'dynamic-tool'" class="rounded-lg border border-neutral-200 px-3 py-2 font-mono text-xs dark:border-neutral-800">
+                                {{ part.toolName }}: {{ part.state }}
+                            </div>
+                        </template>
+
+                        <div v-if="can.approve && message.approvals.length" class="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950">
+                            <div v-for="approval in message.approvals" :key="approval.id" class="space-y-2">
+                                <p class="font-medium">{{ approval.tool }} needs approval</p>
+                                <p v-if="approval.reason" class="text-xs text-neutral-600 dark:text-neutral-400">{{ approval.reason }}</p>
+                                <div class="flex gap-2">
+                                    <button type="button" class="rounded-md bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-50" :disabled="streaming" @click="approve(approval.id)">
+                                        Approve
+                                    </button>
+                                    <button type="button" class="rounded-md border border-neutral-300 px-3 py-1 text-xs disabled:opacity-50" :disabled="streaming" @click="reject(approval.id)">
+                                        Reject
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <p v-if="message.error" class="text-xs text-red-600">{{ message.error }}</p>
+                    </div>
+                </article>
+
+                <div :style="spacerStyle" />
+            </div>
+        </div>
+
+        <p v-if="error" class="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+            {{ error }}
+            <button type="button" class="ml-2 underline" @click="clearError">Dismiss</button>
+        </p>
+
+        <form class="flex gap-2 border-t border-neutral-200 py-3 dark:border-neutral-800" @submit.prevent="submit()">
+            <input v-model="draft" class="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700" placeholder="Message" />
+
+            <button v-if="streaming" type="button" class="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900" @click="cancel()">Stop</button>
+            <button v-else type="submit" class="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">Send</button>
+        </form>
+    </div>
+</template>

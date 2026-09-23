@@ -1,0 +1,2 @@
+
+\Laravel\Converse\Facades\Converse::bot('{{ bot }}', {{ class }}::class)->connection('web');

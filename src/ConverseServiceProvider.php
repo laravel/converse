@@ -12,6 +12,7 @@ use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\BotMiddlewareMakeCommand;
 use Laravel\Converse\Console\ChatCommand;
+use Laravel\Converse\Console\InstallCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
@@ -146,6 +147,7 @@ class ConverseServiceProvider extends ServiceProvider
             BotMakeCommand::class,
             BotMiddlewareMakeCommand::class,
             ChatCommand::class,
+            InstallCommand::class,
             ScheduleListCommand::class,
             ScheduleRunCommand::class,
             WebhookSecretCommand::class,

@@ -1,0 +1,6 @@
+
+Route::get('{{ uri }}', function (\Illuminate\Http\Request $request) {
+    return \Inertia\Inertia::render('{{ page }}', [
+        'chat' => \Laravel\Converse\Facades\Converse::chat('{{ bot }}', new: $request->boolean('new')),
+    ]);
+})->middleware(['auth', 'verified'])->name('{{ uri }}');
