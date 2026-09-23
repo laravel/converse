@@ -36,7 +36,7 @@ function webThread(string $channel = 'user:7'): Thread
 
 function loggedTypes(): array
 {
-    return RunEvent::query()->orderBy('sequence')->get()->map(fn (RunEvent $event): string => json_decode($event->payload, true)['type'])->all();
+    return RunEvent::query()->orderBy('sequence')->get()->map(fn (RunEvent $event): string => $event->payload['type'])->all();
 }
 
 function chatInput(string $text = 'Hi there'): Chat
@@ -55,9 +55,14 @@ function turnThatRuns(Closure $run): Turn
             return 'test';
         }
 
-        public function begin(): array
+        public function recordPrompt(): array
         {
             return [];
+        }
+
+        public function failed(Throwable $exception): array
+        {
+            return [['type' => 'RUN_STARTED'], ['type' => 'RUN_ERROR', 'message' => 'An error occurred.']];
         }
 
         public function run(RunEventWriter $events): void
@@ -73,7 +78,7 @@ it('runs an agent turn into the log and completes the run', function (): void {
     $turn = new AgentTurn(new SupportAgent, chatInput(), webThread(), 'run-1');
 
     expect($turn->name())->toBe(SupportAgent::class)
-        ->and($this->runner->run($turn, 'thread-1', 'run-1', 30))->toBe(RunStatus::Completed)
+        ->and($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Completed)
         ->and(loggedTypes()[0])->toBe('RUN_STARTED')
         ->and(loggedTypes())->toContain('TEXT_MESSAGE_CONTENT')
@@ -85,11 +90,11 @@ it('ends a turn that throws midway with a masked error and fails the run', funct
 
     $turn = new AgentTurn(new ThrowingAgent, chatInput(), webThread(), 'run-1');
 
-    expect($this->runner->run($turn, 'thread-1', 'run-1', 30))->toBe(RunStatus::Failed)
+    expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Failed)
         ->and(collect(loggedTypes())->last())->toBe('RUN_ERROR')
         ->and(loggedTypes())->toContain('TEXT_MESSAGE_CONTENT')
-        ->and(RunEvent::query()->get()->pluck('payload')->implode(''))->toContain('An error occurred.')->not->toContain('Database password');
+        ->and(RunEvent::query()->get()->pluck('payload')->toJson())->toContain('An error occurred.')->not->toContain('Database password');
 
     Exceptions::assertReported(RuntimeException::class);
 });
@@ -97,7 +102,7 @@ it('ends a turn that throws midway with a masked error and fails the run', funct
 it('starts the run before the error when a turn throws before writing anything', function (): void {
     Exceptions::fake();
 
-    $status = $this->runner->run(turnThatRuns(fn () => throw new RuntimeException('Nope.')), 'thread-1', 'run-1', 30);
+    $status = $this->runner->run(turnThatRuns(fn () => throw new RuntimeException('Nope.')), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(loggedTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
@@ -109,7 +114,7 @@ it('adds no second error when the turn already ended the run', function (): void
         $events->write(['type' => 'RUN_ERROR', 'message' => 'The provider failed.']);
 
         throw new StreamErrorException;
-    }), 'thread-1', 'run-1', 30);
+    }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(loggedTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
@@ -118,7 +123,7 @@ it('adds no second error when the turn already ended the run', function (): void
 it('does not report a provider error, which already reached the user', function (): void {
     Exceptions::fake();
 
-    $this->runner->run(turnThatRuns(fn () => throw new StreamErrorException), 'thread-1', 'run-1', 30);
+    $this->runner->run(turnThatRuns(fn () => throw new StreamErrorException), 'run-1', 30, 30);
 
     Exceptions::assertNothingReported();
 });
@@ -128,7 +133,7 @@ it('leaves a run alone when something else ended it', function (): void {
         $this->runs->finish('run-1', RunStatus::Cancelled);
 
         $events->write(['type' => 'RUN_STARTED']);
-    }), 'thread-1', 'run-1', 30);
+    }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled)
@@ -142,14 +147,14 @@ it('stays quiet when the run ends while it writes the error', function (): void 
         $this->runs->finish('run-1', RunStatus::Cancelled);
 
         throw new RuntimeException('Nope.');
-    }), 'thread-1', 'run-1', 30);
+    }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled);
 });
 
 it('batches deltas and writes every other event at once', function (): void {
-    $events = new RunEventWriter($this->runs, 'thread-1', 'run-1', 30);
+    $events = new RunEventWriter($this->runs, 'run-1', 30);
 
     $events->write(['type' => 'RUN_STARTED']);
     expect(RunEvent::query()->count())->toBe(1);
@@ -166,7 +171,7 @@ it('batches deltas and writes every other event at once', function (): void {
 });
 
 it('writes a batch once it holds enough deltas, bytes or time', function (string $limit): void {
-    $events = new RunEventWriter($this->runs, 'thread-1', 'run-1', 30);
+    $events = new RunEventWriter($this->runs, 'run-1', 30);
 
     match ($limit) {
         'events' => collect(range(1, 32))->each(fn () => $events->write(['type' => 'TOOL_CALL_ARGS', 'delta' => 'x'])),
@@ -183,8 +188,8 @@ it('writes a batch once it holds enough deltas, bytes or time', function (string
     expect(RunEvent::query()->count())->toBeGreaterThan(0);
 })->with(['events', 'bytes', 'time']);
 
-it('lets a batch wait without limit on a run with no lease', function (): void {
-    $events = new RunEventWriter($this->runs, 'thread-1', 'run-1', 0);
+it('lets a batch wait without limit when there is no idle window', function (): void {
+    $events = new RunEventWriter($this->runs, 'run-1', 0);
 
     $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'a']);
     $this->travel(1)->hour();
@@ -208,7 +213,7 @@ class ThrowingAgent extends SupportAgent
 it('writes the prompt events a turn begins with to the log', function (): void {
     $turn = turnThatRuns(fn (): null => null);
 
-    expect($this->runner->begin($turn, 'run-1'))->toBe(0);
+    expect($this->runner->recordPrompt($turn, 'run-1'))->toBe(0);
 });
 
 it('does not run a turn whose run already finished', function (): void {
@@ -218,7 +223,7 @@ it('does not run a turn whose run already finished', function (): void {
 
     $status = $this->runner->run(turnThatRuns(function () use (&$ran): void {
         $ran = true;
-    }), 'thread-1', 'run-1', 30);
+    }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and($ran)->toBeFalse()

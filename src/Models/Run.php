@@ -23,7 +23,7 @@ use Laravel\Converse\Enums\RunStatus;
  * @property int $stream_version
  * @property CarbonImmutable|null $finished_at
  * @property CarbonImmutable $expires_at
- * @property int $lease_seconds
+ * @property int $timeout_seconds
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  * @property-read Thread $thread
@@ -53,7 +53,7 @@ class Run extends Model
             'status' => RunStatus::class,
             'last_sequence' => 'integer',
             'stream_version' => 'integer',
-            'lease_seconds' => 'integer',
+            'timeout_seconds' => 'integer',
             'finished_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
@@ -102,6 +102,6 @@ class Run extends Model
     #[Scope]
     protected function stale(Builder $query): void
     {
-        $query->live()->where('lease_seconds', '>', 0)->where('expires_at', '<=', Date::now());
+        $query->live()->where('timeout_seconds', '>', 0)->where('expires_at', '<=', Date::now());
     }
 }

@@ -34,6 +34,9 @@ return [
         'web' => [
             'driver' => 'web',
             'middleware' => ['web', 'auth'],
+            'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 600),
+            'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
+            'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
         ],
 
     ],

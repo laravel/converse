@@ -11,11 +11,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
-use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Files\File;
+use Laravel\Ai\Middleware\RememberConversation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Tools\ToolNameResolver;
@@ -194,8 +194,7 @@ class AgentRunner
      */
     public static function remembersConversations(Agent $agent): bool
     {
-        return $agent instanceof RemembersConversations
-            || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
+        return RememberConversation::appliesTo($agent);
     }
 
     /**

@@ -81,7 +81,7 @@ it('refuses events from a run that lost its thread', function (): void {
 
     expect(fn () => $this->store->append('run-1', [['type' => 'late']]))
         ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] no longer holds its thread and takes no more events.')
-        ->and($this->store->begin('run-1'))->toBeFalse();
+        ->and($this->store->start('run-1', 30))->toBeFalse();
 });
 
 it('lets the first finished status stand', function (): void {
@@ -108,34 +108,57 @@ it('stamps the stream version the run is written in', function (): void {
     expect($this->store->liveRun($this->thread)?->streamVersion)->toBe(7);
 });
 
-it('begins a claimed run and renews its lease', function (): void {
+it('starts a claimed run with its own timeout from the moment it starts', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 30, RunStatus::Queued);
 
     $this->travel(20)->seconds();
 
-    expect($this->store->begin('run-1'))->toBeTrue()
+    expect($this->store->start('run-1', 600))->toBeTrue()
         ->and($this->store->status('run-1'))->toBe(RunStatus::Running)
-        ->and(Run::query()->findOrFail('run-1')->expires_at->timestamp)->toBe(now()->addSeconds(30)->timestamp);
+        ->and(Run::query()->findOrFail('run-1')->timeout_seconds)->toBe(600)
+        ->and(Run::query()->findOrFail('run-1')->expires_at->timestamp)->toBe(now()->addSeconds(600)->timestamp);
+});
+
+it('does not start a run that expired while it was queued', function (): void {
+    $this->store->claim($this->thread, 'run-1', 1, 30, RunStatus::Queued);
+
+    $this->travel(31)->seconds();
+    $this->store->liveRun($this->thread);
+
+    expect($this->store->start('run-1', 600))->toBeFalse()
+        ->and($this->store->status('run-1'))->toBe(RunStatus::Failed);
 });
 
 it('does not begin a finished run', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 30);
     $this->store->finish('run-1', RunStatus::Cancelled);
 
-    expect($this->store->begin('run-1'))->toBeFalse();
+    expect($this->store->start('run-1', 30))->toBeFalse();
 });
 
-it('renews the lease on every append, even an empty one', function (): void {
+it('does not extend the timeout when events are appended', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 30);
+    $deadline = Run::query()->findOrFail('run-1')->expires_at->timestamp;
 
     $this->travel(20)->seconds();
 
     expect($this->store->append('run-1', []))->toBe(0)
         ->and(RunEvent::query()->count())->toBe(0)
-        ->and(Run::query()->findOrFail('run-1')->expires_at->timestamp)->toBe(now()->addSeconds(30)->timestamp);
+        ->and(Run::query()->findOrFail('run-1')->expires_at->timestamp)->toBe($deadline);
 });
 
-it('fails a run whose lease ran out and frees its thread', function (): void {
+it('refuses events from a run past its timeout, even when nobody noticed yet', function (): void {
+    $this->store->claim($this->thread, 'run-1', 1, 30);
+
+    $this->travel(31)->seconds();
+
+    expect(fn () => $this->store->append('run-1', [['type' => 'late']]))
+        ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] ran past its timeout and takes no more events.')
+        ->and($this->store->status('run-1'))->toBe(RunStatus::Failed)
+        ->and(RunEvent::query()->count())->toBe(0);
+});
+
+it('fails a run past its timeout and frees its thread', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 30);
 
     $this->travel(31)->seconds();
@@ -154,7 +177,7 @@ it('reports a stale run as failed when its status is read', function (): void {
         ->and(Run::query()->findOrFail('run-1')->claim)->toBe('run:run-1');
 });
 
-it('never expires a run without a lease', function (): void {
+it('never expires a run without a timeout', function (): void {
     $this->store->claim($this->thread, 'run-1', 1, 0);
 
     $this->travel(1)->day();
@@ -172,6 +195,11 @@ it('describes the live run of a thread', function (): void {
     expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', RunStatus::Running, 1, 1));
 });
 
-it('reports a run that does not exist', function (string $method): void {
-    $this->store->{$method}('missing', ...($method === 'append' ? [[]] : []));
-})->with(['append', 'begin', 'lastSequence', 'status'])->throws(RunNotFoundException::class, 'Run [missing] does not exist.');
+it('reports a run that does not exist', function (string $method, array $arguments): void {
+    $this->store->{$method}('missing', ...$arguments);
+})->with([
+    'append' => ['append', [[]]],
+    'start' => ['start', [30]],
+    'lastSequence' => ['lastSequence', []],
+    'status' => ['status', []],
+])->throws(RunNotFoundException::class, 'Run [missing] does not exist.');

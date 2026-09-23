@@ -34,19 +34,29 @@ class WebDriver extends Driver
         return [];
     }
 
-    public function leaseSeconds(): int
+    public function runTimeoutSeconds(): int
     {
-        return (int) ($this->config['heartbeat'] ?? 30);
+        return (int) ($this->config['run_timeout'] ?? 600);
+    }
+
+    public function idleTimeoutSeconds(): int
+    {
+        return (int) ($this->config['idle_timeout'] ?? 30);
+    }
+
+    public function timeoutSeconds(): int
+    {
+        return $this->runTimeoutSeconds() + $this->idleTimeoutSeconds();
     }
 
     public function pollMilliseconds(): int
     {
-        return (int) ($this->config['poll'] ?? 100);
+        return (int) ($this->config['poll_milliseconds'] ?? 100);
     }
 
     public function followWindowMilliseconds(): int
     {
-        return max(1, $this->leaseSeconds()) * 1000;
+        return max(1, $this->idleTimeoutSeconds()) * 1000;
     }
 
     public function url(Bot $bot): string
@@ -56,7 +66,7 @@ class WebDriver extends Driver
 
     public function streamUrl(Bot $bot): string
     {
-        return $this->url($bot).'/:thread/stream';
+        return route("converse.{$this->connection()}.stream", ['bot' => $bot->name(), 'thread' => ':thread'], false);
     }
 
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage

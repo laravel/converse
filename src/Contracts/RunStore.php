@@ -13,9 +13,9 @@ use Laravel\Converse\Thread;
 
 interface RunStore
 {
-    public function claim(Thread $thread, string $runId, int $streamVersion, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool;
+    public function claim(Thread $thread, string $runId, int $streamVersion, int $timeoutSeconds, RunStatus $status = RunStatus::Running): bool;
 
-    public function begin(string $runId): bool;
+    public function start(string $runId, int $timeoutSeconds): bool;
 
     /**
      * @param  list<array<string, mixed>>  $payloads

@@ -299,7 +299,7 @@ it('writes the turn to the run log and completes the run', function (): void {
     $streamed = webFrames($response)->pluck('type')->all();
 
     $run = Run::query()->sole();
-    $logged = RunEvent::query()->orderBy('sequence')->pluck('payload')->map(fn (string $payload): array => json_decode($payload, true))->pluck('type')->all();
+    $logged = RunEvent::query()->orderBy('sequence')->pluck('payload')->pluck('type')->all();
 
     expect($run->status)->toBe(RunStatus::Completed)
         ->and($run->finished_at)->not->toBeNull()
@@ -324,7 +324,7 @@ it('tells a second sender the thread is still answering', function (): void {
     SupportAgent::assertNeverPrompted();
 });
 
-it("accepts a send once the stuck run's lease runs out", function (): void {
+it("accepts a send once the stuck run's timeout runs out", function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $thread = new Thread('web', GenericUser::class.':7', 'thread-1', directMessage: true, bot: 'support');
@@ -365,14 +365,15 @@ it('releases the thread when the prompt cannot be recorded', function (): void {
         ->and(Run::query()->live()->count())->toBe(0);
 });
 
-it("leases runs for the connection's heartbeat", function (): void {
-    config()->set('converse.connections.web.heartbeat', 5);
+it("gives runs the connection's run timeout plus one idle window", function (): void {
+    config()->set('converse.connections.web.run_timeout', 120);
+    config()->set('converse.connections.web.idle_timeout', 5);
 
     Converse::agent('support', SupportAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
-    expect(Run::query()->sole()->lease_seconds)->toBe(5);
+    expect(Run::query()->sole()->timeout_seconds)->toBe(125);
 });
 
 class ThrowingWebAgent extends SupportAgent

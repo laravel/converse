@@ -13,7 +13,7 @@ use Laravel\Converse\ConverseManager;
  * @property int $id
  * @property string $run_id
  * @property int $sequence
- * @property string $payload
+ * @property array<mixed> $payload
  * @property CarbonImmutable|null $created_at
  * @property-read Run $run
  */
@@ -38,6 +38,7 @@ class RunEvent extends Model
     {
         return [
             'sequence' => 'integer',
+            'payload' => 'array',
             'created_at' => 'immutable_datetime',
         ];
     }

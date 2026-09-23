@@ -11,6 +11,11 @@ class RunNoLongerLiveException extends ConverseException
         return new static("Run [{$runId}] has finished and takes no more events.");
     }
 
+    public static function expired(string $runId): static
+    {
+        return new static("Run [{$runId}] ran past its timeout and takes no more events.");
+    }
+
     public static function lostThread(string $runId): static
     {
         return new static("Run [{$runId}] no longer holds its thread and takes no more events.");

@@ -56,7 +56,7 @@ return new class extends Migration
             $table->unsignedInteger('stream_version');
             $table->timestamp('finished_at')->nullable();
             $table->timestamp('expires_at');
-            $table->unsignedInteger('lease_seconds');
+            $table->unsignedInteger('timeout_seconds');
             $table->timestamps();
         });
 

@@ -22,6 +22,8 @@ class WebChatRequest extends FormRequest
 
     protected ?string $runId = null;
 
+    protected ?Chat $chat = null;
+
     /**
      * @return array<string, array<int, string>>
      */
@@ -64,7 +66,7 @@ class WebChatRequest extends FormRequest
 
     public function chat(): Chat
     {
-        return AgentUserInteraction::chat([
+        return $this->chat ??= AgentUserInteraction::chat([
             ...$this->safe()->only(['messages', 'resume']),
             'threadId' => $this->threadId(),
             'runId' => $this->runId(),

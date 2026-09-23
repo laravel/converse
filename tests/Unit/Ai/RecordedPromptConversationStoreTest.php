@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Messages\AssistantMessage;
+use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\AgentResponse;
@@ -35,13 +37,30 @@ it('passes everything else through', function (): void {
     $this->inner->shouldReceive('latestConversationId')->with('user', 7, 'Agent')->andReturn('conversation-1');
     $this->inner->shouldReceive('storeConversation')->with('user', 7, 'Title', null)->andReturn('conversation-3');
     $this->inner->shouldReceive('storeAssistantMessage')->with('conversation-1', 'user', 7, $prompt, $response, null)->andReturn('message-3');
-    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 10)->andReturn(collect(['a']));
     $this->inner->shouldReceive('storeApprovalResults')->once()->with('conversation-1', []);
 
     expect($this->store->latestConversationId('user', 7, 'Agent'))->toBe('conversation-1')
         ->and($this->store->storeConversation('user', 7, 'Title'))->toBe('conversation-3')
-        ->and($this->store->storeAssistantMessage('conversation-1', 'user', 7, $prompt, $response))->toBe('message-3')
-        ->and($this->store->getLatestConversationMessages('conversation-1', 10)->all())->toBe(['a']);
+        ->and($this->store->storeAssistantMessage('conversation-1', 'user', 7, $prompt, $response))->toBe('message-3');
 
     $this->store->storeApprovalResults('conversation-1', []);
 });
+
+it('leaves the recorded prompt out of the history the turn is sent with', function (): void {
+    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 10)->andReturn(collect([
+        new UserMessage('Earlier'),
+        new AssistantMessage('Answer'),
+        new Message('user', 'Hi there'),
+    ]));
+
+    expect($this->store->getLatestConversationMessages('conversation-1', 10)->map->content->all())->toBe(['Earlier', 'Answer']);
+});
+
+it('keeps the history of another conversation or without the prompt at the end', function (string $conversationId, string $last): void {
+    $this->inner->shouldReceive('getLatestConversationMessages')->andReturn(collect([new UserMessage('Earlier'), new UserMessage($last)]));
+
+    expect($this->store->getLatestConversationMessages($conversationId, 10))->toHaveCount(2);
+})->with([
+    'other conversation' => ['conversation-2', 'Hi there'],
+    'different last message' => ['conversation-1', 'Something else'],
+]);

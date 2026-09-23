@@ -15,18 +15,18 @@ class TurnRunner
 {
     public function __construct(protected RunStore $runs) {}
 
-    public function begin(Turn $turn, string $runId): int
+    public function recordPrompt(Turn $turn, string $runId): int
     {
-        return $this->runs->append($runId, $turn->begin());
+        return $this->runs->append($runId, $turn->recordPrompt());
     }
 
-    public function run(Turn $turn, string $threadId, string $runId, int $leaseSeconds): RunStatus
+    public function run(Turn $turn, string $runId, int $timeoutSeconds, int $idleTimeoutSeconds): RunStatus
     {
-        if (! $this->runs->begin($runId)) {
+        if (! $this->runs->start($runId, $timeoutSeconds)) {
             return RunStatus::Failed;
         }
 
-        $events = new RunEventWriter($this->runs, $threadId, $runId, $leaseSeconds);
+        $events = new RunEventWriter($this->runs, $runId, $idleTimeoutSeconds);
 
         try {
             $turn->run($events);
@@ -41,7 +41,7 @@ class TurnRunner
                 report($exception);
             }
 
-            $events->fail();
+            $events->fail($turn->failed($exception));
 
             $status = RunStatus::Failed;
         }

@@ -26,15 +26,12 @@ class RunEventWriter
 
     protected float $batchStartedAt = 0;
 
-    protected bool $started = false;
-
     protected bool $ended = false;
 
     public function __construct(
         protected RunStore $runs,
-        protected string $threadId,
         protected string $runId,
-        protected int $leaseSeconds,
+        protected int $idleTimeoutSeconds,
     ) {}
 
     /**
@@ -44,7 +41,6 @@ class RunEventWriter
     {
         $type = $event['type'] ?? null;
 
-        $this->started = $this->started || $type === 'RUN_STARTED';
         $this->ended = $this->ended || in_array($type, ['RUN_FINISHED', 'RUN_ERROR'], true);
 
         if ($this->batch === []) {
@@ -73,10 +69,13 @@ class RunEventWriter
         $this->runs->append($this->runId, $events);
     }
 
-    public function fail(): void
+    /**
+     * @param  list<array<string, mixed>>  $events
+     */
+    public function fail(array $events): void
     {
         try {
-            $this->writeError();
+            $this->writeUnlessEnded($events);
 
             $this->flush();
         } catch (RunNoLongerLiveException) {
@@ -84,28 +83,31 @@ class RunEventWriter
         }
     }
 
-    protected function writeError(): void
+    /**
+     * @param  list<array<string, mixed>>  $events
+     */
+    protected function writeUnlessEnded(array $events): void
     {
         if ($this->ended) {
             return;
         }
 
-        if (! $this->started) {
-            $this->write(['type' => 'RUN_STARTED', 'threadId' => $this->threadId, 'runId' => $this->runId]);
+        foreach ($events as $event) {
+            $this->write($event);
         }
-
-        $this->write(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
     }
 
     protected function batchIsFull(): bool
     {
         return count($this->batch) >= static::MAX_BATCH_EVENTS
             || $this->batchBytes >= static::MAX_BATCH_BYTES
-            || $this->batchAgeIsOverLeaseShare();
+            || $this->batchIsOlderThanQuarterIdleWindow();
     }
 
-    protected function batchAgeIsOverLeaseShare(): bool
+    protected function batchIsOlderThanQuarterIdleWindow(): bool
     {
-        return $this->leaseSeconds > 0 && Date::now()->getPreciseTimestamp(3) - $this->batchStartedAt >= $this->leaseSeconds * 250;
+        $batchAgeInSeconds = (Date::now()->getPreciseTimestamp(3) - $this->batchStartedAt) / 1000;
+
+        return $this->idleTimeoutSeconds > 0 && $batchAgeInSeconds >= $this->idleTimeoutSeconds / 4;
     }
 }

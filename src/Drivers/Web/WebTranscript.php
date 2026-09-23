@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Illuminate\Container\Container;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
@@ -18,7 +17,10 @@ class WebTranscript
 {
     protected const int MAX_MESSAGES = 50;
 
-    public function __construct(protected ConversationStore $conversations) {}
+    public function __construct(
+        protected ConversationStore $conversations,
+        protected AiConversationStore $agentConversations,
+    ) {}
 
     /**
      * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>}
@@ -60,8 +62,7 @@ class WebTranscript
             return [];
         }
 
-        /** @var AiConversationStore $store */
-        $store = Container::getInstance()->make(AiConversationStore::class);
+        $store = $this->agentConversations;
 
         if (! $store instanceof PaginatesConversations) {
             return $store->getLatestConversationMessages($agentConversation, static::MAX_MESSAGES);

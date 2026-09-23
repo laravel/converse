@@ -6,6 +6,8 @@ namespace Laravel\Converse\Ai;
 
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Messages\Message;
+use Laravel\Ai\Messages\MessageRole;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\AgentResponse;
@@ -46,7 +48,13 @@ class RecordedPromptConversationStore implements ConversationStore
 
     public function getLatestConversationMessages(string $conversationId, int $limit): Collection
     {
-        return $this->store->getLatestConversationMessages($conversationId, $limit);
+        $messages = $this->store->getLatestConversationMessages($conversationId, $limit);
+
+        if ($conversationId !== $this->conversationId || ! $this->endsWithPrompt($messages)) {
+            return $messages;
+        }
+
+        return $messages->slice(0, -1)->values();
     }
 
     /**
@@ -55,5 +63,15 @@ class RecordedPromptConversationStore implements ConversationStore
     public function storeApprovalResults(string $conversationId, array $toolResults): void
     {
         $this->store->storeApprovalResults($conversationId, $toolResults);
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $messages
+     */
+    protected function endsWithPrompt(Collection $messages): bool
+    {
+        $last = $messages->last();
+
+        return $last instanceof Message && $last->role === MessageRole::User && $last->content === $this->prompt;
     }
 }

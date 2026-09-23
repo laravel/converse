@@ -20,12 +20,15 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Thread;
+use Throwable;
 
 class AgentTurn implements Turn
 {
     protected ?string $conversationId = null;
 
     protected ?string $userMessageId = null;
+
+    protected ?AgentEventStream $stream = null;
 
     public function __construct(
         protected Agent $agent,
@@ -43,7 +46,7 @@ class AgentTurn implements Turn
     /**
      * @return list<array<string, mixed>>
      */
-    public function begin(): array
+    public function recordPrompt(): array
     {
         $this->continueConversation();
 
@@ -53,20 +56,33 @@ class AgentTurn implements Turn
             return [];
         }
 
-        $this->userMessageId = $this->recordPrompt($message);
+        $this->userMessageId = $this->storePrompt($message);
 
         return $this->promptEvents($this->userMessageId ?? (string) Str::uuid7(), $message->content ?? '');
     }
 
     public function run(RunEventWriter $events): void
     {
-        $stream = new AgentEventStream($this->thread->id(), $this->runId);
+        $stream = $this->stream();
 
         $this->withRecordedPrompt(function () use ($stream, $events): void {
             foreach ($stream->events($this->agent->stream($this->input)) as $event) {
                 $events->write($event);
             }
         });
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function failed(Throwable $exception): array
+    {
+        return iterator_to_array($this->stream()->errorEvents($exception), false);
+    }
+
+    protected function stream(): AgentEventStream
+    {
+        return $this->stream ??= new AgentEventStream($this->thread->id(), $this->runId);
     }
 
     protected function continueConversation(): void
@@ -95,7 +111,7 @@ class AgentTurn implements Turn
         $this->conversationId = $conversationId;
     }
 
-    protected function recordPrompt(UserMessage $message): ?string
+    protected function storePrompt(UserMessage $message): ?string
     {
         if ($this->conversationId === null) {
             return null;

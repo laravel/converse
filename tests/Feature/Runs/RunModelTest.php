@@ -25,7 +25,7 @@ afterEach(function (): void {
     ConverseManager::useRunEventModel(RunEvent::class);
 });
 
-function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Running, int $lease = 30, ?DateTimeInterface $expiresAt = null): Run
+function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Running, int $timeout = 30, ?DateTimeInterface $expiresAt = null): Run
 {
     return ConverseManager::runModel()::query()->create([
         'id' => $id,
@@ -33,8 +33,8 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
         'claim' => $status->finished() ? Run::finishedClaim($id) : Run::liveClaim($thread->id),
         'status' => $status,
         'stream_version' => 1,
-        'expires_at' => $expiresAt ?? now()->addSeconds($lease),
-        'lease_seconds' => $lease,
+        'expires_at' => $expiresAt ?? now()->addSeconds($timeout),
+        'timeout_seconds' => $timeout,
     ]);
 }
 
@@ -85,7 +85,7 @@ it('scopes live and stale runs', function (): void {
 
     startRun($this->thread, 'fresh');
     startRun($other, 'expired', expiresAt: now()->subSecond());
-    startRun($forever, 'unleased', lease: 0, expiresAt: now()->subDay());
+    startRun($forever, 'unleased', timeout: 0, expiresAt: now()->subDay());
     startRun($this->thread, 'completed', RunStatus::Completed, expiresAt: now()->subDay());
 
     expect(Run::query()->live()->pluck('id')->sort()->values()->all())->toBe(['expired', 'fresh', 'unleased'])

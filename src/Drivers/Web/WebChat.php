@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Support\Str;
@@ -28,6 +27,7 @@ class WebChat
         protected WebTranscript $transcript,
         protected Auth $auth,
         protected ThreadContext $context,
+        protected AiConversationStore $agentConversations,
     ) {}
 
     /**
@@ -89,7 +89,7 @@ class WebChat
 
         [$type, $key] = $driver->participant($user);
 
-        $latest = Container::getInstance()->make(AiConversationStore::class)->latestConversationId(
+        $latest = $this->agentConversations->latestConversationId(
             $type, $key, $this->context->for($channel, fn (): string => $bot->agentClass(['thread' => $channel])),
         );
 

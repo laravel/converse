@@ -9,6 +9,7 @@ use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Sleep;
 use InvalidArgumentException;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\ConverseManager;
@@ -24,7 +25,7 @@ use Laravel\Converse\Thread;
 
 class DatabaseRunStore implements RunStore
 {
-    public function claim(Thread $thread, string $runId, int $streamVersion, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool
+    public function claim(Thread $thread, string $runId, int $streamVersion, int $timeoutSeconds, RunStatus $status = RunStatus::Running): bool
     {
         $threadRow = $this->threadRow($thread);
 
@@ -37,8 +38,8 @@ class DatabaseRunStore implements RunStore
                 'claim' => Run::liveClaim($threadRow->id),
                 'status' => $status,
                 'stream_version' => $streamVersion,
-                'lease_seconds' => max(0, $leaseSeconds),
-                'expires_at' => $this->leaseDeadline($leaseSeconds),
+                'timeout_seconds' => max(0, $timeoutSeconds),
+                'expires_at' => $this->deadline($timeoutSeconds),
             ]);
         } catch (UniqueConstraintViolationException) {
             return false;
@@ -47,20 +48,19 @@ class DatabaseRunStore implements RunStore
         return true;
     }
 
-    public function begin(string $runId): bool
+    public function start(string $runId, int $timeoutSeconds): bool
     {
         $run = $this->find($runId);
 
-        if ($run->status->finished() || ! $this->isLiveRunForThread($run)) {
-            return false;
-        }
-
-        $run->forceFill([
-            'status' => RunStatus::Running,
-            'expires_at' => $this->leaseDeadline($run->lease_seconds),
-        ])->save();
-
-        return true;
+        return $this->newRunQuery()
+            ->whereKey($runId)
+            ->where('claim', Run::liveClaim($run->thread_id))
+            ->whereNull('finished_at')
+            ->update([
+                'status' => RunStatus::Running,
+                'timeout_seconds' => max(0, $timeoutSeconds),
+                'expires_at' => $this->deadline($timeoutSeconds),
+            ]) > 0;
     }
 
     /**
@@ -80,6 +80,10 @@ class DatabaseRunStore implements RunStore
                 throw RunNoLongerLiveException::lostThread($runId);
             }
 
+            if ($this->isStale($run) && $this->expire($run)) {
+                throw RunNoLongerLiveException::expired($runId);
+            }
+
             $sequence = $run->last_sequence;
             $now = Date::now();
             $rows = [];
@@ -95,10 +99,7 @@ class DatabaseRunStore implements RunStore
 
             $this->newRunEventQuery()->insert($rows);
 
-            $run->forceFill([
-                'last_sequence' => $sequence,
-                'expires_at' => $this->leaseDeadline($run->lease_seconds),
-            ])->save();
+            $run->forceFill(['last_sequence' => $sequence])->save();
 
             return $sequence;
         });
@@ -115,11 +116,7 @@ class DatabaseRunStore implements RunStore
             ->orderBy('sequence')
             ->limit($limit)
             ->get()
-            ->map(fn (RunEvent $event): array => [
-                'sequence' => $event->sequence,
-                'payload' => (array) json_decode($event->payload, true, flags: JSON_THROW_ON_ERROR),
-            ])
-            ->values()
+            ->map(fn (RunEvent $event): array => ['sequence' => $event->sequence, 'payload' => $event->payload])
             ->all();
     }
 
@@ -167,7 +164,11 @@ class DatabaseRunStore implements RunStore
     {
         $threadRow = $this->findThreadRow($thread);
 
-        $run = $threadRow instanceof ThreadModel ? $this->newRunQuery()->whereKey($runId)->where('thread_id', $threadRow->id)->first() : null;
+        if (! $threadRow instanceof ThreadModel) {
+            return null;
+        }
+
+        $run = $this->newRunQuery()->whereKey($runId)->where('thread_id', $threadRow->id)->first();
 
         return $run === null ? null : $this->state($run);
     }
@@ -180,6 +181,7 @@ class DatabaseRunStore implements RunStore
         $silentSince = Date::now()->getPreciseTimestamp(3);
 
         while (true) {
+            $finished = $this->status($runId)->finished();
             $events = $this->read($runId, $after);
 
             foreach ($events as $event) {
@@ -194,7 +196,7 @@ class DatabaseRunStore implements RunStore
                 continue;
             }
 
-            if ($this->status($runId)->finished()) {
+            if ($finished) {
                 return ['reason' => 'finished', 'lastSequence' => $this->lastSequence($runId)];
             }
 
@@ -202,7 +204,7 @@ class DatabaseRunStore implements RunStore
                 return ['reason' => 'idle', 'lastSequence' => $this->lastSequence($runId)];
             }
 
-            usleep($pollMilliseconds * 1000);
+            Sleep::for($pollMilliseconds)->milliseconds();
         }
     }
 
@@ -272,7 +274,7 @@ class DatabaseRunStore implements RunStore
 
     protected function isStale(Run $run): bool
     {
-        return ! $run->status->finished() && $run->lease_seconds > 0 && $run->expires_at->isPast();
+        return ! $run->status->finished() && $run->timeout_seconds > 0 && $run->expires_at->isPast();
     }
 
     protected function expireStaleRuns(int $threadId): void
@@ -291,7 +293,7 @@ class DatabaseRunStore implements RunStore
         ]) > 0;
     }
 
-    protected function leaseDeadline(int $seconds): DateTimeInterface
+    protected function deadline(int $seconds): DateTimeInterface
     {
         return Date::now()->addSeconds(max(0, $seconds));
     }

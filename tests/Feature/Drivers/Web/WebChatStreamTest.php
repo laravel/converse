@@ -42,7 +42,7 @@ function readStream(string $query = ''): array
     $response->assertOk()
         ->assertHeader('Content-Type', 'text/event-stream; charset=utf-8')
         ->assertHeader('X-Chat-Stream-Version', '1')
-        ->assertHeader('X-Chat-Follow-Window-Ms', (string) (config('converse.connections.web.heartbeat', 30) * 1000));
+        ->assertHeader('X-Chat-Follow-Window-Ms', (string) (config('converse.connections.web.idle_timeout', 30) * 1000));
 
     $events = [];
     $end = null;
@@ -83,8 +83,8 @@ it('rejoins the live run from the top after a reload', function (): void {
 });
 
 it('follows the live run until it goes quiet and says it is still live', function (): void {
-    config()->set('converse.connections.web.heartbeat', 1);
-    config()->set('converse.connections.web.poll', 1);
+    config()->set('converse.connections.web.idle_timeout', 1);
+    config()->set('converse.connections.web.poll_milliseconds', 1);
 
     liveRunWithEvents(2);
 

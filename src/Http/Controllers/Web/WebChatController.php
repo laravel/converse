@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Http\Controllers\Web;
 
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
@@ -31,21 +32,23 @@ class WebChatController
     {
         $thread = $request->thread();
         $runId = $request->runId();
-        $leaseSeconds = $request->driver()->leaseSeconds();
+        $driver = $request->driver();
 
-        $turn = new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
-
-        if (! $this->runs->claim($thread, $runId, WebDriver::STREAM_VERSION, $leaseSeconds, RunStatus::Queued)) {
+        if (! $this->runs->claim($thread, $runId, WebDriver::STREAM_VERSION, $driver->timeoutSeconds(), RunStatus::Queued)) {
             return $this->busy($thread);
         }
 
-        $cursor = $this->begin($turn, $runId);
+        [$turn, $cursor] = $this->finishingRunOnFailure($runId, function () use ($request, $thread, $runId): array {
+            $turn = new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
 
-        defer(function () use ($turn, $request, $runId, $leaseSeconds): void {
+            return [$turn, $this->turns->recordPrompt($turn, $runId)];
+        });
+
+        defer(function () use ($turn, $runId, $driver): void {
             ignore_user_abort(true);
             set_time_limit(0);
 
-            $this->turns->run($turn, $request->threadId(), $runId, $leaseSeconds);
+            $this->turns->run($turn, $runId, $driver->timeoutSeconds(), $driver->idleTimeoutSeconds());
         });
 
         return new JsonResponse([
@@ -60,10 +63,16 @@ class WebChatController
         return $this->context->for($thread, fn (): Agent => $request->bot()->resolveAgent(['thread' => $thread]));
     }
 
-    protected function begin(AgentTurn $turn, string $runId): int
+    /**
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $callback
+     * @return TResult
+     */
+    protected function finishingRunOnFailure(string $runId, Closure $callback): mixed
     {
         try {
-            return $this->turns->begin($turn, $runId);
+            return $callback();
         } catch (Throwable $throwable) {
             $this->runs->finish($runId, RunStatus::Failed);
 
