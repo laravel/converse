@@ -14,6 +14,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
@@ -153,6 +154,18 @@ class EventRouter
             return $handler;
         }
 
-        return $bot->handlerFor($message::class);
+        return $bot->handlerFor($message::class) ?? $this->webMentionHandler($bot, $message, $thread);
+    }
+
+    /**
+     * @return array{class-string, string}|null
+     */
+    protected function webMentionHandler(Bot $bot, Message $message, Thread $thread): ?array
+    {
+        if (! $message->isDirectMessage() || ! $thread->driver() instanceof WebDriver) {
+            return null;
+        }
+
+        return $bot->handlerFor(RoutingSlot::Mention);
     }
 }
