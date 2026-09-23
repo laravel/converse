@@ -17,6 +17,7 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\ApprovalStore;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\MessageStatus;
@@ -338,7 +339,7 @@ it('lists the most recent profile of each human user', function (): void {
 });
 
 it('rejects expired approvals at consumption time', function (): void {
-    $coordination = app(ThreadCoordinator::class);
+    $approvals = app(ApprovalStore::class);
 
     $continuation = new ApprovalContinuation(
         'demo',
@@ -350,10 +351,10 @@ it('rejects expired approvals at consumption time', function (): void {
         new SentMessage($this->thread, 'M1'),
     );
 
-    $coordination->putApproval('secret', $continuation);
+    $approvals->put('secret', $continuation, 3600);
     $this->travel(2)->hours();
 
-    expect($coordination->consumeApproval('secret', 'demo', $this->thread, 'U1'))->toBeNull();
+    expect($approvals->consume('secret', 'demo', $this->thread, 'U1'))->toBeNull();
 });
 
 it('resolves the database conversation store and honors a swapped binding', function (): void {

@@ -1,13 +1,8 @@
 <?php
 
 declare(strict_types=1);
-
-use Laravel\Converse\Ai\ApprovalContinuation;
-use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\User;
 
 it('records processed events per driver and event id', function (): void {
     $coordination = app(ThreadCoordinator::class);
@@ -57,26 +52,6 @@ it('provides a per-bot thread lock for serialized work', function (): void {
     expect($coordination->lock('support', $thread)->get())->toBeTrue();
 });
 
-it('binds approval continuations and consumes them once', function (): void {
-    $coordination = app(ThreadCoordinator::class);
-    $thread = new Thread('telegram', 'C1', 'T1');
-
-    $continuation = new ApprovalContinuation(
-        'support',
-        $thread->encode(),
-        'U1',
-        new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
-        'conversation-one',
-        collect(['approval-one']),
-        new SentMessage($thread, 'M1'),
-    );
-    $coordination->putApproval('secret', $continuation);
-
-    expect($coordination->consumeApproval('secret', 'support', $thread, 'U2'))->toBeNull()
-        ->and($coordination->consumeApproval('secret', 'support', $thread, 'U1'))->toEqual($continuation)
-        ->and($coordination->consumeApproval('secret', 'support', $thread, 'U1'))->toBeNull();
-});
-
 it('coordinates threads when processing values arrive from the environment as strings', function (): void {
     config()->set('converse.processing', [
         'debounce' => '2',
@@ -87,22 +62,8 @@ it('coordinates threads when processing values arrive from the environment as st
     ]);
 
     $coordination = app(ThreadCoordinator::class);
-    $thread = new Thread('telegram', 'C1', 'T1');
 
-    $continuation = new ApprovalContinuation(
-        'support',
-        $thread->encode(),
-        'U1',
-        new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
-        'conversation-one',
-        collect(['approval-one']),
-        new SentMessage($thread, 'M1'),
-    );
-
-    $coordination->lock('support', $thread)->get();
-    $coordination->putApproval('secret', $continuation);
-
-    expect($coordination->consumeApproval('secret', 'support', $thread, 'U1'))->toEqual($continuation);
+    expect($coordination->lock('support', new Thread('telegram', 'C1', 'T1'))->get())->toBeTrue();
 });
 
 it('uses the configured cache store', function (): void {
