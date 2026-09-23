@@ -3,13 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Http\Controllers\Web\SendController;
@@ -42,15 +40,6 @@ function webFrames(TestResponse $response): Collection
         ->filter(fn (string $frame): bool => str_starts_with($frame, 'data: '))
         ->map(fn (string $frame): array => json_decode(substr($frame, 6), true, flags: JSON_THROW_ON_ERROR))
         ->values();
-}
-
-function reregisterWebRoutes(): void
-{
-    Route::setRoutes(new RouteCollection);
-
-    new ConverseServiceProvider(app())->boot();
-
-    Route::getRoutes()->refreshNameLookups();
 }
 
 it('streams an agent turn to the signed in user', function (): void {

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Request;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\TestCase;
 use Laravel\Converse\Thread;
@@ -114,4 +117,13 @@ function normalizeApiValue(mixed $value): mixed
         is_array($value) => array_map(normalizeApiValue(...), $value),
         default => $value,
     };
+}
+
+function reregisterWebRoutes(): void
+{
+    Route::setRoutes(new RouteCollection);
+
+    new ConverseServiceProvider(app())->boot();
+
+    Route::getRoutes()->refreshNameLookups();
 }

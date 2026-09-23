@@ -14,9 +14,9 @@ use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
-use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Thread;
 
@@ -88,19 +88,18 @@ class SendRequest extends FormRequest
         return $this->conversation ??= $this->string('threadId')->toString() ?: (string) Str::uuid7();
     }
 
-    /**
-     * @return array{string, string|int}
-     */
-    public function participantIdentity(): array
+    public function driver(): WebDriver
     {
-        $participant = $this->participant();
+        $driver = $this->container->make(BotRegistrar::class)->connection($this->connectionName());
 
-        return [Conversation::participantType($participant), Conversation::participantKey($participant)];
+        return $driver instanceof WebDriver
+            ? $driver
+            : throw new ShouldNotHappenException("Connection [{$this->connectionName()}] is not a web connection.");
     }
 
     public function thread(): Thread
     {
-        return new Thread($this->connectionName(), implode(':', $this->participantIdentity()), $this->conversation(), bot: $this->bot()->name());
+        return $this->driver()->thread($this->participant(), $this->conversation(), $this->bot()->name());
     }
 
     public function chat(): Chat

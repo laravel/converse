@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
@@ -32,5 +34,18 @@ class WebDriver extends Driver
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         throw new DriverException("Connection [{$this->connection()}] only answers inside a browser turn.");
+    }
+
+    /**
+     * @return array{string, string|int}
+     */
+    public function participant(Authenticatable $user): array
+    {
+        return [Conversation::participantType($user), Conversation::participantKey($user)];
+    }
+
+    public function thread(Authenticatable $user, ?string $conversation, string $bot): Thread
+    {
+        return new Thread($this->connection(), implode(':', $this->participant($user)), $conversation, bot: $bot);
     }
 }

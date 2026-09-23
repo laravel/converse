@@ -142,6 +142,20 @@ class DatabaseConversationStore implements ConversationStore
             ->save();
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function agentConversations(string $bot, Thread $channel): array
+    {
+        return $this->threadRows($channel->forChannel(), $bot)
+            ->filter(fn (ThreadModel $threadRow): bool => is_string($threadRow->agent_conversation_id))
+            ->mapWithKeys(fn (ThreadModel $threadRow): array => [
+                (string) Thread::fromExternalId($channel->connection(), $threadRow->external_id)->id() => (string) $threadRow->agent_conversation_id,
+            ])
+            ->forget('')
+            ->all();
+    }
+
     public function appendUserMessage(string $bot, Message $message): bool
     {
         $threadRow = $this->threadRow($message->thread(), $bot, create: true, directMessage: $message->isDirectMessage());

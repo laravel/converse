@@ -37,6 +37,11 @@ interface ConversationStore
 
     public function putAgentConversation(string $bot, Thread $thread, string $conversationId): void;
 
+    /**
+     * @return array<string, string>
+     */
+    public function agentConversations(string $bot, Thread $channel): array;
+
     public function appendUserMessage(string $bot, Message $message): bool;
 
     public function storeCommand(string $bot, Command $command): void;

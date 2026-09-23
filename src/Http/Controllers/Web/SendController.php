@@ -52,7 +52,7 @@ class SendController
         if ($conversationId === null) {
             $agent->forParticipant($request->participant());
         } else {
-            abort_unless($this->belongsTo($conversationId, $request->participantIdentity()), 403);
+            abort_unless($this->belongsTo($conversationId, $request->driver()->participant($request->participant())), 403);
 
             $agent->continue($conversationId, as: $request->participant());
         }

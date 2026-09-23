@@ -18,6 +18,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -72,6 +73,14 @@ class BotRegistrar
         }
 
         return $bot;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function chat(string $bot, bool $new = false, ?string $connection = null): array
+    {
+        return Container::getInstance()->make(WebChat::class)->payload($this->registered($bot), $new, $connection);
     }
 
     public function has(string $name): bool
