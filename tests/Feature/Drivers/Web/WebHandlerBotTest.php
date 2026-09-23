@@ -3,20 +3,38 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\RunWebTurn;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Models\Run;
+use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
-use Laravel\Converse\Tests\Fixtures\FallbackHandler;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 
 beforeEach(function (): void {
+    DirectMessageHandler::$callback = null;
+
     $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-function sendToHandler(string $bot = 'helper'): TestResponse
+function sendToHandler(string $text = 'hello'): TestResponse
 {
-    return test()->postJson("/converse/{$bot}/web", ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
+    return test()->postJson('/converse/helper/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]]]);
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function handlerLog(): array
+{
+    return RunEvent::query()->orderBy('sequence')->pluck('payload')->all();
 }
 
 it('claims no run when nothing on a handler bot answers the message', function (): void {
@@ -30,10 +48,84 @@ it('claims no run when nothing on a handler bot answers the message', function (
     expect(Run::query()->count())->toBe(0);
 });
 
-it('leaves handler bots that do answer for the next step', function (string $handler): void {
-    Converse::bot('helper', $handler)->connection('web');
+it('writes what the handler sends to the run log', function (): void {
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Hello, you said {$message->text()}.");
 
-    sendToHandler()->assertNotFound();
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    expect(Run::query()->count())->toBe(0);
-})->with([DirectMessageHandler::class, FallbackHandler::class]);
+    sendToHandler()->assertAccepted()->assertJson(['cursor' => 3]);
+
+    $log = handlerLog();
+
+    expect(collect($log)->pluck('type')->all())->toBe([
+        'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+        'RUN_STARTED',
+        'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+        'RUN_FINISHED',
+    ])
+        ->and($log[0])->toMatchArray(['messageId' => 'm1', 'role' => 'user'])
+        ->and($log[1]['delta'])->toBe('hello')
+        ->and($log[4]['role'])->toBe('assistant')
+        ->and($log[5]['delta'])->toBe('Hello, you said hello.')
+        ->and($log[3]['threadId'])->toBe('thread-1')
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
+});
+
+it('writes every message the handler sends, in order', function (): void {
+    DirectMessageHandler::$callback = function (Message $message): void {
+        $message->thread()->send('One.');
+        $message->thread()->send(Markdown::make('**Two.**'));
+    };
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler();
+
+    expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'One.', '**Two.**']);
+});
+
+it('ends a handler that throws with a masked error', function (): void {
+    Exceptions::fake();
+
+    DirectMessageHandler::$callback = fn () => throw new RuntimeException('The secret database password.');
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler();
+
+    expect(collect(handlerLog())->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.'])
+        ->and(json_encode(handlerLog()))->not->toContain('secret')
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed);
+});
+
+it('stops a cancelled handler on its next message', function (): void {
+    DirectMessageHandler::$callback = function (Message $message): void {
+        app(RunStore::class)->finish(Run::query()->sole()->id, RunStatus::Cancelled);
+
+        $message->thread()->send('Too late.');
+    };
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler();
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Cancelled)
+        ->and(json_encode(handlerLog()))->not->toContain('Too late.');
+});
+
+it('runs a queued handler turn on a worker', function (): void {
+    Queue::fake();
+
+    config()->set('converse.connections.web.execution', 'queued');
+
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('From the worker.');
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler();
+
+    Queue::pushed(RunWebTurn::class)->each(fn (RunWebTurn $job) => app()->call([unserialize(serialize($job)), 'handle']));
+
+    expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'From the worker.'])
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
+});

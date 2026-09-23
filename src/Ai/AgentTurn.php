@@ -19,6 +19,7 @@ use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Runs\RunEventWriter;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\Thread;
 use Throwable;
 
@@ -36,11 +37,6 @@ class AgentTurn implements Turn
         protected ?string $userMessageId = null,
     ) {}
 
-    public function name(): string
-    {
-        return $this->agent::class;
-    }
-
     /**
      * @return list<array<string, mixed>>
      */
@@ -56,7 +52,7 @@ class AgentTurn implements Turn
 
         $this->userMessageId = $this->storePrompt($message);
 
-        return $this->promptEvents($this->userMessageId ?? (string) Str::uuid7(), $message->content ?? '');
+        return TurnEvents::message($this->userMessageId ?? (string) Str::uuid7(), 'user', $message->content ?? '');
     }
 
     public function conversationId(): ?string
@@ -188,18 +184,6 @@ class AgentTurn implements Turn
 
         return ! $store instanceof VerifiesConversationOwnership
             || $store->conversationBelongsTo($conversationId, ...$this->participantKeys());
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    protected function promptEvents(string $messageId, string $content): array
-    {
-        return [
-            ['type' => 'TEXT_MESSAGE_START', 'messageId' => $messageId, 'role' => 'user'],
-            ['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => $messageId, 'delta' => $content],
-            ['type' => 'TEXT_MESSAGE_END', 'messageId' => $messageId],
-        ];
     }
 
     /**

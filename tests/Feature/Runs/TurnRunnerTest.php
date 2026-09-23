@@ -50,11 +50,6 @@ function turnThatRuns(Closure $run): Turn
     {
         public function __construct(protected Closure $callback) {}
 
-        public function name(): string
-        {
-            return 'test';
-        }
-
         public function recordPrompt(): array
         {
             return [];
@@ -77,8 +72,7 @@ it('runs an agent turn into the log and completes the run', function (): void {
 
     $turn = new AgentTurn(new SupportAgent, chatInput(), webThread(), 'run-1');
 
-    expect($turn->name())->toBe(SupportAgent::class)
-        ->and($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
+    expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Completed)
         ->and(loggedTypes()[0])->toBe('RUN_STARTED')
         ->and(loggedTypes())->toContain('TEXT_MESSAGE_CONTENT')

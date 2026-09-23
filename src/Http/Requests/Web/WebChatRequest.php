@@ -6,8 +6,6 @@ namespace Laravel\Converse\Http\Requests\Web;
 
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
@@ -16,7 +14,6 @@ use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
-use Laravel\Converse\User;
 
 class WebChatRequest extends FormRequest
 {
@@ -70,16 +67,12 @@ class WebChatRequest extends FormRequest
 
     public function message(): Message
     {
-        $participant = $this->participant();
+        return $this->driver()->message($this->thread(), $this->chat(), $this->participant(), $this->messageId());
+    }
 
-        return new Message(
-            thread: $this->thread(),
-            text: (string) $this->chat()->message()?->content,
-            user: new User((string) $participant->getAuthIdentifier()),
-            sentAt: Date::now()->toDateTimeImmutable(),
-            isDirectMessage: true,
-            id: data_get(Arr::last($this->safe()->array('messages')), 'id'),
-        );
+    public function messageId(): ?string
+    {
+        return $this->safe()->collect('messages')->last()['id'] ?? null;
     }
 
     public function chat(): Chat

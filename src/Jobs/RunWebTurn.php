@@ -6,6 +6,7 @@ namespace Laravel\Converse\Jobs;
 
 use Illuminate\Bus\Queueable;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -14,6 +15,8 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Contracts\Turn;
+use Laravel\Converse\Drivers\Web\HandlerTurn;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
@@ -44,7 +47,8 @@ class RunWebTurn implements ShouldQueue
         protected Thread $thread,
         protected string $runId,
         protected array $input,
-        protected ?object $participant,
+        protected Authenticatable $participant,
+        protected ?string $messageId = null,
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,
     ) {
@@ -59,17 +63,27 @@ class RunWebTurn implements ShouldQueue
         ignore_user_abort(true);
         set_time_limit(0);
 
-        $turn = new AgentTurn(
-            $context->for($this->thread, fn (): Agent => $this->registrar()->registered($this->bot)->resolveAgent(['thread' => $this->thread])),
-            AgentUserInteraction::chat($this->input),
+        $turns->run($this->turn($context), $this->runId, $this->driver()->timeoutSeconds(), $this->driver()->idleTimeoutSeconds());
+    }
+
+    protected function turn(ThreadContext $context): Turn
+    {
+        $bot = $this->registrar()->registered($this->bot);
+        $input = AgentUserInteraction::chat($this->input);
+
+        if (! $bot->isAgentBot()) {
+            return new HandlerTurn($bot, $this->driver()->message($this->thread, $input, $this->participant, $this->messageId), $this->driver(), $this->runId);
+        }
+
+        return new AgentTurn(
+            $context->for($this->thread, fn (): Agent => $bot->resolveAgent(['thread' => $this->thread])),
+            $input,
             $this->thread,
             $this->runId,
             $this->participant,
             $this->conversationId,
             $this->userMessageId,
         );
-
-        $turns->run($turn, $this->runId, $this->driver()->timeoutSeconds(), $this->driver()->idleTimeoutSeconds());
     }
 
     public function failed(?Throwable $exception = null): void

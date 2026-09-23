@@ -9,6 +9,8 @@ use Illuminate\Http\JsonResponse;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Contracts\Turn;
+use Laravel\Converse\Drivers\Web\HandlerTurn;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
@@ -31,8 +33,8 @@ class WebChatController
 
     public function __invoke(WebChatRequest $request): JsonResponse
     {
-        if (! $request->bot()->isAgentBot()) {
-            return $this->handlerBot($request);
+        if (! $this->answers($request)) {
+            return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
         }
 
         $thread = $request->thread();
@@ -44,7 +46,7 @@ class WebChatController
         }
 
         [$turn, $cursor] = $this->finishingRunOnFailure($runId, function () use ($request, $thread, $runId): array {
-            $turn = new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
+            $turn = $this->turn($request, $thread, $runId);
 
             return [$turn, $this->turns->recordPrompt($turn, $runId)];
         });
@@ -55,8 +57,9 @@ class WebChatController
             runId: $runId,
             input: $request->chatInput(),
             participant: $request->participant(),
-            conversationId: $turn->conversationId(),
-            userMessageId: $turn->userMessageId(),
+            messageId: $request->message()->id(),
+            conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
+            userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
         );
 
         dispatch($job)->afterResponse($driver->runsTurnsAfterResponse());
@@ -90,11 +93,18 @@ class WebChatController
         }
     }
 
-    protected function handlerBot(WebChatRequest $request): JsonResponse
+    protected function answers(WebChatRequest $request): bool
     {
-        abort_if($this->router->answers($request->bot(), $request->message(), $request->thread()), 404, 'Handler bots do not answer on the web yet.');
+        return $request->bot()->isAgentBot() || $this->router->answers($request->bot(), $request->message(), $request->thread());
+    }
 
-        return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
+    protected function turn(WebChatRequest $request, Thread $thread, string $runId): Turn
+    {
+        if (! $request->bot()->isAgentBot()) {
+            return new HandlerTurn($request->bot(), $request->message(), $request->driver(), $runId);
+        }
+
+        return new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
     }
 
     protected function busy(Thread $thread): JsonResponse

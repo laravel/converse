@@ -9,8 +9,6 @@ use Throwable;
 
 interface Turn
 {
-    public function name(): string;
-
     /**
      * @return list<array<string, mixed>>
      */

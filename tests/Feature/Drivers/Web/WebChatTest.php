@@ -24,7 +24,6 @@ use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
-use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
@@ -144,12 +143,6 @@ it('returns not found for a bot not bound to the web connection', function (): v
     $this->actingAs(new GenericUser(['id' => 1]))->post('/converse/support/web', webTurn())->assertNotFound();
 
     SupportAgent::assertNeverPrompted();
-});
-
-it('returns not found for a handler bot, which the web connection does not answer yet', function (): void {
-    Converse::bot('support', MessageHandler::class)->connection('web');
-
-    $this->actingAs(new GenericUser(['id' => 1]))->post('/converse/support/web', webTurn())->assertNotFound();
 });
 
 it('rejects a turn without a user message', function (): void {

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Str;
+use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Message;
@@ -13,12 +17,18 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\Runs\RunEventWriter;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 class WebDriver extends Driver
 {
     public const int STREAM_VERSION = 1;
+
+    /** @var array<string, RunEventWriter> */
+    protected array $writers = [];
 
     public function verify(Request $request): bool
     {
@@ -80,7 +90,61 @@ class WebDriver extends Driver
 
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
-        throw new DriverException("Connection [{$this->connection()}] only answers inside a browser turn.");
+        $events = $this->writers[$this->writerKey($thread)]
+            ?? throw new DriverException("Connection [{$this->connection()}] only answers inside a browser turn.");
+
+        $messageId = (string) Str::uuid7();
+
+        foreach (TurnEvents::message($messageId, 'assistant', $this->text($content)) as $event) {
+            $events->write($event);
+        }
+
+        return new SentMessage($thread, $messageId);
+    }
+
+    /**
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $callback
+     * @return TResult
+     */
+    public function writingTo(Thread $thread, RunEventWriter $events, Closure $callback): mixed
+    {
+        $key = $this->writerKey($thread);
+
+        $this->writers[$key] = $events;
+
+        try {
+            return $callback();
+        } finally {
+            unset($this->writers[$key]);
+        }
+    }
+
+    public function message(Thread $thread, Chat $input, Authenticatable $user, ?string $messageId = null): Message
+    {
+        return new Message(
+            thread: $thread,
+            text: (string) $input->message()?->content,
+            user: new User((string) $user->getAuthIdentifier()),
+            sentAt: Date::now()->toDateTimeImmutable(),
+            isDirectMessage: true,
+            id: $messageId,
+        );
+    }
+
+    protected function writerKey(Thread $thread): string
+    {
+        return $thread->bot().'|'.$thread->encode();
+    }
+
+    protected function text(Card|Markdown|string $content): string
+    {
+        return match (true) {
+            $content instanceof Card => $content->fallbackText(),
+            $content instanceof Markdown => $content->content(),
+            default => $content,
+        };
     }
 
     /**
