@@ -7,9 +7,12 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
+use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
@@ -195,4 +198,24 @@ it('keeps subscribed threads however idle they are', function (): void {
     prune();
 
     expect(ThreadModel::query()->count())->toBe(1);
+});
+
+it('keeps a thread with recent runs and prunes one whose runs are old', function (): void {
+    $runs = app(RunStore::class);
+    $active = new Thread('web', 'user:1', 'active', directMessage: true, bot: 'demo');
+    $stale = new Thread('web', 'user:1', 'stale', directMessage: true, bot: 'demo');
+
+    Date::setTestNow(now()->subDays(40));
+    $runs->claim($active, 'run-old-active', 1, 30);
+    $runs->finish('run-old-active', RunStatus::Completed);
+    $runs->claim($stale, 'run-old-stale', 1, 30);
+    $runs->finish('run-old-stale', RunStatus::Completed);
+    Date::setTestNow();
+
+    $runs->claim($active, 'run-new', 1, 30);
+
+    $this->artisan('model:prune', ['--model' => [ThreadModel::class]]);
+
+    expect(ThreadModel::query()->pluck('external_id')->all())->toBe([$active->externalId()])
+        ->and(Run::query()->pluck('id')->sort()->values()->all())->toBe(['run-new', 'run-old-active']);
 });

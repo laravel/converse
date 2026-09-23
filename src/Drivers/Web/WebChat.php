@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Support\Str;
-use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
-use Laravel\Ai\Models\Conversation;
-use Laravel\Ai\Models\ConversationMessage;
+use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -18,16 +17,17 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 
 class WebChat
 {
-    protected const int MAX_MESSAGES = 50;
-
     public function __construct(
         protected BotRegistrar $registrar,
         protected ConversationStore $conversations,
         protected RunStore $runs,
+        protected WebTranscript $transcript,
         protected Auth $auth,
+        protected ThreadContext $context,
     ) {}
 
     /**
@@ -41,7 +41,7 @@ class WebChat
 
         [$conversation, $agentConversation] = $new ? [null, null] : $this->current($bot, $driver, $user);
 
-        $state = AgentUserInteraction::toClientState($this->messages($agentConversation));
+        $state = $this->transcript->state($agentConversation);
 
         $threadId = $conversation ?? (string) Str::uuid7();
 
@@ -85,38 +85,16 @@ class WebChat
      */
     protected function current(Bot $bot, WebDriver $driver, Authenticatable $user): array
     {
-        $conversations = $this->conversations->agentConversations($bot->name(), $driver->thread($user, null, $bot->name()));
+        $channel = $driver->thread($user, null, $bot->name());
 
         [$type, $key] = $driver->participant($user);
 
-        $latest = Conversation::query()
-            ->whereIn('id', array_values($conversations))
-            ->where('participant_type', $type)
-            ->where('participant_id', $key)
-            ->orderByDesc('updated_at')
-            ->value('id');
+        $latest = Container::getInstance()->make(AiConversationStore::class)->latestConversationId(
+            $type, $key, $this->context->for($channel, fn (): string => $bot->agentClass(['thread' => $channel])),
+        );
 
-        $conversation = array_search($latest, $conversations, true);
+        $conversation = $latest === null ? false : array_search($latest, $this->conversations->agentConversations($bot->name(), $channel), true);
 
-        return is_string($latest) && is_string($conversation) ? [$conversation, $latest] : [null, null];
-    }
-
-    /**
-     * @return array<int, ConversationMessage>
-     */
-    protected function messages(?string $agentConversation): array
-    {
-        if ($agentConversation === null) {
-            return [];
-        }
-
-        return ConversationMessage::query()
-            ->where('conversation_id', $agentConversation)
-            ->orderByDesc('id')
-            ->limit(static::MAX_MESSAGES)
-            ->get()
-            ->reverse()
-            ->values()
-            ->all();
+        return is_string($conversation) ? [$conversation, $latest] : [null, null];
     }
 }

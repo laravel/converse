@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
@@ -117,8 +118,34 @@ it('points a browser following an old run at the live one', function (): void {
         ->and($stream['end'])->toBe(['reason' => 'superseded', 'run' => 'run-1', 'tail' => 4]);
 });
 
-it('ends at once when the thread has no run', function (): void {
-    expect(readStream())->toBe(['events' => [], 'end' => ['reason' => 'settled']]);
+it('sends the transcript as a snapshot when the thread has no run', function (): void {
+    $stream = readStream();
+
+    expect(collect($stream['events'])->pluck('payload.type')->all())->toBe(['RUN_STARTED', 'MESSAGES_SNAPSHOT', 'RUN_FINISHED'])
+        ->and(collect($stream['events'])->pluck('id')->all())->toBe(['1', '2', '3'])
+        ->and($stream['events'][1]['payload']['messages'])->toBe([])
+        ->and($stream['events'][0]['payload']['threadId'])->toBe('thread-1')
+        ->and($stream['end'])->toBe(['reason' => 'settled']);
+});
+
+it("sends the transcript as a snapshot once a finished run's log is gone", function (): void {
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
+
+    $sent = $this->post('/converse/memory/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
+
+    RunEvent::query()->delete();
+
+    $response = $this->get("/converse/memory/web/thread-1/stream?run={$sent->json('runId')}&after=5");
+    $chunks = collect(explode("\n\n", trim($response->streamedContent())));
+    $snapshot = json_decode(Str::after($chunks[1], 'data: '), true);
+
+    expect($chunks[0])->toStartWith('id: 6')
+        ->and($snapshot['type'])->toBe('MESSAGES_SNAPSHOT')
+        ->and(collect($snapshot['messages'])->pluck('content')->all())->toBe(['hi', 'Hello!'])
+        ->and(json_decode(Str::after($chunks[0], 'data: '), true)['runId'])->toBe($sent->json('runId'))
+        ->and($chunks->last())->toContain('"reason":"settled"');
 });
 
 it('resumes from the id a reconnecting event source sends', function (): void {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
+use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
@@ -117,3 +119,14 @@ it('refuses a named connection that is not a web connection', function (): void 
 
     Converse::chat('support', connection: 'slack');
 })->throws(InvalidBotException::class, 'Bot [support] has no web connection named [slack].');
+
+it('reads the transcript from a conversation store that cannot page', function (): void {
+    PersistentMemoryAgent::fake(fn (string $prompt): string => "Re: {$prompt}");
+
+    sendAs(7, 'hi', 'thread-1');
+
+    $store = app(ConversationStore::class);
+    app()->instance(ConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
+
+    expect(collect(Converse::chat('support')['messages'])->pluck('content')->all())->toBe(['hi', 'Re: hi']);
+});

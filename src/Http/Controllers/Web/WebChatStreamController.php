@@ -7,15 +7,21 @@ namespace Laravel\Converse\Http\Controllers\Web;
 use Closure;
 use Generator;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Laravel\Converse\RunState;
+use Laravel\Converse\Thread;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WebChatStreamController
 {
-    public function __construct(protected RunStore $runs) {}
+    public function __construct(
+        protected RunStore $runs,
+        protected WebTranscript $transcript,
+    ) {}
 
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
     {
@@ -31,8 +37,8 @@ class WebChatStreamController
 
         abort_if(! $run instanceof RunState && $requested !== null, 404, 'The requested chat run does not exist.');
 
-        if (! $run instanceof RunState) {
-            return $this->stream($request, fn (): Generator => yield $this->end(['reason' => 'settled']));
+        if (! $run instanceof RunState || ($run !== $live && $this->logIsGone($run))) {
+            return $this->stream($request, fn (): Generator => $this->snapshot($thread, $requested, $request->lastSequence()));
         }
 
         return $this->stream($request, fn (): Generator => $request->following()
@@ -54,6 +60,25 @@ class WebChatStreamController
         ['reason' => $reason, 'lastSequence' => $lastSequence] = $events->getReturn();
 
         yield $reason === 'finished' ? $this->end(['reason' => 'settled']) : $this->idle($run, $lastSequence);
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    protected function snapshot(Thread $thread, ?string $runId, int $after): Generator
+    {
+        $sequence = max($after, 0);
+
+        foreach ($this->transcript->snapshot($thread, $runId ?? (string) Str::uuid7()) as $event) {
+            yield $this->event(++$sequence, $event);
+        }
+
+        yield $this->end(['reason' => 'settled']);
+    }
+
+    protected function logIsGone(RunState $run): bool
+    {
+        return $this->runs->read($run->id, -1, 1) === [];
     }
 
     /**

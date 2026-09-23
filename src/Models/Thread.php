@@ -79,7 +79,8 @@ class Thread extends Model
         return static::query()
             ->whereNull('subscribed_at')
             ->where('created_at', '<=', $cutoff)
-            ->whereDoesntHave('messages', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff));
+            ->whereDoesntHave('messages', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff))
+            ->whereDoesntHave('runs', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff));
     }
 
     protected function pruning(): void
