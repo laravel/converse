@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
+use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
+use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Storage\StoredMessage;
@@ -58,6 +60,27 @@ class WebTranscript
         }
 
         return $this->newestAgentUserMessageId($this->agentConversation($thread));
+    }
+
+    /**
+     * @return list<string>|null
+     */
+    public function pendingApprovalIds(Thread $thread): ?array
+    {
+        if (! $this->agentConversations instanceof ResolvesPendingApprovals) {
+            return null;
+        }
+
+        $agentConversation = $this->agentConversation($thread);
+
+        if ($agentConversation === null) {
+            return [];
+        }
+
+        return array_map(
+            fn (PendingApproval $approval): string => $approval->id,
+            $this->agentConversations->pendingApprovalsFor($agentConversation),
+        );
     }
 
     protected function newestHandlerUserMessageId(Thread $thread): ?string

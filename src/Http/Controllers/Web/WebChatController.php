@@ -6,13 +6,14 @@ namespace Laravel\Converse\Http\Controllers\Web;
 
 use Closure;
 use Illuminate\Http\JsonResponse;
+use Laravel\Ai\Approvals\Decisions;
 use Laravel\Converse\Ai\AgentTurn;
-use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\ConverseException;
@@ -30,6 +31,7 @@ class WebChatController
         protected TurnRunner $turns,
         protected WebTurnFactory $factory,
         protected EventRouter $router,
+        protected WebTranscript $transcript,
     ) {}
 
     public function __invoke(WebChatRequest $request): JsonResponse
@@ -39,8 +41,12 @@ class WebChatController
         $options = $request->driver()->options();
         $event = $request->driver()->event($bot, $thread, $request->chat(), $request->participant(), $request->messageId());
 
-        if (! $this->answers($bot, $event, $thread)) {
+        if (! $this->answers($request, $event)) {
             return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
+        }
+
+        if (! $this->decidesPendingApprovals($request)) {
+            return new JsonResponse(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch'], 409, ['Cache-Control' => 'no-store']);
         }
 
         if (! $this->runs->claim($thread, $request->runId(), WebDriver::STREAM_VERSION, $options->expirySeconds(), RunStatus::Queued)) {
@@ -56,13 +62,38 @@ class WebChatController
         ], 202, ['Cache-Control' => 'no-store']);
     }
 
-    protected function answers(Bot $bot, Message|Command $event, Thread $thread): bool
+    protected function answers(WebChatRequest $request, Message|Command $event): bool
     {
+        $bot = $request->bot();
+
+        if ($request->chat()->decisions() instanceof Decisions) {
+            return $bot->isAgentBot();
+        }
+
         if ($event instanceof Command || $bot->isAgentBot()) {
             return true;
         }
 
-        return $this->router->answers($bot, $event, $thread);
+        return $this->router->answers($bot, $event, $request->thread());
+    }
+
+    protected function decidesPendingApprovals(WebChatRequest $request): bool
+    {
+        $decisions = $request->chat()->decisions();
+
+        if (! $decisions instanceof Decisions) {
+            return true;
+        }
+
+        $pending = $this->transcript->pendingApprovalIds($request->thread());
+
+        if ($pending === null) {
+            return true;
+        }
+
+        $decided = collect(array_keys($decisions->all()))->reject(fn (string $id): bool => $id === '*');
+
+        return $pending !== [] && $decided->diff($pending)->isEmpty();
     }
 
     protected function start(WebChatRequest $request, Message|Command $event, WebChatOptions $options): int

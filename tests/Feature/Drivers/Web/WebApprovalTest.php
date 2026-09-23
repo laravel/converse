@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Auth\GenericUser;
+use Illuminate\Testing\TestResponse;
+use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Approvals\PendingApproval;
+use Laravel\Ai\Contracts\AgentInput;
+use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
+use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
+use Laravel\Converse\Ai\RecordedPromptConversationStore;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\Run;
+use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
+use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+
+beforeEach(function (): void {
+    Converse::agent('support', WebApprovalAgent::class)->connection('web');
+
+    $this->actingAs(new GenericUser(['id' => 7]));
+});
+
+/**
+ * @param  list<string>  $pending
+ */
+function pausedOn(array $pending): void
+{
+    app()->instance(AiConversationStore::class, new class($pending) extends AiDatabaseConversationStore
+    {
+        /**
+         * @param  list<string>  $pending
+         */
+        public function __construct(protected array $ids)
+        {
+            parent::__construct();
+        }
+
+        public function pendingApprovalsFor(string $conversationId): array
+        {
+            return array_map(fn (string $id): PendingApproval => new PendingApproval($id, 'deleteDeployment', []), $this->ids);
+        }
+    });
+}
+
+function askForApproval(): void
+{
+    test()->postJson('/converse/support/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'delete it']]])->assertAccepted();
+}
+
+function decide(string $interruptId, bool $approved = true, string $bot = 'support'): TestResponse
+{
+    return test()->postJson("/converse/{$bot}/web", [
+        'threadId' => 'thread-1',
+        'messages' => [],
+        'resume' => [['interruptId' => $interruptId, 'status' => 'resolved', 'payload' => ['approved' => $approved]]],
+    ]);
+}
+
+it('resumes the paused turn with the decision', function (): void {
+    pausedOn(['tool-1']);
+    askForApproval();
+
+    decide('tool-1')->assertAccepted();
+
+    expect(json_encode(RunEvent::query()->pluck('payload')))->toContain('Deployment deleted.')
+        ->and(Run::query()->count())->toBe(2);
+});
+
+it('refuses a decision the conversation is not paused on', function (array $pending, string $interruptId): void {
+    pausedOn($pending);
+    askForApproval();
+
+    decide($interruptId)
+        ->assertStatus(409)
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertExactJson(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch']);
+
+    expect(Run::query()->count())->toBe(1);
+})->with([
+    'already decided' => [[], 'tool-1'],
+    'unknown tool call' => [['tool-1'], 'tool-9'],
+]);
+
+it('refuses a decision on a thread without a conversation', function (): void {
+    pausedOn(['tool-1']);
+
+    decide('tool-1')->assertStatus(409);
+
+    expect(Run::query()->count())->toBe(0);
+});
+
+it('leaves the decision to laravel/ai when the store cannot tell what is pending', function (): void {
+    app()->instance(AiConversationStore::class, new RecordedPromptConversationStore(app(AiConversationStore::class), 'unused', 'unused', 'unused'));
+
+    askForApproval();
+
+    decide('tool-1')->assertAccepted();
+});
+
+it('refuses a decision sent to a handler bot', function (): void {
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    decide('tool-1', bot: 'helper')->assertUnprocessable();
+});
+
+it('offers approvals only for agent bots', function (): void {
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    expect(Converse::chat('support')['capabilities'])->toBe(['streaming' => true, 'approvals' => true])
+        ->and(Converse::chat('helper')['capabilities'])->toBe(['streaming' => true]);
+});
+
+class WebApprovalAgent extends ApprovalAgent
+{
+    public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
+    {
+        $decisions = $prompt instanceof AgentInput ? $prompt->decisions() : null;
+
+        return parent::stream($decisions ?? $prompt, $attachments, $provider, $model, $timeout);
+    }
+}

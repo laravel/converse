@@ -50,8 +50,23 @@ class WebChat
             'messages' => $state['messages'],
             'interrupts' => $state['interrupts'],
             'transcriptPath' => null,
-            'capabilities' => ['streaming' => true],
+            'capabilities' => $this->capabilities($bot),
         ];
+    }
+
+    /**
+     * @return array{threadId: string, runId: string}|null
+     */
+    /**
+     * @return array<string, bool>
+     */
+    protected function capabilities(Bot $bot): array
+    {
+        if (! $bot->isAgentBot()) {
+            return ['streaming' => true];
+        }
+
+        return ['streaming' => true, 'approvals' => true];
     }
 
     /**
