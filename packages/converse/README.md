@@ -20,7 +20,7 @@
 
 Framework-free chat state for [Laravel AI](https://github.com/laravel/ai) agents. This package holds the transcript, the streaming message, the composer draft and the transport, with no dependency on a UI framework and no DOM.
 
-Most applications should reach for [@laravel/converse-vue](https://www.npmjs.com/package/@laravel/converse-vue) instead, which depends on this package and exposes it as a composable and a `<Chat>` component. A React package is planned. Install this one directly when you are writing an adapter for another framework, or driving a chat outside of one.
+Most applications should reach for [@laravel/converse-vue](https://www.npmjs.com/package/@laravel/converse-vue) or [@laravel/converse-react](https://www.npmjs.com/package/@laravel/converse-react) instead. Both depend on this package and expose it as a composable or a hook and a `<Chat>` component. Install this one directly when you are writing an adapter for another framework, or driving a chat outside of one.
 
 ## Installation
 

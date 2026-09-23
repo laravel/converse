@@ -1100,7 +1100,7 @@ export class ChatEngine implements ChatStore {
    * Warn the developer about a request the store could not honor.
    */
   protected warn(message: string): void {
-    if (this.config.dev === true) {
+    if (this.config.dev ?? isDevelopment()) {
       console.warn(`[Converse] ${message}`)
     }
   }
@@ -1188,4 +1188,16 @@ function rendersSomething(message: ChatMessage): boolean {
     message.error !== null ||
     message.status === 'cancelled'
   )
+}
+
+/**
+ * Determine if the application was built for development, which the application's bundler decides.
+ */
+function isDevelopment(): boolean {
+  // A browser without a bundler has no `process` at all, and that is a production page.
+  try {
+    return process.env.NODE_ENV !== 'production'
+  } catch {
+    return false
+  }
 }

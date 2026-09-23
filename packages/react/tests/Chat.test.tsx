@@ -1,0 +1,115 @@
+/**
+ * The render-prop component, which is `useChat` plus the composer and the scroll anchoring
+ * already wired together. Everything it renders comes from those three, so what is worth
+ * pinning here is the wiring: that a turn reaches the store, and that the composer and the
+ * transcript anchor are handed to the child.
+ */
+
+import type * as ChatCore from '@laravel/converse'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Chat } from '../src/Chat'
+import type { ChatRenderProps } from '../src/types'
+
+const beginTurn = vi.hoisted(() => vi.fn())
+
+// jsdom lays nothing out, so the anchor reserves no room and glides nowhere: the call is the observable.
+vi.mock('@laravel/converse', async (importOriginal) => {
+  const core = await importOriginal<typeof ChatCore>()
+
+  return {
+    ...core,
+    createTranscriptScroll: (options: ChatCore.TranscriptScrollOptions): ChatCore.TranscriptScrollController => {
+      const scroll = core.createTranscriptScroll(options)
+
+      return {
+        attach: scroll.attach,
+        beginTurn: (afterRender) => {
+          beginTurn()
+
+          return scroll.beginTurn(afterRender)
+        },
+      }
+    },
+  }
+})
+
+let latest: ChatRenderProps
+
+const holds: ChatCore.ChatConnection = () => new Promise(() => {})
+
+function renderChat(anchorPrompts = true) {
+  render(
+    <Chat chat={{ endpoint: '/chat' }} connection={holds} anchorPrompts={anchorPrompts}>
+      {(props) => {
+        latest = props
+
+        return (
+          <div>
+            <span data-testid="content">{props.messages.map((message) => message.content).join('|')}</span>
+            <span data-testid="draft">{props.composer.draft}</span>
+            <div data-testid="spacer" style={props.composer.spacerStyle} />
+          </div>
+        )
+      }}
+    </Chat>,
+  )
+}
+
+afterEach(() => {
+  cleanup()
+  beginTurn.mockClear()
+})
+
+describe('the render prop', () => {
+  it('hands the child a composer and a transcript anchor', () => {
+    renderChat()
+
+    expect(typeof latest.composer.setDraft).toBe('function')
+    expect(typeof latest.composer.container).toBe('function')
+    expect(screen.getByTestId('spacer').style.height).toBe('0px')
+  })
+
+  it('round-trips a draft through the composer', () => {
+    renderChat()
+
+    act(() => latest.composer.setDraft('Hello'))
+
+    expect(screen.getByTestId('draft').textContent).toBe('Hello')
+
+    act(() => latest.composer.clear())
+
+    expect(screen.getByTestId('draft').textContent).toBe('')
+  })
+
+  it('passes pagination straight through', () => {
+    renderChat()
+
+    expect(latest.hasPrevious).toBe(false)
+    expect(typeof latest.loadPrevious).toBe('function')
+  })
+})
+
+describe('prompt anchoring', () => {
+  it('anchors the prompt a sent draft starts', () => {
+    renderChat()
+
+    act(() => {
+      latest.composer.setDraft('Hello')
+      latest.composer.submit()
+    })
+
+    expect(beginTurn).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the scroll position alone when it is off', () => {
+    renderChat(false)
+
+    act(() => {
+      latest.composer.setDraft('Hello')
+      latest.composer.submit()
+    })
+
+    expect(beginTurn).not.toHaveBeenCalled()
+  })
+})

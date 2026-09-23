@@ -58,18 +58,6 @@ export type UseChatReturn = {
 }
 
 /**
- * Determine if the application was built for development, which the application's bundler decides.
- */
-function isDevelopment(): boolean {
-  // A browser without a bundler has no `process` at all, and that is a production page.
-  try {
-    return process.env.NODE_ENV !== 'production'
-  } catch {
-    return false
-  }
-}
-
-/**
  * Hold the thread for a chat payload.
  */
 export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOptions = {}): UseChatReturn {
@@ -99,7 +87,6 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     data: () => toValue(options.data),
     queue: options.queue,
     scope,
-    dev: isDevelopment(),
     onEvent: options.onEvent,
     onFinish: options.onFinish,
     onError: options.onError,
