@@ -10,5 +10,10 @@ interface Turn
 {
     public function name(): string;
 
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function begin(): array;
+
     public function run(RunEventWriter $events): void;
 }

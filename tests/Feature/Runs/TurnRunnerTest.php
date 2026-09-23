@@ -25,9 +25,14 @@ use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     $this->runs = app(RunStore::class);
-    $this->runs->claim(new Thread('web', 'user:7', 'thread-1', directMessage: true, bot: 'support'), 'run-1', 1, 30);
+    $this->runs->claim(webThread(), 'run-1', 1, 30);
     $this->runner = app(TurnRunner::class);
 });
+
+function webThread(string $channel = 'user:7'): Thread
+{
+    return new Thread('web', $channel, 'thread-1', directMessage: true, bot: 'support');
+}
 
 function loggedTypes(): array
 {
@@ -50,6 +55,11 @@ function turnThatRuns(Closure $run): Turn
             return 'test';
         }
 
+        public function begin(): array
+        {
+            return [];
+        }
+
         public function run(RunEventWriter $events): void
         {
             ($this->callback)($events);
@@ -60,7 +70,7 @@ function turnThatRuns(Closure $run): Turn
 it('runs an agent turn into the log and completes the run', function (): void {
     SupportAgent::fake(['Hello!']);
 
-    $turn = new AgentTurn(new SupportAgent, chatInput(), 'thread-1', 'run-1');
+    $turn = new AgentTurn(new SupportAgent, chatInput(), webThread(), 'run-1');
 
     expect($turn->name())->toBe(SupportAgent::class)
         ->and($this->runner->run($turn, 'thread-1', 'run-1', 30))->toBe(RunStatus::Completed)
@@ -73,7 +83,7 @@ it('runs an agent turn into the log and completes the run', function (): void {
 it('ends a turn that throws midway with a masked error and fails the run', function (): void {
     Exceptions::fake();
 
-    $turn = new AgentTurn(new ThrowingAgent, chatInput(), 'thread-1', 'run-1');
+    $turn = new AgentTurn(new ThrowingAgent, chatInput(), webThread(), 'run-1');
 
     expect($this->runner->run($turn, 'thread-1', 'run-1', 30))->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Failed)
@@ -194,3 +204,9 @@ class ThrowingAgent extends SupportAgent
         }, new Meta);
     }
 }
+
+it('writes the prompt events a turn begins with to the log', function (): void {
+    $turn = turnThatRuns(fn (): null => null);
+
+    expect($this->runner->begin($turn, 'run-1'))->toBe(0);
+});

@@ -15,6 +15,11 @@ class TurnRunner
 {
     public function __construct(protected RunStore $runs) {}
 
+    public function begin(Turn $turn, string $runId): int
+    {
+        return $this->runs->append($runId, $turn->begin());
+    }
+
     public function run(Turn $turn, string $threadId, string $runId, int $leaseSeconds): RunStatus
     {
         $events = new RunEventWriter($this->runs, $threadId, $runId, $leaseSeconds);

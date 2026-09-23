@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Converse\Ai\RecordedPromptConversationStore;
+
+beforeEach(function (): void {
+    $this->inner = Mockery::mock(ConversationStore::class);
+    $this->store = new RecordedPromptConversationStore($this->inner, 'conversation-1', 'message-1', 'Hi there');
+});
+
+it('hands back the recorded prompt instead of storing it again', function (): void {
+    $this->inner->shouldNotReceive('storeUserMessage');
+
+    expect($this->store->storeUserMessage('conversation-1', 'user', 7, 'Agent', new UserMessage('Hi there')))->toBe('message-1');
+});
+
+it('stores any other message', function (string $conversationId, string $content): void {
+    $this->inner->shouldReceive('storeUserMessage')->once()->andReturn('message-2');
+
+    expect($this->store->storeUserMessage($conversationId, 'user', 7, 'Agent', new UserMessage($content)))->toBe('message-2');
+})->with([
+    'other conversation' => ['conversation-2', 'Hi there'],
+    'other content' => ['conversation-1', 'Something else'],
+]);
+
+it('passes everything else through', function (): void {
+    $prompt = Mockery::mock(AgentPrompt::class);
+    $response = Mockery::mock(AgentResponse::class);
+
+    $this->inner->shouldReceive('latestConversationId')->with('user', 7, 'Agent')->andReturn('conversation-1');
+    $this->inner->shouldReceive('storeConversation')->with('user', 7, 'Title', null)->andReturn('conversation-3');
+    $this->inner->shouldReceive('storeAssistantMessage')->with('conversation-1', 'user', 7, $prompt, $response, null)->andReturn('message-3');
+    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 10)->andReturn(collect(['a']));
+    $this->inner->shouldReceive('storeApprovalResults')->once()->with('conversation-1', []);
+
+    expect($this->store->latestConversationId('user', 7, 'Agent'))->toBe('conversation-1')
+        ->and($this->store->storeConversation('user', 7, 'Title'))->toBe('conversation-3')
+        ->and($this->store->storeAssistantMessage('conversation-1', 'user', 7, $prompt, $response))->toBe('message-3')
+        ->and($this->store->getLatestConversationMessages('conversation-1', 10)->all())->toBe(['a']);
+
+    $this->store->storeApprovalResults('conversation-1', []);
+});
