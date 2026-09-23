@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Models;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Date;
+use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\RunStatus;
+
+/**
+ * @property string $id
+ * @property int $thread_id
+ * @property string $claim
+ * @property RunStatus $status
+ * @property int $last_sequence
+ * @property int $stream_version
+ * @property CarbonImmutable|null $settled_at
+ * @property CarbonImmutable $expires_at
+ * @property int $lease_seconds
+ * @property CarbonImmutable $created_at
+ * @property CarbonImmutable $updated_at
+ * @property-read Thread $thread
+ */
+class Run extends Model
+{
+    protected $table = 'converse_runs';
+
+    protected $keyType = 'string';
+
+    public $incrementing = false;
+
+    /** @var array<int, string> */
+    protected $guarded = [];
+
+    public function getConnectionName(): ?string
+    {
+        return config('converse.storage.connection') ?? parent::getConnectionName();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'status' => RunStatus::class,
+            'last_sequence' => 'integer',
+            'stream_version' => 'integer',
+            'lease_seconds' => 'integer',
+            'settled_at' => 'immutable_datetime',
+            'expires_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+            'updated_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Thread, $this>
+     */
+    public function thread(): BelongsTo
+    {
+        return $this->belongsTo(ConverseManager::threadModel(), 'thread_id');
+    }
+
+    /**
+     * @return HasMany<RunEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(ConverseManager::runEventModel(), 'run_id')->orderBy('sequence');
+    }
+
+    public static function liveClaim(int $threadId): string
+    {
+        return "thread:{$threadId}";
+    }
+
+    public static function settledClaim(string $runId): string
+    {
+        return "run:{$runId}";
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function live(Builder $query): void
+    {
+        $query->whereIn('status', [RunStatus::Queued, RunStatus::Running]);
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function stale(Builder $query): void
+    {
+        $query->live()->where('lease_seconds', '>', 0)->where('expires_at', '<=', Date::now());
+    }
+}

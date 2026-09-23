@@ -1,0 +1,52 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Models;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Laravel\Converse\ConverseManager;
+
+/**
+ * @property int $id
+ * @property string $run_id
+ * @property int $sequence
+ * @property string $payload
+ * @property CarbonImmutable|null $created_at
+ * @property-read Run $run
+ */
+class RunEvent extends Model
+{
+    public const null UPDATED_AT = null;
+
+    protected $table = 'converse_run_events';
+
+    /** @var array<int, string> */
+    protected $guarded = [];
+
+    public function getConnectionName(): ?string
+    {
+        return config('converse.storage.connection') ?? parent::getConnectionName();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'sequence' => 'integer',
+            'created_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Run, $this>
+     */
+    public function run(): BelongsTo
+    {
+        return $this->belongsTo(ConverseManager::runModel(), 'run_id');
+    }
+}

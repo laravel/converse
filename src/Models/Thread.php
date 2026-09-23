@@ -62,6 +62,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<Run, $this>
+     */
+    public function runs(): HasMany
+    {
+        return $this->hasMany(ConverseManager::runModel(), 'thread_id');
+    }
+
+    /**
      * @return Builder<static>
      */
     public function prunable(): Builder

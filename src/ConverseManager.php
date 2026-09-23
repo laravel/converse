@@ -11,6 +11,8 @@ use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
+use Laravel\Converse\Models\Run;
+use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread;
 
 class ConverseManager extends MultipleInstanceManager
@@ -23,6 +25,12 @@ class ConverseManager extends MultipleInstanceManager
 
     /** @var class-string<Message> */
     protected static string $messageModel = Message::class;
+
+    /** @var class-string<Run> */
+    protected static string $runModel = Run::class;
+
+    /** @var class-string<RunEvent> */
+    protected static string $runEventModel = RunEvent::class;
 
     /** @return class-string<Thread> */
     public static function threadModel(): string
@@ -46,6 +54,30 @@ class ConverseManager extends MultipleInstanceManager
     public static function useMessageModel(string $model): void
     {
         static::$messageModel = $model;
+    }
+
+    /** @return class-string<Run> */
+    public static function runModel(): string
+    {
+        return static::$runModel;
+    }
+
+    /** @param  class-string<Run>  $model */
+    public static function useRunModel(string $model): void
+    {
+        static::$runModel = $model;
+    }
+
+    /** @return class-string<RunEvent> */
+    public static function runEventModel(): string
+    {
+        return static::$runEventModel;
+    }
+
+    /** @param  class-string<RunEvent>  $model */
+    public static function useRunEventModel(string $model): void
+    {
+        static::$runEventModel = $model;
     }
 
     public function getDefaultInstance(): never
