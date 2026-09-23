@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Contracts;
+
+use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\RunNoLongerLiveException;
+use Laravel\Converse\Exceptions\RunNotFoundException;
+use Laravel\Converse\RunState;
+use Laravel\Converse\Thread;
+
+interface RunStore
+{
+    public function claim(Thread $thread, string $runId, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool;
+
+    public function begin(string $runId): bool;
+
+    /**
+     * @param  list<array<string, mixed>>  $payloads
+     *
+     * @throws RunNoLongerLiveException
+     * @throws RunNotFoundException
+     */
+    public function append(string $runId, array $payloads): int;
+
+    /**
+     * @return array<int, array{sequence: int, payload: array<mixed>}>
+     */
+    public function read(string $runId, int $after, int $limit = 200): array;
+
+    public function lastSequence(string $runId): int;
+
+    public function status(string $runId): RunStatus;
+
+    public function settle(string $runId, RunStatus $status): void;
+
+    public function liveRun(Thread $thread): ?RunState;
+}

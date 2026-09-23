@@ -17,6 +17,8 @@ use Laravel\Converse\Thread;
 
 class WebDriver extends Driver
 {
+    public const int STREAM_VERSION = 1;
+
     public function verify(Request $request): bool
     {
         return false;
@@ -46,6 +48,6 @@ class WebDriver extends Driver
 
     public function thread(Authenticatable $user, ?string $conversation, string $bot): Thread
     {
-        return new Thread($this->connection(), implode(':', $this->participant($user)), $conversation, bot: $bot);
+        return new Thread($this->connection(), implode(':', $this->participant($user)), $conversation, directMessage: true, bot: $bot);
     }
 }
