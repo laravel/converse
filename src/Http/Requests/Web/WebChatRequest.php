@@ -24,6 +24,8 @@ class WebChatRequest extends FormRequest
 {
     protected ?string $threadId = null;
 
+    protected ?string $runId = null;
+
     public function authorize(BotRegistrar $registrar): bool
     {
         $bot = (string) $this->route('bot');
@@ -44,7 +46,6 @@ class WebChatRequest extends FormRequest
     {
         return [
             'threadId' => ['nullable', 'string', 'alpha_dash', 'max:64'],
-            'runId' => ['nullable', 'string', 'max:64'],
             'messages' => ['required_without:resume', 'array'],
             'messages.*' => ['array'],
             'messages.*.id' => ['nullable', 'string'],
@@ -88,6 +89,11 @@ class WebChatRequest extends FormRequest
         return $this->threadId ??= $this->string('threadId')->toString() ?: (string) Str::uuid7();
     }
 
+    public function runId(): string
+    {
+        return $this->runId ??= (string) Str::uuid7();
+    }
+
     public function driver(): WebDriver
     {
         $driver = $this->container->make(BotRegistrar::class)->connection($this->connectionName());
@@ -105,8 +111,9 @@ class WebChatRequest extends FormRequest
     public function chat(): Chat
     {
         return AgentUserInteraction::chat([
-            ...$this->safe()->only(['runId', 'messages', 'resume']),
+            ...$this->safe()->only(['messages', 'resume']),
             'threadId' => $this->threadId(),
+            'runId' => $this->runId(),
         ]);
     }
 

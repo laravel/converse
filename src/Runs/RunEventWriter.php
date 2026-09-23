@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Runs;
 
+use Closure;
 use Illuminate\Support\Facades\Date;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
@@ -35,6 +36,7 @@ class RunEventWriter
         protected string $threadId,
         protected string $runId,
         protected int $leaseSeconds,
+        protected ?Closure $onWrite = null,
     ) {}
 
     /**
@@ -43,6 +45,10 @@ class RunEventWriter
     public function write(array $event): void
     {
         $type = $event['type'] ?? null;
+
+        if ($this->onWrite instanceof Closure) {
+            ($this->onWrite)($event);
+        }
 
         $this->started = $this->started || $type === 'RUN_STARTED';
         $this->ended = $this->ended || in_array($type, ['RUN_FINISHED', 'RUN_ERROR'], true);

@@ -33,6 +33,11 @@ class WebDriver extends Driver
         return [];
     }
 
+    public function leaseSeconds(): int
+    {
+        return (int) ($this->config['heartbeat'] ?? 30);
+    }
+
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         throw new DriverException("Connection [{$this->connection()}] only answers inside a browser turn.");

@@ -4,80 +4,92 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Http\Controllers\Web;
 
-use Illuminate\Contracts\Container\Container;
+use Illuminate\Http\JsonResponse;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
-use Laravel\Ai\Contracts\VerifiesConversationOwnership;
-use Laravel\Ai\Responses\StreamableAgentResponse;
-use Laravel\Ai\Responses\StreamedAgentResponse;
-use Laravel\Converse\Ai\AgentRunner;
-use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Ai\AgentTurn;
+use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
+use Laravel\Converse\Runs\TurnRunner;
+use Laravel\Converse\RunState;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class WebChatController
 {
     public function __construct(
-        protected ConversationStore $conversations,
+        protected RunStore $runs,
+        protected TurnRunner $turns,
         protected ThreadContext $context,
-        protected Container $container,
     ) {}
 
     public function __invoke(WebChatRequest $request): Response
     {
-        $input = $request->chat();
+        $thread = $request->thread();
+        $runId = $request->runId();
+        $leaseSeconds = $request->driver()->leaseSeconds();
+
+        $turn = new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
+
+        if (! $this->runs->claim($thread, $runId, WebDriver::STREAM_VERSION, $leaseSeconds)) {
+            return $this->busy($thread);
+        }
+
+        $this->begin($turn, $runId);
 
         if ($request->hasSession()) {
             $request->session()->save();
         }
 
-        return $this->stream($this->agent($request), $request)
-            ->usingProtocol($input->protocol())
-            ->toResponse($request);
+        return response()->stream(function () use ($turn, $request, $runId, $leaseSeconds): void {
+            $this->turns->run($turn, $request->threadId(), $runId, $leaseSeconds, $this->send(...));
+        }, headers: [
+            'Cache-Control' => 'no-cache, no-transform',
+            'Content-Type' => 'text/event-stream',
+        ]);
     }
 
-    protected function agent(WebChatRequest $request): Agent
+    protected function agent(WebChatRequest $request, Thread $thread): Agent
     {
-        $thread = $request->thread();
-
         return $this->context->for($thread, fn (): Agent => $request->bot()->resolveAgent(['thread' => $thread]));
     }
 
-    protected function stream(Agent $agent, WebChatRequest $request): StreamableAgentResponse
+    protected function begin(AgentTurn $turn, string $runId): void
     {
-        if (! AgentRunner::remembersConversations($agent)) {
-            return $agent->stream($request->chat());
+        try {
+            $this->turns->begin($turn, $runId);
+        } catch (Throwable $throwable) {
+            $this->runs->finish($runId, RunStatus::Failed);
+
+            throw $throwable;
         }
+    }
 
-        $bot = $request->bot()->name();
-        $thread = $request->thread();
-        $conversationId = $this->conversations->agentConversation($bot, $thread);
+    protected function busy(Thread $thread): JsonResponse
+    {
+        $live = $this->runs->liveRun($thread);
 
-        if ($conversationId === null) {
-            $agent->forParticipant($request->participant());
-        } else {
-            abort_unless($this->belongsTo($conversationId, $request->driver()->participant($request->participant())), 403);
-
-            $agent->continue($conversationId, as: $request->participant());
-        }
-
-        return $agent->stream($request->chat())->then(function (StreamedAgentResponse $response) use ($bot, $thread): void {
-            if ($response->conversationId !== null) {
-                $this->conversations->putAgentConversation($bot, $thread, $response->conversationId);
-            }
-        });
+        return new JsonResponse([
+            'message' => 'This chat thread is already answering.',
+            'runId' => $live?->id,
+            'tail' => $live instanceof RunState ? $live->lastSequence : -1,
+        ], 409, ['Cache-Control' => 'no-store']);
     }
 
     /**
-     * @param  array{string, string|int}  $participant
+     * @param  array<string, mixed>  $event
      */
-    protected function belongsTo(string $conversationId, array $participant): bool
+    protected function send(array $event): void
     {
-        /** @var AiConversationStore $store */
-        $store = $this->container->make(AiConversationStore::class);
+        echo 'data: '.json_encode($event, JSON_THROW_ON_ERROR)."\n\n";
 
-        return ! $store instanceof VerifiesConversationOwnership
-            || $store->conversationBelongsTo($conversationId, ...$participant);
+        if (ob_get_level() > 0) {
+            ob_flush();
+        }
+
+        flush();
     }
 }
