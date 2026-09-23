@@ -10,16 +10,16 @@ enum RunStatus: string
 
     case Running = 'running';
 
-    case Done = 'done';
+    case Completed = 'completed';
 
     case Failed = 'failed';
 
     case Cancelled = 'cancelled';
 
-    public function settled(): bool
+    public function finished(): bool
     {
         return match ($this) {
-            self::Done, self::Failed, self::Cancelled => true,
+            self::Completed, self::Failed, self::Cancelled => true,
             self::Queued, self::Running => false,
         };
     }

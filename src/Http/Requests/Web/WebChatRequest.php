@@ -20,9 +20,9 @@ use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Thread;
 
-class SendRequest extends FormRequest
+class WebChatRequest extends FormRequest
 {
-    protected ?string $conversation = null;
+    protected ?string $threadId = null;
 
     public function authorize(BotRegistrar $registrar): bool
     {
@@ -83,9 +83,9 @@ class SendRequest extends FormRequest
         return $this->user() ?? throw new ShouldNotHappenException('A web turn reached the controller without a user.');
     }
 
-    public function conversation(): string
+    public function threadId(): string
     {
-        return $this->conversation ??= $this->string('threadId')->toString() ?: (string) Str::uuid7();
+        return $this->threadId ??= $this->string('threadId')->toString() ?: (string) Str::uuid7();
     }
 
     public function driver(): WebDriver
@@ -99,14 +99,14 @@ class SendRequest extends FormRequest
 
     public function thread(): Thread
     {
-        return $this->driver()->thread($this->participant(), $this->conversation(), $this->bot()->name());
+        return $this->driver()->thread($this->participant(), $this->threadId(), $this->bot()->name());
     }
 
     public function chat(): Chat
     {
         return AgentUserInteraction::chat([
             ...$this->safe()->only(['runId', 'messages', 'resume']),
-            'threadId' => $this->conversation(),
+            'threadId' => $this->threadId(),
         ]);
     }
 

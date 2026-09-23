@@ -31,7 +31,9 @@ use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
+use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Scheduling\Schedule;
 
 class Bot
@@ -324,6 +326,22 @@ class Bot
         $this->tools = array_values(array_diff($this->tools, $tools));
 
         return $this;
+    }
+
+    /**
+     * @param  array<string, mixed>  $parameters
+     */
+    public function resolveAgent(array $parameters = []): Agent
+    {
+        $container = Container::getInstance();
+
+        $agent = $this->agent instanceof Closure
+            ? $container->call($this->agent, $parameters)
+            : $container->make($this->agent ?? throw new ShouldNotHappenException("Bot [{$this->name}] has no agent."));
+
+        return $agent instanceof Agent
+            ? $agent
+            : throw new AgentException("Bot [{$this->name}] did not resolve a Laravel AI agent.");
     }
 
     /**

@@ -12,7 +12,7 @@ use Laravel\Converse\Thread;
 
 interface RunStore
 {
-    public function claim(Thread $thread, string $runId, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool;
+    public function claim(Thread $thread, string $runId, int $streamVersion, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool;
 
     public function begin(string $runId): bool;
 
@@ -33,7 +33,7 @@ interface RunStore
 
     public function status(string $runId): RunStatus;
 
-    public function settle(string $runId, RunStatus $status): void;
+    public function finish(string $runId, RunStatus $status): void;
 
     public function liveRun(Thread $thread): ?RunState;
 }

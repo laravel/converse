@@ -30,7 +30,7 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
     return ConverseManager::runModel()::query()->create([
         'id' => $id,
         'thread_id' => $thread->id,
-        'claim' => $status->settled() ? Run::settledClaim($id) : Run::liveClaim($thread->id),
+        'claim' => $status->finished() ? Run::finishedClaim($id) : Run::liveClaim($thread->id),
         'status' => $status,
         'stream_version' => 1,
         'expires_at' => $expiresAt ?? now()->addSeconds($lease),
@@ -50,7 +50,7 @@ it('stores a run with its events in sequence order', function (): void {
 
     expect($run->status)->toBe(RunStatus::Running)
         ->and($run->expires_at)->toBeInstanceOf(DateTimeImmutable::class)
-        ->and($run->settled_at)->toBeNull()
+        ->and($run->finished_at)->toBeNull()
         ->and($run->thread->is($this->thread))->toBeTrue()
         ->and($this->thread->runs()->sole()->is($run))->toBeTrue()
         ->and($run->events->pluck('sequence')->all())->toBe([1, 2])
@@ -64,8 +64,8 @@ it('lets the database refuse a second live run on a thread', function (): void {
     startRun($this->thread, 'run-2');
 })->throws(UniqueConstraintViolationException::class);
 
-it('keeps any number of settled runs on a thread', function (): void {
-    startRun($this->thread, 'run-1', RunStatus::Done);
+it('keeps any number of finished runs on a thread', function (): void {
+    startRun($this->thread, 'run-1', RunStatus::Completed);
     startRun($this->thread, 'run-2', RunStatus::Cancelled);
     startRun($this->thread, 'run-3');
 
@@ -86,7 +86,7 @@ it('scopes live and stale runs', function (): void {
     startRun($this->thread, 'fresh');
     startRun($other, 'expired', expiresAt: now()->subSecond());
     startRun($forever, 'unleased', lease: 0, expiresAt: now()->subDay());
-    startRun($this->thread, 'done', RunStatus::Done, expiresAt: now()->subDay());
+    startRun($this->thread, 'completed', RunStatus::Completed, expiresAt: now()->subDay());
 
     expect(Run::query()->live()->pluck('id')->sort()->values()->all())->toBe(['expired', 'fresh', 'unleased'])
         ->and(Run::query()->stale()->pluck('id')->all())->toBe(['expired']);

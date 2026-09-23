@@ -11,6 +11,10 @@ return [
     | bots use. Each entry names a connection along with its own credentials,
     | and a single platform may appear multiple times with its own tokens.
     |
+    | Web connections serve a chat in your own pages instead. Each one gets a
+    | route at "/converse/{bot}/{connection}", wrapped in the middleware you
+    | list, which should authenticate the user the conversation belongs to.
+    |
     */
 
     'connections' => [

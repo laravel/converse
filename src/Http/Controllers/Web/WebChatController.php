@@ -4,29 +4,27 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Http\Controllers\Web;
 
-use Closure;
 use Illuminate\Contracts\Container\Container;
-use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
-use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Responses\StreamedAgentResponse;
-use Laravel\Converse\Bot;
+use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Exceptions\AgentException;
-use Laravel\Converse\Http\Requests\Web\SendRequest;
+use Laravel\Converse\Http\Requests\Web\WebChatRequest;
+use Laravel\Converse\ThreadContext;
 use Symfony\Component\HttpFoundation\Response;
 
-class SendController
+class WebChatController
 {
     public function __construct(
         protected ConversationStore $conversations,
+        protected ThreadContext $context,
         protected Container $container,
     ) {}
 
-    public function __invoke(SendRequest $request): Response
+    public function __invoke(WebChatRequest $request): Response
     {
         $input = $request->chat();
 
@@ -34,14 +32,21 @@ class SendController
             $request->session()->save();
         }
 
-        return $this->stream($this->agent($request->bot()), $request)
+        return $this->stream($this->agent($request), $request)
             ->usingProtocol($input->protocol())
             ->toResponse($request);
     }
 
-    protected function stream(Agent $agent, SendRequest $request): StreamableAgentResponse
+    protected function agent(WebChatRequest $request): Agent
     {
-        if (! $this->remembersConversations($agent)) {
+        $thread = $request->thread();
+
+        return $this->context->for($thread, fn (): Agent => $request->bot()->resolveAgent(['thread' => $thread]));
+    }
+
+    protected function stream(Agent $agent, WebChatRequest $request): StreamableAgentResponse
+    {
+        if (! AgentRunner::remembersConversations($agent)) {
             return $agent->stream($request->chat());
         }
 
@@ -74,27 +79,5 @@ class SendController
 
         return ! $store instanceof VerifiesConversationOwnership
             || $store->conversationBelongsTo($conversationId, ...$participant);
-    }
-
-    protected function agent(Bot $bot): Agent
-    {
-        $resolver = $bot->agentResolver();
-
-        $agent = $resolver instanceof Closure
-            ? $this->container->call($resolver)
-            : $this->container->make((string) $resolver);
-
-        return $agent instanceof Agent
-            ? $agent
-            : throw new AgentException("Bot [{$bot->name()}] did not resolve a Laravel AI agent.");
-    }
-
-    /**
-     * @phpstan-assert-if-true RemembersConversations $agent
-     */
-    protected function remembersConversations(Agent $agent): bool
-    {
-        return $agent instanceof RemembersConversations
-            || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
     }
 }

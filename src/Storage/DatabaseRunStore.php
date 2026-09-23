@@ -8,9 +8,9 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
+use InvalidArgumentException;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\ConverseManager;
-use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
@@ -23,7 +23,7 @@ use Laravel\Converse\Thread;
 
 class DatabaseRunStore implements RunStore
 {
-    public function claim(Thread $thread, string $runId, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool
+    public function claim(Thread $thread, string $runId, int $streamVersion, int $leaseSeconds, RunStatus $status = RunStatus::Running): bool
     {
         $threadRow = $this->threadRow($thread);
 
@@ -35,7 +35,7 @@ class DatabaseRunStore implements RunStore
                 'thread_id' => $threadRow->id,
                 'claim' => Run::liveClaim($threadRow->id),
                 'status' => $status,
-                'stream_version' => WebDriver::STREAM_VERSION,
+                'stream_version' => $streamVersion,
                 'lease_seconds' => max(0, $leaseSeconds),
                 'expires_at' => $this->leaseDeadline($leaseSeconds),
             ]);
@@ -50,7 +50,7 @@ class DatabaseRunStore implements RunStore
     {
         $run = $this->find($runId);
 
-        if ($run->status->settled() || ! $this->holdsThread($run)) {
+        if ($run->status->finished() || ! $this->isLiveRunForThread($run)) {
             return false;
         }
 
@@ -69,14 +69,14 @@ class DatabaseRunStore implements RunStore
     {
         return $this->newRunQuery()->getConnection()->transaction(function () use ($runId, $payloads): int {
             $run = $this->newRunQuery()->lockForUpdate()->find($runId)
-                ?? throw RunNotFoundException::for($runId);
+                ?? throw RunNotFoundException::forRun($runId);
 
-            if ($run->status->settled()) {
-                throw RunNoLongerLiveException::settled($runId);
+            if ($run->status->finished()) {
+                throw RunNoLongerLiveException::finished($runId);
             }
 
-            if (! $this->holdsThread($run)) {
-                throw RunNoLongerLiveException::claimLost($runId);
+            if (! $this->isLiveRunForThread($run)) {
+                throw RunNoLongerLiveException::lostThread($runId);
             }
 
             $sequence = $run->last_sequence;
@@ -134,20 +134,16 @@ class DatabaseRunStore implements RunStore
         return $this->isStale($run) && $this->expire($run) ? RunStatus::Failed : $run->status;
     }
 
-    public function settle(string $runId, RunStatus $status): void
+    public function finish(string $runId, RunStatus $status): void
     {
-        $query = $this->newRunQuery()->whereKey($runId);
-
-        if (! $status->settled()) {
-            $query->whereNull('settled_at')->update(['status' => $status]);
-
-            return;
+        if (! $status->finished()) {
+            throw new InvalidArgumentException("Run status [{$status->value}] does not finish a run.");
         }
 
-        $query->whereNull('settled_at')->update([
+        $this->newRunQuery()->whereKey($runId)->whereNull('finished_at')->update([
             'status' => $status,
-            'claim' => Run::settledClaim($runId),
-            'settled_at' => Date::now(),
+            'claim' => Run::finishedClaim($runId),
+            'finished_at' => Date::now(),
         ]);
     }
 
@@ -197,30 +193,32 @@ class DatabaseRunStore implements RunStore
 
     protected function find(string $runId): Run
     {
-        return $this->newRunQuery()->find($runId) ?? throw RunNotFoundException::for($runId);
+        return $this->newRunQuery()->find($runId) ?? throw RunNotFoundException::forRun($runId);
     }
 
-    protected function holdsThread(Run $run): bool
+    protected function isLiveRunForThread(Run $run): bool
     {
         return $run->claim === Run::liveClaim($run->thread_id);
     }
 
     protected function isStale(Run $run): bool
     {
-        return ! $run->status->settled() && $run->lease_seconds > 0 && $run->expires_at->isPast();
+        return ! $run->status->finished() && $run->lease_seconds > 0 && $run->expires_at->isPast();
     }
 
     protected function expireStaleRuns(int $threadId): void
     {
-        $this->newRunQuery()->stale()->where('thread_id', $threadId)->get()->each($this->expire(...));
+        $this->newRunQuery()->stale()->where('thread_id', $threadId)->get()->each(function (Run $run): void {
+            $this->expire($run);
+        });
     }
 
     protected function expire(Run $run): bool
     {
         return $this->newRunQuery()->stale()->whereKey($run->id)->update([
             'status' => RunStatus::Failed,
-            'claim' => Run::settledClaim($run->id),
-            'settled_at' => Date::now(),
+            'claim' => Run::finishedClaim($run->id),
+            'finished_at' => Date::now(),
         ]) > 0;
     }
 

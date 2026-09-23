@@ -18,9 +18,9 @@ use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
-use Laravel\Converse\Http\Controllers\Web\SendController;
+use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\WebhookController;
-use Laravel\Converse\Http\Middleware\ExpectsJson;
+use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
@@ -64,19 +64,19 @@ class ConverseServiceProvider extends ServiceProvider
             return;
         }
 
-        $web = $this->webConnections();
+        $webConnections = $this->webConnections();
 
-        foreach ($web as $name => $middleware) {
-            Route::post("/converse/{bot}/{$name}", SendController::class)
-                ->middleware([ExpectsJson::class, ...$middleware])
+        foreach ($webConnections as $name => $middleware) {
+            Route::post("/converse/{bot}/{$name}", WebChatController::class)
+                ->middleware([PrefersJsonResponses::class, ...$middleware])
                 ->defaults('connection', $name)
                 ->name("converse.{$name}.send");
         }
 
         $webhook = Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
 
-        if ($web !== []) {
-            $names = implode('|', array_map(fn (string $name): string => preg_quote($name, '#'), array_keys($web)));
+        if ($webConnections !== []) {
+            $names = implode('|', array_map(fn (string $name): string => preg_quote($name, '#'), array_keys($webConnections)));
 
             $webhook->where('connection', "(?!(?:{$names})$)[^/]+");
         }

@@ -27,8 +27,6 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Exceptions\AgentException;
-use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
@@ -151,7 +149,7 @@ class AgentRunner
         $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 
-        if (! $this->remembersConversations($agent)) {
+        if (! static::remembersConversations($agent)) {
             $thread->sendEphemeral('This agent cannot resume approval requests.');
 
             return;
@@ -194,7 +192,7 @@ class AgentRunner
     /**
      * @phpstan-assert-if-true RemembersConversations $agent
      */
-    protected function remembersConversations(Agent $agent): bool
+    public static function remembersConversations(Agent $agent): bool
     {
         return $agent instanceof RemembersConversations
             || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
@@ -220,7 +218,7 @@ class AgentRunner
 
     protected function resume(Agent $agent, string $bot, Thread $thread): void
     {
-        if (! $this->remembersConversations($agent)) {
+        if (! static::remembersConversations($agent)) {
             return;
         }
 
@@ -235,15 +233,7 @@ class AgentRunner
 
     protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
     {
-        $resolver = $bot->agentResolver();
-
-        $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
-            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver ?? throw new ShouldNotHappenException("Bot [{$bot->name()}] has no agent.")));
-
-        if (! $agent instanceof Agent) {
-            throw new AgentException("Bot [{$bot->name()}] did not resolve a Laravel AI agent.");
-        }
+        $agent = $this->context->for($thread, fn (): Agent => $bot->resolveAgent(['message' => $message, 'thread' => $thread]));
 
         return $this->withConverseTools($agent, $bot);
     }

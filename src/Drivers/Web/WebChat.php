@@ -18,7 +18,7 @@ use Laravel\Converse\Exceptions\InvalidBotException;
 
 class WebChat
 {
-    protected const int MESSAGES = 50;
+    protected const int MAX_MESSAGES = 50;
 
     public function __construct(
         protected BotRegistrar $registrar,
@@ -52,7 +52,7 @@ class WebChat
     protected function driver(Bot $bot, ?string $connection): WebDriver
     {
         $name = $connection ?? $bot->connectionNames()->first(
-            fn (string $name): bool => config("converse.connections.{$name}.driver") === 'web',
+            fn (string $name): bool => $this->registrar->connection($name) instanceof WebDriver,
         );
 
         $driver = $name === null ? null : $this->registrar->connectionFor($bot->name(), $name);
@@ -95,7 +95,7 @@ class WebChat
         return ConversationMessage::query()
             ->where('conversation_id', $agentConversation)
             ->orderByDesc('id')
-            ->limit(static::MESSAGES)
+            ->limit(static::MAX_MESSAGES)
             ->get()
             ->reverse()
             ->values()

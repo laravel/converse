@@ -6,6 +6,7 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
@@ -73,3 +74,21 @@ it('throws when the resolver hands back something that is not an agent', functio
         isDirectMessage: true,
     ));
 })->throws(AgentException::class, 'did not resolve a Laravel AI agent');
+
+it('exposes how the bot resolves its agent', function (): void {
+    $resolver = fn (): SupportAgent => new SupportAgent;
+
+    expect(Converse::agent('support', $resolver)->agentResolver())->toBe($resolver)
+        ->and(Converse::agent('docs', SupportAgent::class)->agentResolver())->toBe(SupportAgent::class)
+        ->and(Converse::bot('plain', MessageHandler::class)->agentResolver())->toBeNull();
+});
+
+it('resolves the agent with the parameters it is given', function (): void {
+    $bot = Converse::agent('support', fn (string $tenant): SupportAgent => $tenant === 'acme' ? new SupportAgent : throw new RuntimeException('Wrong tenant.'));
+
+    expect($bot->resolveAgent(['tenant' => 'acme']))->toBeInstanceOf(SupportAgent::class);
+});
+
+it('refuses to resolve an agent for a bot without one', function (): void {
+    Converse::bot('plain', MessageHandler::class)->resolveAgent();
+})->throws(ShouldNotHappenException::class, 'Bot [plain] has no agent.');

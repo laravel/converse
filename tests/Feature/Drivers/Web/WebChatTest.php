@@ -10,9 +10,9 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Http\Controllers\Web\SendController;
+use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\WebhookController;
-use Laravel\Converse\Http\Middleware\ExpectsJson;
+use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
@@ -149,12 +149,12 @@ it('registers a send route for every web connection ahead of the webhook', funct
 
     $match = fn (string $uri): string => Route::getRoutes()->match(request()->create($uri, 'POST'))->getActionName();
 
-    expect($match('/converse/support/web'))->toBe(SendController::class)
-        ->and($match('/converse/support/admin'))->toBe(SendController::class)
+    expect($match('/converse/support/web'))->toBe(WebChatController::class)
+        ->and($match('/converse/support/admin'))->toBe(WebChatController::class)
         ->and($match('/converse/support/slack'))->toBe(WebhookController::class)
         ->and($match('/converse/support/webby'))->toBe(WebhookController::class)
-        ->and(Route::getRoutes()->getByName('converse.admin.send')->gatherMiddleware())->toBe([ExpectsJson::class, 'web'])
-        ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([ExpectsJson::class, 'web', 'auth']);
+        ->and(Route::getRoutes()->getByName('converse.admin.send')->gatherMiddleware())->toBe([PrefersJsonResponses::class, 'web'])
+        ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([PrefersJsonResponses::class, 'web', 'auth']);
 });
 
 it('leaves the webhook route unconstrained without web connections', function (): void {

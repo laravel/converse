@@ -21,7 +21,7 @@ use Laravel\Converse\Enums\RunStatus;
  * @property RunStatus $status
  * @property int $last_sequence
  * @property int $stream_version
- * @property CarbonImmutable|null $settled_at
+ * @property CarbonImmutable|null $finished_at
  * @property CarbonImmutable $expires_at
  * @property int $lease_seconds
  * @property CarbonImmutable $created_at
@@ -54,7 +54,7 @@ class Run extends Model
             'last_sequence' => 'integer',
             'stream_version' => 'integer',
             'lease_seconds' => 'integer',
-            'settled_at' => 'immutable_datetime',
+            'finished_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
@@ -82,7 +82,7 @@ class Run extends Model
         return "thread:{$threadId}";
     }
 
-    public static function settledClaim(string $runId): string
+    public static function finishedClaim(string $runId): string
     {
         return "run:{$runId}";
     }
