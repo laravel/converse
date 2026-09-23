@@ -24,7 +24,7 @@ trait InteractsWithWebChat
 
         $registered = $registrar->registered($bot);
 
-        abort_unless($registered->isAgentBot() && $registered->hasConnection($this->connectionName()), 404);
+        abort_unless($registered->hasConnection($this->connectionName()), 404);
 
         return $this->user() instanceof Authenticatable;
     }

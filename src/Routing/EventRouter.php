@@ -102,25 +102,36 @@ class EventRouter
         $this->container->make($handler[0], ['bot' => $bot])->{$handler[1]}($event);
     }
 
+    public function answers(Bot $bot, Message $message, Thread $thread): bool
+    {
+        return $this->matchMessage($bot, $message, $thread) !== null
+            || $this->agentAnswers($bot, $message, $thread)
+            || $bot->handlerFor(RoutingSlot::Event) !== null
+            || $bot->handlerFor(RoutingSlot::Fallback) !== null;
+    }
+
     protected function shouldRunAgent(Bot $bot, Message $message, Thread $thread): bool
     {
-        if (! $bot->isAgentBot()) {
+        if (! $this->agentAnswers($bot, $message, $thread)) {
             return false;
         }
 
-        if ($message->isScheduled()) {
-            return true;
+        if (! $message->isScheduled() && $message->isMention() && $bot->subscribesToMentions()) {
+            $thread->subscribe();
         }
 
-        if ($message->isMention()) {
-            if ($bot->subscribesToMentions()) {
-                $thread->subscribe();
-            }
+        return true;
+    }
 
-            return true;
-        }
-
-        return $message->isDirectMessage() || $thread->isSubscribed() || $thread->startedByBot();
+    protected function agentAnswers(Bot $bot, Message $message, Thread $thread): bool
+    {
+        return $bot->isAgentBot() && (
+            $message->isScheduled()
+            || $message->isMention()
+            || $message->isDirectMessage()
+            || $thread->isSubscribed()
+            || $thread->startedByBot()
+        );
     }
 
     /** @return array{class-string, string}|null */

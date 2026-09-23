@@ -13,6 +13,7 @@ use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Jobs\RunWebTurn;
+use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
@@ -25,10 +26,15 @@ class WebChatController
         protected RunStore $runs,
         protected TurnRunner $turns,
         protected ThreadContext $context,
+        protected EventRouter $router,
     ) {}
 
     public function __invoke(WebChatRequest $request): JsonResponse
     {
+        if (! $request->bot()->isAgentBot()) {
+            return $this->handlerBot($request);
+        }
+
         $thread = $request->thread();
         $runId = $request->runId();
         $driver = $request->driver();
@@ -82,6 +88,13 @@ class WebChatController
 
             throw $throwable;
         }
+    }
+
+    protected function handlerBot(WebChatRequest $request): JsonResponse
+    {
+        abort_if($this->router->answers($request->bot(), $request->message(), $request->thread()), 404, 'Handler bots do not answer on the web yet.');
+
+        return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
     }
 
     protected function busy(Thread $thread): JsonResponse
