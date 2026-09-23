@@ -18,6 +18,7 @@ use Laravel\Converse\Console\WebhookSecretCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
@@ -78,6 +79,12 @@ class ConverseServiceProvider extends ServiceProvider
                 ->where('thread', '[A-Za-z0-9_-]{1,64}')
                 ->defaults('connection', $name)
                 ->name("converse.{$name}.stream");
+
+            Route::post("/converse/{bot}/{$name}/{thread}/runs/{run}/cancel", WebChatCancelController::class)
+                ->middleware([PrefersJsonResponses::class, ...$middleware])
+                ->where(['thread' => '[A-Za-z0-9_-]{1,64}', 'run' => '[A-Za-z0-9_-]{1,64}'])
+                ->defaults('connection', $name)
+                ->name("converse.{$name}.cancel");
         }
 
         $webhook = Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');

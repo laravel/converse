@@ -40,6 +40,8 @@ interface RunStore
 
     public function findRun(Thread $thread, string $runId): ?RunState;
 
+    public function lastInterruptedRun(Thread $thread): ?RunState;
+
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
      */

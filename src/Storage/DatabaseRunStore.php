@@ -173,6 +173,24 @@ class DatabaseRunStore implements RunStore
         return $run === null ? null : $this->state($run);
     }
 
+    public function lastInterruptedRun(Thread $thread): ?RunState
+    {
+        $threadRow = $this->findThreadRow($thread);
+
+        if (! $threadRow instanceof ThreadModel) {
+            return null;
+        }
+
+        $run = $this->newRunQuery()
+            ->where('thread_id', $threadRow->id)
+            ->whereIn('status', [RunStatus::Cancelled, RunStatus::Failed])
+            ->whereHas('events')
+            ->orderByDesc('id')
+            ->first();
+
+        return $run === null ? null : $this->state($run);
+    }
+
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
      */
