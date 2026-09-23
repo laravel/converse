@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Web;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
@@ -36,6 +37,26 @@ class WebDriver extends Driver
     public function leaseSeconds(): int
     {
         return (int) ($this->config['heartbeat'] ?? 30);
+    }
+
+    public function pollMilliseconds(): int
+    {
+        return (int) ($this->config['poll'] ?? 100);
+    }
+
+    public function followWindowMilliseconds(): int
+    {
+        return max(1, $this->leaseSeconds()) * 1000;
+    }
+
+    public function url(Bot $bot): string
+    {
+        return route("converse.{$this->connection()}.send", ['bot' => $bot->name()], false);
+    }
+
+    public function streamUrl(Bot $bot): string
+    {
+        return $this->url($bot).'/:thread/stream';
     }
 
     public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage

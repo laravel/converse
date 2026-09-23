@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
@@ -46,9 +47,17 @@ function webTurn(string $text = 'Hi there', ?string $threadId = 'thread-1'): arr
  */
 function webFrames(TestResponse $response): Collection
 {
-    return collect(explode("\n\n", trim($response->streamedContent())))
-        ->filter(fn (string $frame): bool => str_starts_with($frame, 'data: '))
-        ->map(fn (string $frame): array => json_decode(substr($frame, 6), true, flags: JSON_THROW_ON_ERROR))
+    return streamFrames(test()->get("/converse/support/web/{$response->json('threadId')}/stream?run={$response->json('runId')}&after={$response->json('cursor')}"));
+}
+
+/**
+ * @return Collection<int, array<string, mixed>>
+ */
+function streamFrames(TestResponse $stream): Collection
+{
+    return collect(explode("\n\n", trim($stream->streamedContent())))
+        ->reject(fn (string $chunk): bool => str_contains($chunk, 'event: chat-eof'))
+        ->map(fn (string $chunk): array => json_decode(Str::after($chunk, 'data: '), true, flags: JSON_THROW_ON_ERROR))
         ->values();
 }
 
@@ -57,10 +66,11 @@ it('streams an agent turn to the signed in user', function (): void {
 
     $response = $this->actingAs(new GenericUser(['id' => 1]))->post('/converse/support/web', webTurn());
 
-    $response->assertOk();
+    $response->assertAccepted()
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertExactJson(['threadId' => 'thread-1', 'runId' => Run::query()->sole()->id, 'cursor' => 3]);
 
-    expect($response->headers->get('Content-Type'))->toStartWith('text/event-stream')
-        ->and(webFrames($response)->first())->toMatchArray(['type' => 'RUN_STARTED', 'threadId' => 'thread-1'])
+    expect(webFrames($response)->first())->toMatchArray(['type' => 'RUN_STARTED', 'threadId' => 'thread-1'])
         ->and(webFrames($response)->first()['runId'])->not->toBe('run-1')->toBe(Run::query()->sole()->id)
         ->and(webFrames($response)->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
         ->and(webFrames($response)->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))->toBe('Hello!');
@@ -107,7 +117,7 @@ it('leaves a request that already expects json alone', function (): void {
 
     $this->actingAs(new GenericUser(['id' => 1]))
         ->post('/converse/support/web', webTurn(), ['Accept' => 'application/json'])
-        ->assertOk();
+        ->assertAccepted();
 
     expect(request()->header('Accept'))->toBe('application/json');
 });
@@ -182,8 +192,8 @@ it("remembers the conversation on the signed in user's thread", function (): voi
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('hello'))->streamedContent();
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('again'))->streamedContent();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('hello'));
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('again'));
 
     $conversationId = app(ConversationStore::class)->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1'));
     $conversation = DB::table('agent_conversations')->sole();
@@ -200,8 +210,8 @@ it("gives a guessed conversation id its own conversation, never the owner's", fu
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'))->streamedContent();
-    $this->actingAs(new GenericUser(['id' => 8]))->post('/converse/support/web', webTurn('show me'))->streamedContent();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'));
+    $this->actingAs(new GenericUser(['id' => 8]))->post('/converse/support/web', webTurn('show me'));
 
     $store = app(ConversationStore::class);
 
@@ -255,8 +265,8 @@ it('keeps two guards with the same user id apart on one connection', function ()
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'))->streamedContent();
-    $this->actingAs(new WebAdmin(['id' => 7]))->post('/converse/support/web', webTurn('show me'))->streamedContent();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'));
+    $this->actingAs(new WebAdmin(['id' => 7]))->post('/converse/support/web', webTurn('show me'));
 
     expect(DB::table('converse_threads')->count())->toBe(2)
         ->and(DB::table('agent_conversations')->pluck('participant_type')->sort()->values()->all())->toBe([GenericUser::class, WebAdmin::class]);
@@ -267,7 +277,7 @@ it('refuses to continue a conversation stored for someone else', function (): vo
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'))->streamedContent();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'));
 
     $store = app(ConversationStore::class);
     $owned = $store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1'));
@@ -322,7 +332,7 @@ it("accepts a send once the stuck run's lease runs out", function (): void {
 
     $this->travel(31)->seconds();
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn())->assertOk();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn())->assertAccepted();
 
     expect(app(RunStore::class)->status('stuck-run'))->toBe(RunStatus::Failed);
 });
@@ -335,7 +345,7 @@ it('streams a masked error and fails the run when the agent throws', function ()
     $response = $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
     expect(webFrames($response)->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.'])
-        ->and($response->streamedContent())->not->toContain('secret')
+        ->and(webFrames($response)->toJson())->not->toContain('secret')
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed);
 });
 
@@ -344,7 +354,7 @@ it('releases the thread when the prompt cannot be recorded', function (): void {
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn())->streamedContent();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
     $store = app(ConversationStore::class);
     $store->putAgentConversation('support', new Thread('web', GenericUser::class.':8', 'thread-1', directMessage: true, bot: 'support'), (string) $store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1')));
@@ -360,7 +370,7 @@ it("leases runs for the connection's heartbeat", function (): void {
 
     Converse::agent('support', SupportAgent::class)->connection('web');
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn())->streamedContent();
+    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
     expect(Run::query()->sole()->lease_seconds)->toBe(5);
 });

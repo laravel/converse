@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Storage;
 
 use DateTimeInterface;
+use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Date;
@@ -149,13 +150,60 @@ class DatabaseRunStore implements RunStore
 
     public function liveRun(Thread $thread): ?RunState
     {
-        $threadRow = $this->threadRow($thread);
+        $threadRow = $this->findThreadRow($thread);
+
+        if (! $threadRow instanceof ThreadModel) {
+            return null;
+        }
 
         $this->expireStaleRuns($threadRow->id);
 
         $run = $this->newRunQuery()->where('claim', Run::liveClaim($threadRow->id))->first();
 
-        return $run === null ? null : new RunState($run->id, $run->status, $run->last_sequence, $run->stream_version);
+        return $run === null ? null : $this->state($run);
+    }
+
+    public function findRun(Thread $thread, string $runId): ?RunState
+    {
+        $threadRow = $this->findThreadRow($thread);
+
+        $run = $threadRow instanceof ThreadModel ? $this->newRunQuery()->whereKey($runId)->where('thread_id', $threadRow->id)->first() : null;
+
+        return $run === null ? null : $this->state($run);
+    }
+
+    /**
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
+     */
+    public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator
+    {
+        $silentSince = Date::now()->getPreciseTimestamp(3);
+
+        while (true) {
+            $events = $this->read($runId, $after);
+
+            foreach ($events as $event) {
+                $after = $event['sequence'];
+
+                yield $event;
+            }
+
+            if ($events !== []) {
+                $silentSince = Date::now()->getPreciseTimestamp(3);
+
+                continue;
+            }
+
+            if ($this->status($runId)->finished()) {
+                return ['reason' => 'finished', 'lastSequence' => $this->lastSequence($runId)];
+            }
+
+            if (Date::now()->getPreciseTimestamp(3) - $silentSince >= $idleMilliseconds) {
+                return ['reason' => 'idle', 'lastSequence' => $this->lastSequence($runId)];
+            }
+
+            usleep($pollMilliseconds * 1000);
+        }
     }
 
     /**
@@ -184,11 +232,32 @@ class DatabaseRunStore implements RunStore
 
     protected function threadRow(Thread $thread): ThreadModel
     {
-        return $this->newThreadQuery()->firstOrCreate([
+        return $this->newThreadQuery()->firstOrCreate(
+            $this->threadAttributes($thread),
+            ['type' => ThreadType::fromDirectMessage($thread->isDirectMessage())],
+        );
+    }
+
+    protected function findThreadRow(Thread $thread): ?ThreadModel
+    {
+        return $this->newThreadQuery()->where($this->threadAttributes($thread))->first();
+    }
+
+    /**
+     * @return array{bot: string, connection: string, external_id: string}
+     */
+    protected function threadAttributes(Thread $thread): array
+    {
+        return [
             'bot' => $thread->bot() ?? '',
             'connection' => $thread->connection(),
             'external_id' => $thread->externalId(),
-        ], ['type' => ThreadType::fromDirectMessage($thread->isDirectMessage())]);
+        ];
+    }
+
+    protected function state(Run $run): RunState
+    {
+        return new RunState($run->id, $run->status, $run->last_sequence, $run->stream_version);
     }
 
     protected function find(string $runId): Run

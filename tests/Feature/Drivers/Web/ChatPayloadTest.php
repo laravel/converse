@@ -17,7 +17,7 @@ function sendAs(int $user, string $text, string $threadId): void
     test()->actingAs(new GenericUser(['id' => $user]))->post('/converse/support/web', [
         'threadId' => $threadId,
         'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]],
-    ])->streamedContent();
+    ]);
 }
 
 it('hands a first visit a fresh conversation', function (): void {

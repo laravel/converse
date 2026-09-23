@@ -210,3 +210,17 @@ it('writes the prompt events a turn begins with to the log', function (): void {
 
     expect($this->runner->begin($turn, 'run-1'))->toBe(0);
 });
+
+it('does not run a turn whose run already finished', function (): void {
+    $this->runs->finish('run-1', RunStatus::Cancelled);
+
+    $ran = false;
+
+    $status = $this->runner->run(turnThatRuns(function () use (&$ran): void {
+        $ran = true;
+    }), 'thread-1', 'run-1', 30);
+
+    expect($status)->toBe(RunStatus::Failed)
+        ->and($ran)->toBeFalse()
+        ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled);
+});

@@ -15,8 +15,9 @@ use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
-use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+
+use function Illuminate\Support\defer;
 
 class WebChatController
 {
@@ -26,7 +27,7 @@ class WebChatController
         protected ThreadContext $context,
     ) {}
 
-    public function __invoke(WebChatRequest $request): Response
+    public function __invoke(WebChatRequest $request): JsonResponse
     {
         $thread = $request->thread();
         $runId = $request->runId();
@@ -34,22 +35,24 @@ class WebChatController
 
         $turn = new AgentTurn($this->agent($request, $thread), $request->chat(), $thread, $runId, $request->participant());
 
-        if (! $this->runs->claim($thread, $runId, WebDriver::STREAM_VERSION, $leaseSeconds)) {
+        if (! $this->runs->claim($thread, $runId, WebDriver::STREAM_VERSION, $leaseSeconds, RunStatus::Queued)) {
             return $this->busy($thread);
         }
 
-        $this->begin($turn, $runId);
+        $cursor = $this->begin($turn, $runId);
 
-        if ($request->hasSession()) {
-            $request->session()->save();
-        }
+        defer(function () use ($turn, $request, $runId, $leaseSeconds): void {
+            ignore_user_abort(true);
+            set_time_limit(0);
 
-        return response()->stream(function () use ($turn, $request, $runId, $leaseSeconds): void {
-            $this->turns->run($turn, $request->threadId(), $runId, $leaseSeconds, $this->send(...));
-        }, headers: [
-            'Cache-Control' => 'no-cache, no-transform',
-            'Content-Type' => 'text/event-stream',
-        ]);
+            $this->turns->run($turn, $request->threadId(), $runId, $leaseSeconds);
+        });
+
+        return new JsonResponse([
+            'threadId' => $request->threadId(),
+            'runId' => $runId,
+            'cursor' => $cursor,
+        ], 202, ['Cache-Control' => 'no-store']);
     }
 
     protected function agent(WebChatRequest $request, Thread $thread): Agent
@@ -57,10 +60,10 @@ class WebChatController
         return $this->context->for($thread, fn (): Agent => $request->bot()->resolveAgent(['thread' => $thread]));
     }
 
-    protected function begin(AgentTurn $turn, string $runId): void
+    protected function begin(AgentTurn $turn, string $runId): int
     {
         try {
-            $this->turns->begin($turn, $runId);
+            return $this->turns->begin($turn, $runId);
         } catch (Throwable $throwable) {
             $this->runs->finish($runId, RunStatus::Failed);
 
@@ -77,19 +80,5 @@ class WebChatController
             'runId' => $live?->id,
             'tail' => $live instanceof RunState ? $live->lastSequence : -1,
         ], 409, ['Cache-Control' => 'no-store']);
-    }
-
-    /**
-     * @param  array<string, mixed>  $event
-     */
-    protected function send(array $event): void
-    {
-        echo 'data: '.json_encode($event, JSON_THROW_ON_ERROR)."\n\n";
-
-        if (ob_get_level() > 0) {
-            ob_flush();
-        }
-
-        flush();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts;
 
+use Generator;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
 use Laravel\Converse\Exceptions\RunNotFoundException;
@@ -36,4 +37,11 @@ interface RunStore
     public function finish(string $runId, RunStatus $status): void;
 
     public function liveRun(Thread $thread): ?RunState;
+
+    public function findRun(Thread $thread, string $runId): ?RunState;
+
+    /**
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
+     */
+    public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator;
 }

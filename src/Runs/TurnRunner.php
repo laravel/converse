@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Runs;
 
-use Closure;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
@@ -21,12 +20,13 @@ class TurnRunner
         return $this->runs->append($runId, $turn->begin());
     }
 
-    /**
-     * @param  (Closure(array<string, mixed>): void)|null  $onWrite
-     */
-    public function run(Turn $turn, string $threadId, string $runId, int $leaseSeconds, ?Closure $onWrite = null): RunStatus
+    public function run(Turn $turn, string $threadId, string $runId, int $leaseSeconds): RunStatus
     {
-        $events = new RunEventWriter($this->runs, $threadId, $runId, $leaseSeconds, $onWrite);
+        if (! $this->runs->begin($runId)) {
+            return RunStatus::Failed;
+        }
+
+        $events = new RunEventWriter($this->runs, $threadId, $runId, $leaseSeconds);
 
         try {
             $turn->run($events);

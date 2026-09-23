@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Http\Controllers\Web;
+
+use Closure;
+use Generator;
+use Illuminate\Support\LazyCollection;
+use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
+use Laravel\Converse\RunState;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class WebChatStreamController
+{
+    public function __construct(protected RunStore $runs) {}
+
+    public function __invoke(WebChatStreamRequest $request): StreamedResponse
+    {
+        $thread = $request->thread();
+        $requested = $request->runId();
+        $live = $this->runs->liveRun($thread);
+
+        if ($live instanceof RunState && $requested !== null && $requested !== $live->id) {
+            return $this->stream($request, fn (): Generator => yield $this->end(['reason' => 'superseded', 'run' => $live->id, 'tail' => $live->lastSequence]));
+        }
+
+        $run = $live ?? ($requested === null ? null : $this->runs->findRun($thread, $requested));
+
+        abort_if(! $run instanceof RunState && $requested !== null, 404, 'The requested chat run does not exist.');
+
+        if (! $run instanceof RunState) {
+            return $this->stream($request, fn (): Generator => yield $this->end(['reason' => 'settled']));
+        }
+
+        return $this->stream($request, fn (): Generator => $request->following()
+            ? $this->follow($request->driver(), $run, $request->lastSequence())
+            : $this->catchUp($run, $request->lastSequence()), $run->streamVersion);
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    protected function follow(WebDriver $driver, RunState $run, int $after): Generator
+    {
+        $events = $this->runs->follow($run->id, $after, $driver->pollMilliseconds(), $driver->followWindowMilliseconds());
+
+        foreach ($events as $event) {
+            yield $this->event($event['sequence'], $event['payload']);
+        }
+
+        ['reason' => $reason, 'lastSequence' => $lastSequence] = $events->getReturn();
+
+        yield $reason === 'finished' ? $this->end(['reason' => 'settled']) : $this->idle($run, $lastSequence);
+    }
+
+    /**
+     * @return Generator<int, string>
+     */
+    protected function catchUp(RunState $run, int $after): Generator
+    {
+        $finished = $this->runs->status($run->id)->finished();
+        $lastSequence = $this->runs->lastSequence($run->id);
+
+        while ($after < $lastSequence && ($events = $this->runs->read($run->id, $after)) !== []) {
+            foreach ($events as $event) {
+                yield $this->event($event['sequence'], $event['payload']);
+
+                $after = $event['sequence'];
+            }
+        }
+
+        yield $finished ? $this->end(['reason' => 'settled']) : $this->idle($run, $lastSequence);
+    }
+
+    protected function idle(RunState $run, int $lastSequence): string
+    {
+        return $this->end(['reason' => 'idle', 'tail' => $lastSequence, 'live' => ! $this->runs->status($run->id)->finished()]);
+    }
+
+    /**
+     * @param  array<mixed>  $payload
+     */
+    protected function event(int $sequence, array $payload): string
+    {
+        return "id: {$sequence}\n".'data: '.json_encode($payload, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)."\n\n";
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function end(array $payload): string
+    {
+        return "event: chat-eof\n".'data: '.json_encode($payload, JSON_THROW_ON_ERROR)."\n\n";
+    }
+
+    /**
+     * @param  Closure(): Generator<int, string>  $events
+     */
+    protected function stream(WebChatStreamRequest $request, Closure $events, int $streamVersion = WebDriver::STREAM_VERSION): StreamedResponse
+    {
+        set_time_limit(0);
+
+        return response()->stream(function () use ($events): void {
+            LazyCollection::make($events)
+                ->takeUntil(fn (): bool => connection_aborted() === 1)
+                ->each(function (string $event): void {
+                    echo $event;
+
+                    if (ob_get_level() > 0) {
+                        ob_flush();
+                    }
+
+                    flush();
+                });
+        }, headers: [
+            'Content-Type' => 'text/event-stream',
+            'Cache-Control' => 'no-cache, no-transform',
+            'X-Accel-Buffering' => 'no',
+            'X-Chat-Stream-Version' => (string) $streamVersion,
+            'X-Chat-Follow-Window-Ms' => (string) $request->driver()->followWindowMilliseconds(),
+        ]);
+    }
+}

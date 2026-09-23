@@ -19,6 +19,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
+use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Routing\CallbackRegistry;
@@ -71,6 +72,12 @@ class ConverseServiceProvider extends ServiceProvider
                 ->middleware([PrefersJsonResponses::class, ...$middleware])
                 ->defaults('connection', $name)
                 ->name("converse.{$name}.send");
+
+            Route::get("/converse/{bot}/{$name}/{thread}/stream", WebChatStreamController::class)
+                ->middleware([PrefersJsonResponses::class, ...$middleware])
+                ->where('thread', '[A-Za-z0-9_-]{1,64}')
+                ->defaults('connection', $name)
+                ->name("converse.{$name}.stream");
         }
 
         $webhook = Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');

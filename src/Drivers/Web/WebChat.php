@@ -14,7 +14,10 @@ use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\RunState;
+use Laravel\Converse\Thread;
 
 class WebChat
 {
@@ -23,11 +26,12 @@ class WebChat
     public function __construct(
         protected BotRegistrar $registrar,
         protected ConversationStore $conversations,
+        protected RunStore $runs,
         protected Auth $auth,
     ) {}
 
     /**
-     * @return array{threadId: string, endpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
+     * @return array{threadId: string, resume: array{threadId: string, runId: string}|null, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
      */
     public function payload(Bot $bot, bool $new = false, ?string $connection = null): array
     {
@@ -39,14 +43,28 @@ class WebChat
 
         $state = AgentUserInteraction::toClientState($this->messages($agentConversation));
 
+        $threadId = $conversation ?? (string) Str::uuid7();
+
         return [
-            'threadId' => $conversation ?? (string) Str::uuid7(),
-            'endpoint' => route("converse.{$driver->connection()}.send", ['bot' => $bot->name()], false),
+            'threadId' => $threadId,
+            'resume' => $this->liveRun($driver->thread($user, $threadId, $bot->name()), $threadId),
+            'endpoint' => $driver->url($bot),
+            'streamEndpoint' => $driver->streamUrl($bot),
             'messages' => $state['messages'],
             'interrupts' => $state['interrupts'],
             'transcriptPath' => null,
             'capabilities' => ['streaming' => true],
         ];
+    }
+
+    /**
+     * @return array{threadId: string, runId: string}|null
+     */
+    protected function liveRun(Thread $thread, string $threadId): ?array
+    {
+        $run = $this->runs->liveRun($thread);
+
+        return $run instanceof RunState ? ['threadId' => $threadId, 'runId' => $run->id] : null;
     }
 
     protected function driver(Bot $bot, ?string $connection): WebDriver
