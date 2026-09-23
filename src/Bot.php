@@ -31,7 +31,6 @@ use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
-use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Scheduling\Schedule;
 
@@ -332,12 +331,6 @@ class Bot
      */
     protected function registerAgent(string|Closure $agent): void
     {
-        if (! interface_exists(Agent::class)) {
-            // @codeCoverageIgnoreStart
-            throw new AgentException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
-            // @codeCoverageIgnoreEnd
-        }
-
         $this->agent = $agent;
     }
 
