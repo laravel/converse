@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Laravel\Converse\Http\Requests\Web;
+
+use Closure;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Validator;
+use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
+use Laravel\Ai\AgentUserInteraction\Chat;
+use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Models\Conversation;
+use Laravel\Converse\Bot;
+use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Exceptions\ShouldNotHappenException;
+use Laravel\Converse\Thread;
+
+class SendRequest extends FormRequest
+{
+    protected ?string $conversation = null;
+
+    public function authorize(BotRegistrar $registrar): bool
+    {
+        $bot = (string) $this->route('bot');
+
+        abort_unless($registrar->has($bot), 404);
+
+        $registered = $registrar->registered($bot);
+
+        abort_unless($registered->isAgentBot() && $registered->hasConnection($this->connectionName()), 404);
+
+        return $this->user() instanceof Authenticatable;
+    }
+
+    /**
+     * @return array<string, array<int, string>>
+     */
+    public function rules(): array
+    {
+        return [
+            'threadId' => ['nullable', 'string', 'alpha_dash', 'max:64'],
+            'runId' => ['nullable', 'string', 'max:64'],
+            'messages' => ['required_without:resume', 'array'],
+            'messages.*' => ['array'],
+            'messages.*.id' => ['nullable', 'string'],
+            'messages.*.role' => ['required', 'string'],
+            'messages.*.content' => ['nullable'],
+            'resume' => ['nullable', 'array'],
+        ];
+    }
+
+    /**
+     * @return array<int, Closure(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isEmpty() && ! $this->chat()->message() instanceof UserMessage && ! $this->chat()->decisions() instanceof Decisions) {
+                    $validator->errors()->add('messages', 'The turn has no user message.');
+                }
+            },
+        ];
+    }
+
+    public function bot(): Bot
+    {
+        return $this->container->make(BotRegistrar::class)->registered((string) $this->route('bot'));
+    }
+
+    public function connectionName(): string
+    {
+        return (string) $this->route('connection');
+    }
+
+    public function participant(): Authenticatable
+    {
+        return $this->user() ?? throw new ShouldNotHappenException('A web turn reached the controller without a user.');
+    }
+
+    public function conversation(): string
+    {
+        return $this->conversation ??= $this->string('threadId')->toString() ?: (string) Str::uuid7();
+    }
+
+    /**
+     * @return array{string, string|int}
+     */
+    public function participantIdentity(): array
+    {
+        $participant = $this->participant();
+
+        return [Conversation::participantType($participant), Conversation::participantKey($participant)];
+    }
+
+    public function thread(): Thread
+    {
+        return new Thread($this->connectionName(), implode(':', $this->participantIdentity()), $this->conversation(), bot: $this->bot()->name());
+    }
+
+    public function chat(): Chat
+    {
+        return AgentUserInteraction::chat([
+            ...$this->safe()->only(['runId', 'messages', 'resume']),
+            'threadId' => $this->conversation(),
+        ]);
+    }
+
+    protected function failedAuthorization(): never
+    {
+        throw new AuthenticationException;
+    }
+}
