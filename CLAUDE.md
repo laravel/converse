@@ -31,6 +31,7 @@ PHP `^8.4`, Laravel `^13.0`, Testbench `^11.0`. CI additionally runs PHP 8.5 and
 - Pest tests: `composer test:unit`
 - Workbench build: `composer build`
 - Workbench server: `composer serve` (the demo bot is registered in `workbench/routes/bot.php`; expose it through a tunnel to receive Telegram webhooks)
+- JS packages (`packages/converse`, `packages/vue`, a pnpm workspace): `pnpm test`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format`. The toolchain is oxlint and oxfmt, never ESLint or Prettier.
 
 ## Local Skills
 

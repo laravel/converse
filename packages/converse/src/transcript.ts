@@ -1,0 +1,286 @@
+import {
+  applySnapshotApprovals,
+  messagesFromSnapshot,
+  patchToolCalls,
+  toolCallStateFrom,
+  transcriptFrom,
+} from './message'
+import type {
+  AgUiInterrupt,
+  AgUiMessage,
+  ChatMessage,
+  ChatSource,
+  ChatToolCall,
+  PendingApproval,
+  ToolCallResultEvent,
+} from './types'
+
+/**
+ * The messages of a turn this browser is rendering itself.
+ */
+export type LiveTurn = { messages: ChatMessage[] }
+
+/**
+ * Where the transcript reads the server's own account of the thread from.
+ */
+export type TranscriptConfig = {
+  source: () => ChatSource
+  history?: () => ChatMessage[] | undefined
+}
+
+/**
+ * What this browser knows about a call the server has already answered.
+ */
+type ResolvedCall = Pick<ChatToolCall, 'result' | 'state' | 'error'>
+
+/**
+ * The payload's transcript as last rendered, kept so its messages hold their identity between reads.
+ */
+type RenderedSource = {
+  messages: ChatSource['messages']
+  interrupts: ChatSource['interrupts']
+  rendered: ChatMessage[]
+}
+
+/**
+ * The transcript a chat renders, being the server's own with this browser's turns folded in.
+ */
+export class Transcript {
+  protected turns: LiveTurn[] = []
+
+  protected snapshot: ChatMessage[] | null = null
+
+  protected answered = new Set<string>()
+
+  protected overrides = new Map<string, PendingApproval[]>()
+
+  protected resolved = new Map<string, ResolvedCall>()
+
+  protected dropped = false
+
+  protected renderedSource: RenderedSource | null = null
+
+  constructor(protected config: TranscriptConfig) {}
+
+  /**
+   * Open a turn for this browser to render.
+   */
+  public openTurn(): LiveTurn {
+    const turn: LiveTurn = { messages: [] }
+
+    this.turns = [...this.turns, turn]
+
+    return turn
+  }
+
+  /**
+   * Drop a turn that rendered nothing.
+   */
+  public discardTurn(turn: LiveTurn): void {
+    this.turns = this.turns.filter((candidate) => candidate !== turn)
+  }
+
+  /**
+   * Drop the answers a stopped or failed run left on screen, which a retry replaces rather than repeats.
+   */
+  public discardStoppedAnswers(): void {
+    for (const turn of this.turns) {
+      turn.messages = turn.messages.filter(
+        (message) => message.role !== 'assistant' || (message.status !== 'cancelled' && message.status !== 'error'),
+      )
+    }
+  }
+
+  /**
+   * Get the transcript, as the server last described it.
+   */
+  public stored(history: ChatMessage[] | undefined = this.config.history?.()): ChatMessage[] {
+    if (this.dropped) {
+      return []
+    }
+
+    // A snapshot is newer than the transcript the page was rendered with.
+    if (this.snapshot !== null) {
+      return this.snapshot
+    }
+
+    if (this.config.history !== undefined) {
+      return history ?? []
+    }
+
+    return this.renderSource()
+  }
+
+  /**
+   * Render the payload's transcript, reusing the last rendering while the payload has not moved.
+   */
+  protected renderSource(): ChatMessage[] {
+    const { messages, interrupts } = this.config.source()
+    const previous = this.renderedSource
+
+    if (previous !== null && previous.messages === messages && previous.interrupts === interrupts) {
+      return previous.rendered
+    }
+
+    this.renderedSource = { messages, interrupts, rendered: transcriptFrom(messages, interrupts) }
+
+    return this.renderedSource.rendered
+  }
+
+  /**
+   * Get the transcript, with the turns this browser streamed folded in.
+   */
+  public messages(history?: ChatMessage[], streaming?: ChatMessage): ChatMessage[] {
+    const stored = this.stored(history)
+    const storedIds = new Set(stored.map((message) => message.id))
+
+    // Per turn rather than per message, since the prompt keeps its local id until the run stores it.
+    const live = this.turns
+      .filter((turn) => !turn.messages.some((message) => storedIds.has(message.id)))
+      .flatMap((turn) => turn.messages)
+
+    // The answer on the wire is mutated in place, so it is copied into every snapshot.
+    return [...stored, ...live].map((message) => this.render(Object.is(message, streaming) ? { ...message } : message))
+  }
+
+  /**
+   * Replace the transcript with the server's own, keeping only the turns still in flight.
+   */
+  public adoptSnapshot(messages: AgUiMessage[] | undefined, keep: LiveTurn[]): void {
+    this.snapshot = messagesFromSnapshot(messages)
+    this.answered.clear()
+    this.overrides.clear()
+    this.resolved.clear()
+
+    const kept = new Set(keep)
+
+    this.turns = this.turns.filter((turn) => kept.has(turn))
+  }
+
+  /**
+   * Determine if a snapshot has replaced the transcript the page was rendered with.
+   */
+  public hasSnapshot(): boolean {
+    return this.snapshot !== null
+  }
+
+  /**
+   * Fold the interrupts that close a snapshot into it.
+   */
+  public closeSnapshot(interrupts: AgUiInterrupt[]): void {
+    if (this.snapshot !== null) {
+      this.snapshot = applySnapshotApprovals(this.snapshot, interrupts)
+    }
+  }
+
+  /**
+   * Record that the approvals a message was waiting on have been answered.
+   */
+  public markAnswered(messageId: string): void {
+    this.answered.add(messageId)
+    this.overrides.delete(messageId)
+  }
+
+  /**
+   * Put the approvals the server still has pending back on the message.
+   */
+  public restoreApprovals(messageId: string, approvals: PendingApproval[]): void {
+    this.answered.delete(messageId)
+    this.overrides.set(messageId, approvals)
+  }
+
+  /**
+   * Record how a replayed call turned out.
+   */
+  public recordResolvedCall(event: ToolCallResultEvent): void {
+    this.resolved.set(event.toolCallId, {
+      result: event.content,
+      error: event.metadata?.error ?? null,
+      state: toolCallStateFrom(event),
+    })
+  }
+
+  /**
+   * Stop rendering the server's account of the thread.
+   */
+  public dropHistory(): void {
+    this.dropped = true
+  }
+
+  /**
+   * Render the server's account of the thread again.
+   */
+  public keepHistory(): void {
+    this.dropped = false
+  }
+
+  /**
+   * Forget everything this browser was holding for the thread.
+   */
+  public forget(): void {
+    this.turns = []
+    this.snapshot = null
+    this.answered.clear()
+    this.overrides.clear()
+    this.resolved.clear()
+  }
+
+  /**
+   * Apply what this browser knows to a message the transcript carries.
+   */
+  protected render(message: ChatMessage): ChatMessage {
+    return this.withResolvedCalls(this.withApprovals(message))
+  }
+
+  /**
+   * Apply what this browser knows about a message's approvals.
+   */
+  protected withApprovals(message: ChatMessage): ChatMessage {
+    const override = this.overrides.get(message.id)
+
+    if (override !== undefined) {
+      return {
+        ...message,
+        approvals: override,
+        status: override.length === 0 ? 'complete' : 'awaiting_approval',
+      }
+    }
+
+    if (message.approvals.length === 0 || !this.answered.has(message.id)) {
+      return message
+    }
+
+    // Answered, not finished: a slow or rejected resume must not look complete.
+    return patchToolCalls({ ...message, approvals: [], status: 'approval_responded' }, (call) =>
+      call.state === 'awaiting_approval' ? { ...call, state: 'approval_responded' as const } : call,
+    )
+  }
+
+  /**
+   * Fold the results of replayed calls into the message that announced them.
+   */
+  protected withResolvedCalls(message: ChatMessage): ChatMessage {
+    if (this.resolved.size === 0 || !message.toolCalls.some((call) => this.resolved.has(call.id))) {
+      return message
+    }
+
+    return patchToolCalls(message, (call) => {
+      const resolved = this.resolved.get(call.id)
+
+      return resolved === undefined ? call : { ...call, ...resolved }
+    })
+  }
+}
+
+/**
+ * Get the newest message that is waiting on an approval.
+ */
+export function pausedMessage(messages: ChatMessage[]): ChatMessage | null {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    if (messages[index].status === 'awaiting_approval') {
+      return messages[index]
+    }
+  }
+
+  return null
+}

@@ -1,0 +1,90 @@
+/**
+ * The doubles the transport suites are written against, being a reader, the failure class it reports a
+ * refusal with, and the responses a server answers a turn with.
+ */
+
+import type { StreamResponseFailure } from '../src/errors'
+import type { JsonEventStreamReader } from '../src/streamReader'
+import type { AgUiEvent, ChatSession, ChatStreamFrame } from '../src/types'
+
+export class FakeFailure extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly body: string,
+  ) {
+    super(`HTTP ${status}`)
+  }
+}
+
+export const isFailure = (error: unknown): error is StreamResponseFailure => error instanceof FakeFailure
+
+/**
+ * The CSRF headers the transport signs its own requests with.
+ */
+export const csrf = ({ csrfToken }: { csrfToken?: string } = {}): Record<string, string> =>
+  csrfToken === undefined ? {} : { 'X-CSRF-TOKEN': csrfToken }
+
+/**
+ * A reader, as a test writes one. The event widens to `unknown`, since the `converse-stream-end` sentinel
+ * travels through `onEvent` too and the AG-UI union does not name it.
+ */
+export type FakeReader = (
+  request: Omit<Parameters<JsonEventStreamReader>[0], 'onEvent'> & {
+    onEvent: (event: unknown, frame: ChatStreamFrame) => void
+  },
+) => Promise<unknown>
+
+export function request(overrides: { onEvent?: (event: AgUiEvent) => void } = {}) {
+  return {
+    body: { threadId: 'conv-1' },
+    signal: new AbortController().signal,
+    onEvent: overrides.onEvent ?? ((): void => {}),
+  }
+}
+
+export function sessionResponse(session: ChatSession): Response {
+  return new Response(JSON.stringify(session), {
+    status: 202,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+export function frame(id: number | string | null, event: string | null, data: unknown): ChatStreamFrame {
+  return {
+    event,
+    id: id === null ? null : String(id),
+    data: JSON.stringify(data),
+  }
+}
+
+// The frame the stream route answers a stale cursor with: the live run, and its last sequence.
+export const superseded = { reason: 'superseded', runId: 'run-live', lastSequence: 3 }
+
+export function streamResponse(headers: Record<string, string> = {}): Response {
+  return new Response('', {
+    headers: { 'Content-Type': 'text/event-stream', ...headers },
+  })
+}
+
+/**
+ * Stay open until the signal is aborted, the way a fetch whose server has gone quiet does.
+ */
+export function untilAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')), {
+      once: true,
+    })
+  })
+}
+
+/**
+ * A reader that opens a stream with the given headers on it and then never sends a byte.
+ */
+export function silentRead(headers: Record<string, string>, signals: AbortSignal[] = []): JsonEventStreamReader {
+  return async ({ signal, onResponse }) => {
+    signals.push(signal)
+    onResponse?.(streamResponse(headers))
+
+    return untilAborted(signal)
+  }
+}
