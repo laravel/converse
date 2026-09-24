@@ -8,7 +8,6 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
-use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -23,7 +22,7 @@ class SendAttachmentAction extends Action
 
     public function handle(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
-        $driver = $this->driverFor($thread, SupportsSendAttachments::class, Capability::SendAttachment);
+        $driver = $this->driverFor($thread, SupportsSendAttachments::class);
 
         $sent = $this->context->for($thread, fn (): SentMessage => $driver->sendAttachment($thread, $attachment, $caption));
 

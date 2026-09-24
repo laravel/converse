@@ -12,8 +12,8 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\BuildsCards;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Ai\Tools\Concerns\RescuesUnsupportedCapabilities;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Enums\Capability;
 
 #[Strict]
 class EditCard implements Approvable, Tool
@@ -21,6 +21,7 @@ class EditCard implements Approvable, Tool
     use BuildsCards;
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
+    use RescuesUnsupportedCapabilities;
 
     public function description(): string
     {
@@ -39,19 +40,17 @@ class EditCard implements Approvable, Tool
 
         $thread = $this->thread();
 
-        if (! $thread->supports(Capability::EditMessage)) {
-            return 'The active platform does not support editing messages.';
-        }
+        return $this->rescueUnsupported(function () use ($thread, $request, $card): string {
+            $messageId = $request->string('message_id')->value();
 
-        $messageId = $request->string('message_id')->value();
+            if (! $thread->hasSent($messageId)) {
+                return 'That message was not posted by this bot, so it cannot be edited.';
+            }
 
-        if (! $thread->hasSent($messageId)) {
-            return 'That message was not posted by this bot, so it cannot be edited.';
-        }
+            $message = $thread->edit($messageId, $card);
 
-        $message = $thread->edit($messageId, $card);
-
-        return "Card [{$message->id()}] edited.";
+            return "Card [{$message->id()}] edited.";
+        });
     }
 
     public function schema(JsonSchema $schema): array

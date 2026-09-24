@@ -90,11 +90,7 @@ class DestinationResolver
         $driver = $this->registrar->driverFor($bot->name(), $connection);
 
         if (! $driver instanceof SupportsFindUsers) {
-            throw new UnsupportedCapabilityException(sprintf(
-                'The [%s] connection does not support %s.',
-                $connection,
-                Capability::FindUser->label(),
-            ));
+            throw UnsupportedCapabilityException::for($connection, Capability::FindUser);
         }
 
         return $driver->findUser($username);

@@ -19,13 +19,10 @@ abstract class Action
      * @param  class-string<TDriver>  $contract
      * @return TDriver
      */
-    protected function driverFor(Thread $thread, string $contract, Capability ...$capabilities): Driver
+    protected function driverFor(Thread $thread, string $contract): Driver
     {
-        if (! $thread->driver() instanceof $contract) {
-            throw $this->unsupported($thread, ...$capabilities);
-        }
-
-        return $thread->driver();
+        return $this->optionalDriverFor($thread, $contract)
+            ?? throw UnsupportedCapabilityException::for($thread->connection(), Capability::fromContract($contract));
     }
 
     /**
@@ -37,15 +34,6 @@ abstract class Action
     protected function optionalDriverFor(Thread $thread, string $contract): ?Driver
     {
         return $thread->driver() instanceof $contract ? $thread->driver() : null;
-    }
-
-    protected function unsupported(Thread $thread, Capability ...$capabilities): UnsupportedCapabilityException
-    {
-        return new UnsupportedCapabilityException(sprintf(
-            'The [%s] connection does not support %s.',
-            $thread->connection(),
-            collect($capabilities)->map->label()->implode(' or '),
-        ));
     }
 
     protected function textFor(Card|Markdown|string $content): string

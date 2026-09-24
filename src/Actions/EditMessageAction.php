@@ -7,7 +7,6 @@ namespace Laravel\Converse\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
-use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -22,7 +21,7 @@ class EditMessageAction extends Action
 
     public function handle(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
-        $driver = $this->driverFor($thread, SupportsEditMessages::class, Capability::EditMessage);
+        $driver = $this->driverFor($thread, SupportsEditMessages::class);
 
         $edited = $this->context->for($thread, fn (): SentMessage => $driver->editMessage($thread, $messageId, $content));
 

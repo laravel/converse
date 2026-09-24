@@ -133,11 +133,7 @@ class BotRegistrar
         $driver = $this->driverFor($bot, $connection);
 
         if (! $driver instanceof SupportsOpenDirectMessages) {
-            throw new UnsupportedCapabilityException(sprintf(
-                'The [%s] connection does not support %s.',
-                $connection,
-                Capability::OpenDirectMessage->label(),
-            ));
+            throw UnsupportedCapabilityException::for($connection, Capability::OpenDirectMessage);
         }
 
         $user = $recipient instanceof User ? $recipient : new User($recipient);

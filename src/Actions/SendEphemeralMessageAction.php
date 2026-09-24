@@ -41,7 +41,8 @@ class SendEphemeralMessageAction extends Action
             throw new UnsupportedCapabilityException('Unable to send an ephemeral message without a recipient.');
         }
 
-        $this->driverFor($thread, SupportsOpenDirectMessages::class, Capability::SendEphemeralMessage, Capability::OpenDirectMessage);
+        $this->optionalDriverFor($thread, SupportsOpenDirectMessages::class)
+            ?? throw UnsupportedCapabilityException::for($thread->connection(), Capability::SendEphemeralMessage, Capability::OpenDirectMessage);
 
         return $this->sendMessageAction->handle($thread, $content, $this->registrar->directMessage($thread->connection(), $user, $thread->bot()));
     }

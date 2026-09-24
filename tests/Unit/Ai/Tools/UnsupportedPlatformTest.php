@@ -24,16 +24,17 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     $context = app(ThreadContext::class);
     bindConnection(new BareToolDriver(['name' => 'bare']), 'bare');
     $thread = new Thread('bare', 'C1', 'T1');
+    $thread->send('Seed');
 
     $context->for($thread, function () use ($tool, $arguments, $expected): void {
         expect(new $tool()->handle(new Request($arguments)))->toBe($expected);
     });
 })->with([
-    [DeleteMessage::class, ['message_id' => 'M1'], 'The active platform does not support deleting messages.'],
-    [EditMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The active platform does not support editing messages.'],
-    [EditCard::class, ['message_id' => 'M1', 'elements' => [['type' => 'text', 'text' => 'Updated']]], 'The active platform does not support editing messages.'],
-    [AddReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
-    [RemoveReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
+    [DeleteMessage::class, ['message_id' => 'M1'], 'The [bare] connection does not support deleting messages.'],
+    [EditMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The [bare] connection does not support editing messages.'],
+    [EditCard::class, ['message_id' => 'M1', 'elements' => [['type' => 'text', 'text' => 'Updated']]], 'The [bare] connection does not support editing messages.'],
+    [AddReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support adding reactions.'],
+    [RemoveReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support removing reactions.'],
     [GetUser::class, ['user_id' => 'U1'], 'The active platform does not support looking up user profiles.'],
     [GetAttachment::class, ['attachment_id' => 'F1'], 'The active platform does not support attachments.'],
     [UpdateStatus::class, ['status' => 'Working'], 'The active platform does not support typing indicators.'],
