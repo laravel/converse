@@ -11,14 +11,13 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Ai\Tools\Concerns\RescuesUnsupportedCapabilities;
+use Laravel\Converse\Enums\Capability;
 
 #[Strict]
 class DeleteMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
-    use RescuesUnsupportedCapabilities;
 
     public function description(): string
     {
@@ -31,17 +30,19 @@ class DeleteMessage implements Approvable, Tool
 
         $thread = $this->thread();
 
-        return $this->rescueUnsupported(function () use ($thread, $request): string {
-            $messageId = $request->string('message_id')->value();
+        if (! $thread->supports(Capability::DeleteMessage)) {
+            return $this->unsupported(Capability::DeleteMessage);
+        }
 
-            if (! $thread->hasSent($messageId)) {
-                return 'That message was not posted by this bot, so it cannot be deleted.';
-            }
+        $messageId = $request->string('message_id')->value();
 
-            $thread->delete($messageId);
+        if (! $thread->hasSent($messageId)) {
+            return 'That message was not posted by this bot, so it cannot be deleted.';
+        }
 
-            return 'Message deleted.';
-        });
+        $thread->delete($messageId);
+
+        return 'Message deleted.';
     }
 
     public function schema(JsonSchema $schema): array

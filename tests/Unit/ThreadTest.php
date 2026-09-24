@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
+use Laravel\Converse\Actions\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -111,6 +112,13 @@ it('rejects unavailable message mutations', function (): void {
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support editing messages.')
         ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
         ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support removing reactions.');
+});
+
+it('rejects a custom action whose contract backs no capability', function (): void {
+    bindConnection(new ThreadDriver(['name' => 'custom']), 'custom');
+
+    expect(fn () => new PollAction()->handle(new Thread('custom', 'C1')))
+        ->toThrow(UnsupportedCapabilityException::class, 'The [custom] connection does not support ['.SupportsPolls::class.'].');
 });
 
 it('reacts to any message in the thread', function (): void {
@@ -360,6 +368,16 @@ it('sends an ephemeral message to an explicit recipient', function (): void {
         ->and($driver->ephemeral[0]['to']->id())->toBe('U9')
         ->and($driver->ephemeral[1]['to']->id())->toBe('U8');
 });
+
+interface SupportsPolls extends Laravel\Converse\Contracts\Drivers\Driver {}
+
+class PollAction extends Action
+{
+    public function handle(Thread $thread): void
+    {
+        $this->driverFor($thread, SupportsPolls::class);
+    }
+}
 
 class ThreadDriver extends Driver
 {

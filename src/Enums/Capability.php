@@ -20,7 +20,6 @@ use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
-use Laravel\Converse\Exceptions\ShouldNotHappenException;
 
 enum Capability: string
 {
@@ -81,10 +80,9 @@ enum Capability: string
     /**
      * @param  class-string<Driver>  $contract
      */
-    public static function fromContract(string $contract): self
+    public static function tryFromContract(string $contract): ?self
     {
-        return array_find(self::cases(), fn (self $capability): bool => $capability->contract() === $contract)
-            ?? throw new ShouldNotHappenException("No capability is backed by [{$contract}].");
+        return array_find(self::cases(), fn (self $capability): bool => $capability->contract() === $contract);
     }
 
     public function supportedBy(Driver $driver): bool

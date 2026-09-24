@@ -11,14 +11,13 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Ai\Tools\Concerns\RescuesUnsupportedCapabilities;
+use Laravel\Converse\Enums\Capability;
 
 #[Strict]
 class AddReaction implements Approvable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
-    use RescuesUnsupportedCapabilities;
 
     public function description(): string
     {
@@ -34,11 +33,13 @@ class AddReaction implements Approvable, Tool
 
         $thread = $this->thread();
 
-        return $this->rescueUnsupported(function () use ($thread, $request): string {
-            $thread->addReaction($request->string('message_id')->value(), $request->string('emoji')->value());
+        if (! $thread->supports(Capability::AddReaction)) {
+            return $this->unsupported(Capability::AddReaction);
+        }
 
-            return 'Reaction added.';
-        });
+        $thread->addReaction($request->string('message_id')->value(), $request->string('emoji')->value());
+
+        return 'Reaction added.';
     }
 
     public function schema(JsonSchema $schema): array

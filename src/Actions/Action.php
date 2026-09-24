@@ -22,7 +22,7 @@ abstract class Action
     protected function driverFor(Thread $thread, string $contract): Driver
     {
         return $this->optionalDriverFor($thread, $contract)
-            ?? throw UnsupportedCapabilityException::for($thread->connection(), Capability::fromContract($contract));
+            ?? throw UnsupportedCapabilityException::for($thread->connection(), Capability::tryFromContract($contract) ?? $contract);
     }
 
     /**

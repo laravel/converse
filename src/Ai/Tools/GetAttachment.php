@@ -32,7 +32,7 @@ class GetAttachment implements Tool
         $thread = $this->thread();
 
         if (! $thread->supports(Capability::GetAttachment)) {
-            return 'The active platform does not support attachments.';
+            return $this->unsupported(Capability::GetAttachment);
         }
 
         $id = $request->string('attachment_id')->value();

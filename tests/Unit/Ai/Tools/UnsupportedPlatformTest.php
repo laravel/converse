@@ -24,7 +24,6 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     $context = app(ThreadContext::class);
     bindConnection(new BareToolDriver(['name' => 'bare']), 'bare');
     $thread = new Thread('bare', 'C1', 'T1');
-    $thread->send('Seed');
 
     $context->for($thread, function () use ($tool, $arguments, $expected): void {
         expect(new $tool()->handle(new Request($arguments)))->toBe($expected);
@@ -35,9 +34,9 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     [EditCard::class, ['message_id' => 'M1', 'elements' => [['type' => 'text', 'text' => 'Updated']]], 'The [bare] connection does not support editing messages.'],
     [AddReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support adding reactions.'],
     [RemoveReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support removing reactions.'],
-    [GetUser::class, ['user_id' => 'U1'], 'The active platform does not support looking up user profiles.'],
-    [GetAttachment::class, ['attachment_id' => 'F1'], 'The active platform does not support attachments.'],
-    [UpdateStatus::class, ['status' => 'Working'], 'The active platform does not support typing indicators.'],
+    [GetUser::class, ['user_id' => 'U1'], 'The [bare] connection does not support user lookups.'],
+    [GetAttachment::class, ['attachment_id' => 'F1'], 'The [bare] connection does not support receiving attachments.'],
+    [UpdateStatus::class, ['status' => 'Working'], 'The [bare] connection does not support typing indicators.'],
     [SendEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] platform does not support ephemeral messages.'],
 ]);
 

@@ -32,7 +32,7 @@ class GetUser implements Tool
 
         if ($id !== '') {
             if (! $thread->supports(Capability::GetUser)) {
-                return 'The active platform does not support looking up user profiles.';
+                return $this->unsupported(Capability::GetUser);
             }
 
             $user = $this->participant($thread, $id);

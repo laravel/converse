@@ -7,7 +7,6 @@ use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Enums\Capability;
-use Laravel\Converse\Exceptions\ShouldNotHappenException;
 
 it('reports the capabilities of every platform driver', function (Driver $driver, array $expected): void {
     expect(array_values(array_map(
@@ -76,9 +75,9 @@ it('backs every driver contract with a capability', function (): void {
 });
 
 it('resolves every capability from the contract that backs it', function (Capability $capability): void {
-    expect(Capability::fromContract($capability->contract()))->toBe($capability);
+    expect(Capability::tryFromContract($capability->contract()))->toBe($capability);
 })->with(fn (): array => array_map(fn (Capability $capability): array => [$capability], Capability::cases()));
 
-it('rejects a contract that backs no capability', function (): void {
-    Capability::fromContract(Driver::class);
-})->throws(ShouldNotHappenException::class, 'No capability is backed by [Laravel\\Converse\\Contracts\\Drivers\\Driver].');
+it('resolves no capability from a contract that backs none', function (): void {
+    expect(Capability::tryFromContract(Driver::class))->toBeNull();
+});

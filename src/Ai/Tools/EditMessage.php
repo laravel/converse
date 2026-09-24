@@ -11,7 +11,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Ai\Tools\Concerns\RescuesUnsupportedCapabilities;
+use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Markdown;
 
 #[Strict]
@@ -19,7 +19,6 @@ class EditMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
-    use RescuesUnsupportedCapabilities;
 
     public function description(): string
     {
@@ -35,17 +34,19 @@ class EditMessage implements Approvable, Tool
 
         $thread = $this->thread();
 
-        return $this->rescueUnsupported(function () use ($thread, $request): string {
-            $messageId = $request->string('message_id')->value();
+        if (! $thread->supports(Capability::EditMessage)) {
+            return $this->unsupported(Capability::EditMessage);
+        }
 
-            if (! $thread->hasSent($messageId)) {
-                return 'That message was not posted by this bot, so it cannot be edited.';
-            }
+        $messageId = $request->string('message_id')->value();
 
-            $message = $thread->edit($messageId, Markdown::make($request->string('text')->value()));
+        if (! $thread->hasSent($messageId)) {
+            return 'That message was not posted by this bot, so it cannot be edited.';
+        }
 
-            return "Message [{$message->id()}] edited.";
-        });
+        $message = $thread->edit($messageId, Markdown::make($request->string('text')->value()));
+
+        return "Message [{$message->id()}] edited.";
     }
 
     public function schema(JsonSchema $schema): array
