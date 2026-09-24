@@ -28,7 +28,7 @@ The README is the primary application API. Package archives exclude tests and th
 Choose the entry point before editing:
 
 - Application logic owns replies through `Converse::bot()` and handler contracts. A classic bot may split distinct routing slots across several handler classes.
-- An LLM owns replies through `Converse::agent()`. Attach one handler with `withHandler()` for commands, actions, reactions, updates, deletions, or message cases that need deterministic handling.
+- An LLM owns replies through `Converse::agent()`. Attach one handler with `handler()` for commands, actions, reactions, updates, deletions, or message cases that need deterministic handling.
 - Code outside an inbound event injects `BotRegistrar` and resolves a bot, channel, thread, or direct-message target.
 - A new platform extends Laravel\Converse\Drivers\Driver, implements verify, events, and send, and adds only the capability contracts it supports. Register it with Converse::extend(), configure its connection, and bind the bot to that connection.
 
@@ -46,7 +46,7 @@ This step is complete when identifiers preserve the intended conversation bounda
 
 ### 4. Account for asynchronous turns
 
-Webhook work belongs on an asynchronous queue. Keep `processing.timeout` below `processing.lock_ttl`, and both below the queue connection's `retry_after`.
+Webhook work belongs on an asynchronous queue. The webhook only acknowledges the platform and dispatches `HandleInboundEvent`, so a deployed bot answers nothing unless a queue worker runs. When a bot appears to ignore messages, check the worker first. `php artisan converse:chat` runs on the `sync` connection and needs no worker. Keep `processing.timeout` below `processing.lock_ttl`, and both below the queue connection's `retry_after`.
 
 Only `Message` events are collected into turns. The newest message drives the turn and earlier messages are available in `$message->skipped`; consume them or deliberately tell the user only the latest message was handled. For burst behavior, inspect the effective global `processing.debounce` or bot `->debounce()` value and test a representative burst. Actions, reactions, commands, updates, and deletions serialize under the same thread lock but are not batched. Agent response text is buffered during steering, but tool side effects that already ran are not rolled back.
 
@@ -55,6 +55,8 @@ The default database conversation store requires the published `converse-migrati
 This step is complete when a representative burst produces the intended turns, retries preserve idempotent externally visible effects, and the selected storage and cache topology retain required context.
 
 ### 5. Verify at the correct boundary
+
+Try a bot by hand in the terminal with `php artisan converse:chat {bot}`. It needs no Slack or Telegram application, no deployment, and no queue worker. Slack and Telegram deliver webhooks over the public internet, so connect a real platform only from a deployed application, such as one on Laravel Cloud with a database and a queue worker.
 
 Use `Converse::fake()`, register the bot and connection, dispatch a normalized event with `Converse::incoming()`, and assert outbound behavior. For an interactive card, assert its fallback or controls, then dispatch an `Action` for each routing branch and assert the result. String assertions are substring matches; use closures for exact content or thread checks.
 
