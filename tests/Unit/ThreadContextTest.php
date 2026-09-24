@@ -85,7 +85,7 @@ it('releases the thread after answering back to it', function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
-    Converse::connection('slack')->createMessage(threadId(), deployCard());
+    Converse::connection('slack')->sendMessage(threadId(), deployCard());
 
     expect(app(ThreadContext::class)->thread())->toBeNull();
 });
@@ -109,7 +109,7 @@ it('releases the thread when answering back fails', function (): void {
     config()->set('converse.connections.telegram.bot_username', 'converse_bot');
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'chat not found'], 400)]);
 
-    expect(fn (): SentMessage => Converse::connection('telegram')->createMessage(threadId('telegram'), deployCard()))
+    expect(fn (): SentMessage => Converse::connection('telegram')->sendMessage(threadId('telegram'), deployCard()))
         ->toThrow(DriverRequestException::class)
         ->and(app(ThreadContext::class)->thread())->toBeNull();
 });

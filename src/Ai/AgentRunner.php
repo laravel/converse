@@ -80,7 +80,7 @@ class AgentRunner
             $thread,
             $prompt,
             AgentAttachments::for($messages),
-            interrupted: fn (): bool => $this->coordinator->steered($bot->name(), $message->thread()),
+            interrupted: fn (): bool => $this->coordinator->isSteered($bot->name(), $message->thread()),
             onCompleted: $this->rememberDelivery($bot->name(), $message->thread(), $messages),
             scheduled: $message->isScheduled(),
         );

@@ -18,7 +18,7 @@ beforeEach(function (): void {
 
 function storedThread(Thread $thread, bool $directMessage = false, string $bot = 'demo'): ThreadModel
 {
-    app(ConversationStore::class)->appendUserMessage($bot, new Message(
+    app(ConversationStore::class)->storeUserMessage($bot, new Message(
         thread: $thread,
         text: 'Hello',
         user: new User('U1', 'Uma', 'uma'),

@@ -282,7 +282,7 @@ A handler opts into events by implementing one or more contracts from the `Larav
 | `HandlesSubscribedMessages` | `handleSubscribedMessage` | Messages in [subscribed threads](#subscriptions) |
 | `HandlesMessages` | `handleMessage` | Any message not matched above |
 | `HandlesMessageUpdates` | `handleMessageUpdate` | Edited messages |
-| `HandlesMessageDeletions` | `handleMessageDeleted` | Deleted messages |
+| `HandlesMessageDeletions` | `handleMessageDeletion` | Deleted messages |
 | `HandlesCommands` | `handleCommand` | Slash commands |
 | `HandlesActions` | `handleAction` | Button clicks and other interactions |
 | `HandlesReactions` | `handleReaction` | Emoji reactions |
@@ -528,12 +528,12 @@ $thread->sendEphemeral('Only you can see this.');
 
 ### Reactions and Typing Indicators
 
-You may react to a sent message using the `react` method on its `SentMessage` instance, which accepts a case of the `Emoji` enum or a raw emoji string. The `Emoji` enum translates each emoji into the format the platform expects:
+You may add a reaction to a sent message using the `addReaction` method on its `SentMessage` instance, which accepts a case of the `Emoji` enum or a raw emoji string. The `Emoji` enum translates each emoji into the format the platform expects:
 
 ```php
 use Laravel\Converse\Enums\Emoji;
 
-$sent->react(Emoji::Rocket);
+$sent->addReaction(Emoji::Rocket);
 $sent->removeReaction(Emoji::Rocket);
 ```
 
@@ -593,11 +593,11 @@ $channel->isDirectMessage();
 
 ### Direct Messages
 
-To open a direct message conversation with a user, invoke the `sendDirectMessage` method on the bot. It returns a `Thread` for the direct message conversation:
+To open a direct message conversation with a user, invoke the `directMessage` method on the bot. It returns a `Thread` for the direct message conversation:
 
 ```php
 Converse::bot('support')
-    ->sendDirectMessage('slack', $userId)
+    ->directMessage('slack', $userId)
     ->send('Your export is ready.');
 ```
 
@@ -608,7 +608,7 @@ Not every platform supports every feature. Invoking an unsupported feature throw
 ```php
 use Laravel\Converse\Enums\Capability;
 
-if ($thread->supports(Capability::UpdateMessage)) {
+if ($thread->supports(Capability::EditMessage)) {
     $sent->edit('Updated.');
 }
 ```
@@ -786,7 +786,7 @@ use App\Bots\SupportBot;
 use Laravel\Converse\Facades\Converse;
 
 Converse::agent('support', SupportAgent::class)
-    ->withHandler(SupportBot::class)
+    ->handler(SupportBot::class)
     ->connection('slack');
 ```
 
@@ -825,12 +825,12 @@ When the agent uses Laravel AI's `RemembersConversations` trait, Converse links 
 Agent-driven bots automatically expose a default set of thread-aware tools to the agent: reading message history, looking up users and channels, fetching attachments, adding reactions, and managing subscriptions. You may remove tools from the default set using the `withoutTools` method:
 
 ```php
-use Laravel\Converse\Ai\Tools\CreateSubscription;
-use Laravel\Converse\Ai\Tools\DeleteSubscription;
+use Laravel\Converse\Ai\Tools\Subscribe;
+use Laravel\Converse\Ai\Tools\Unsubscribe;
 
 Converse::agent('support', SupportAgent::class)
     ->connection('slack')
-    ->withoutTools([CreateSubscription::class, DeleteSubscription::class]);
+    ->withoutTools([Subscribe::class, Unsubscribe::class]);
 ```
 
 Any agent — including one attached to a different bot framework entirely — may pull Converse tools into its own `tools` method via the `Converse::tools` method. The toolset may be narrowed to a category, and tools resolve to nothing when no thread is in scope:
@@ -842,7 +842,7 @@ public function tools(): iterable
 {
     return [
         ...Converse::tools()->threadContext(),
-        ...Converse::tools()->reaction(),
+        ...Converse::tools()->reactions(),
     ];
 }
 ```
@@ -860,7 +860,7 @@ public function tools(): iterable
 }
 ```
 
-The `CreateCard` tool posts a card to the active thread and `UpdateCard` replaces a message the bot already posted, so a progress message may become a table or a set of buttons once the work is done. The agent describes the card as a title, an optional subtitle and fallback, and a flat list of elements — `text`, `image`, `fields`, `table`, `divider`, and `actions` holding buttons, link buttons, selects, and radio selects. Each element and control maps onto the [card elements](#card-elements) above, and every validation rule those elements enforce is reported back to the agent so it can correct the card instead of failing the turn.
+The `SendCard` tool posts a card to the active thread and `EditCard` replaces a message the bot already posted, so a progress message may become a table or a set of buttons once the work is done. The agent describes the card as a title, an optional subtitle and fallback, and a flat list of elements — `text`, `image`, `fields`, `table`, `divider`, and `actions` holding buttons, link buttons, selects, and radio selects. Each element and control maps onto the [card elements](#card-elements) above, and every validation rule those elements enforce is reported back to the agent so it can correct the card instead of failing the turn.
 
 An agent may also hand a platform its native payload through the `raw_slack` and `raw_telegram` parameters, which accept the same JSON you would pass to the card's [`withRaw`](#raw-platform-payloads) method. Because these payloads bypass the portable elements, you may want to gate the tools behind an [approval](#tool-approvals):
 
@@ -885,12 +885,12 @@ Clicks reach the agent only when nothing else claims them: an [action callback](
 When the agent requests a tool marked as requiring approval, Converse pauses the run and sends the user a card with **Approve** and **Reject** buttons. The decision resumes the agent's conversation exactly where it stopped. You may mark tools as requiring approval using the toolset's `requireApproval` method within your agent's `tools` method:
 
 ```php
-use Laravel\Converse\Ai\Tools\CreateMessage;
+use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Facades\Converse;
 
 public function tools(): iterable
 {
-    return Converse::tools()->messaging()->requireApproval(CreateMessage::class);
+    return Converse::tools()->messaging()->requireApproval(SendMessage::class);
 }
 ```
 
@@ -1034,7 +1034,7 @@ Then, reference the driver from a connection in your `converse` configuration fi
 ],
 ```
 
-A driver implements only the capabilities its platform offers by adding interfaces from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsUpdateMessages` or `SupportsCreateReactions`. The [`supports`](#capabilities) method and the agent toolset respect these interfaces automatically.
+A driver implements only the capabilities its platform offers by adding interfaces from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. The [`supports`](#capabilities) method and the agent toolset respect these interfaces automatically.
 
 ## Testing
 
@@ -1066,9 +1066,15 @@ The fake provides several convenient assertion methods:
 ```php
 $fake->assertSent('Deployment complete.');
 $fake->assertSent(fn ($content, $thread) => $thread->channel()->id() === 'C0123456789');
+$fake->assertNotSent('Deployment failed.');
 $fake->assertNothingSent();
+$fake->assertSentCount(2);
+$fake->assertEdited('Deployment complete.');
+$fake->assertDeleted('1700000000.000100');
+$fake->assertReactionAdded(Emoji::Rocket);
+$fake->assertReactionRemoved(Emoji::Eyes);
 $fake->assertAttachmentSent('export.csv');
 $fake->assertDirectMessageSent('slack', 'U0000001', 'Your export is ready.');
 ```
 
-Sent messages, edits, deletions, reactions, and typing indicator calls are also available for direct inspection via the fake's public `sent`, `edited`, `deleted`, `reactions`, and `typings` properties.
+Sent messages, edits, deletions, reactions, and typing indicator calls are also available for direct inspection via the fake's `sent`, `edited`, `deleted`, `reactions`, `removedReactions`, and `statuses` methods.

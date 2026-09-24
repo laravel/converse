@@ -29,7 +29,7 @@ class ListUsers implements Tool
 
         return $thread->users()
             ->take(static::MAX_PROFILES)
-            ->map(fn (User $user): array => $this->profile($thread->userInfo($user) ?? $user))
+            ->map(fn (User $user): array => $this->profile($thread->getUser($user) ?? $user))
             ->toJson(JSON_THROW_ON_ERROR);
     }
 

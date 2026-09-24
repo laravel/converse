@@ -92,7 +92,7 @@ it('never leaks the bot token when a download fails', function (): void {
 it('sends a stored file as multipart with a caption', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 42]])]);
 
-    $sent = $this->driver->createAttachment(
+    $sent = $this->driver->sendAttachment(
         new Thread('telegram', '999'),
         Attachment::fromContents('%PDF-1.4', 'report.pdf', 'application/pdf'),
         'Latest numbers',
@@ -108,7 +108,7 @@ it('sends a stored file as multipart with a caption', function (): void {
 it('hands a remote URL straight to telegram', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 7]])]);
 
-    $this->driver->createAttachment(new Thread('telegram', '999'), Attachment::fromUrl('https://example.com/a.png', 'a.png', 'image/png'));
+    $this->driver->sendAttachment(new Thread('telegram', '999'), Attachment::fromUrl('https://example.com/a.png', 'a.png', 'image/png'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), '/sendPhoto')
         && $request['photo'] === 'https://example.com/a.png');
@@ -118,7 +118,7 @@ it('surfaces a rejected upload without leaking the bot token', function (): void
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: file is too big'], 400)]);
 
     try {
-        $this->driver->createAttachment(
+        $this->driver->sendAttachment(
             new Thread('telegram', '999'),
             Attachment::fromContents('%PDF-1.4', 'report.pdf', 'application/pdf'),
         );
@@ -139,7 +139,7 @@ it('redacts the bot token from a failed upload connection', function (): void {
     ));
 
     try {
-        $this->driver->createAttachment(
+        $this->driver->sendAttachment(
             new Thread('telegram', '999'),
             Attachment::fromContents('%PDF-1.4', 'report.pdf', 'application/pdf'),
         );

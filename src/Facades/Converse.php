@@ -29,11 +29,10 @@ use Laravel\Converse\User;
  * @method static array<string, Bot> bots()
  * @method static Toolset tools()
  * @method static Driver connection(string $name)
- * @method static Driver connectionFor(string $bot, string $name)
  * @method static Driver driverFor(?string $bot, string $connection)
  * @method static void assertBound(string $bot, string $connection)
  * @method static void extend(string $driver, Closure $callback)
- * @method static Thread sendDirectMessage(string $connection, User|string $recipient, ?string $bot = null)
+ * @method static Thread directMessage(string $connection, User|string $recipient, ?string $bot = null)
  * @method static ConverseFake fake()
  * @method static void incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event)
  *

@@ -41,7 +41,7 @@ class GetUser implements Tool
                 return "User [{$id}] has not been seen in the active thread. Use [ListUsers] to see who is here.";
             }
 
-            return $this->profile($thread->userInfo($user) ?? $user);
+            return $this->profile($thread->getUser($user) ?? $user);
         }
 
         $user = $thread->user();
@@ -50,7 +50,7 @@ class GetUser implements Tool
             return 'The active thread has no known sender.';
         }
 
-        return $this->profile($thread->userInfo($user) ?? $user);
+        return $this->profile($thread->getUser($user) ?? $user);
     }
 
     public function schema(JsonSchema $schema): array

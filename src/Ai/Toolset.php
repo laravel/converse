@@ -8,20 +8,20 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
-use Laravel\Converse\Ai\Tools\CreateCard;
-use Laravel\Converse\Ai\Tools\CreateMessage;
-use Laravel\Converse\Ai\Tools\CreateReaction;
-use Laravel\Converse\Ai\Tools\CreateSubscription;
+use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
-use Laravel\Converse\Ai\Tools\DeleteReaction;
-use Laravel\Converse\Ai\Tools\DeleteSubscription;
+use Laravel\Converse\Ai\Tools\EditCard;
+use Laravel\Converse\Ai\Tools\EditMessage;
 use Laravel\Converse\Ai\Tools\GetAttachment;
 use Laravel\Converse\Ai\Tools\GetChannel;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\ListUsers;
-use Laravel\Converse\Ai\Tools\UpdateCard;
-use Laravel\Converse\Ai\Tools\UpdateMessage;
+use Laravel\Converse\Ai\Tools\RemoveReaction;
+use Laravel\Converse\Ai\Tools\SendCard;
+use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Ai\Tools\Subscribe;
+use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\ThreadContext;
 
@@ -32,28 +32,28 @@ class Toolset extends Collection
 {
     /** @var array<int, class-string<Tool>> */
     protected const array MESSAGING = [
-        CreateMessage::class,
-        UpdateMessage::class,
+        SendMessage::class,
+        EditMessage::class,
         DeleteMessage::class,
         UpdateStatus::class,
     ];
 
     /** @var array<int, class-string<Tool>> */
     protected const array CARDS = [
-        CreateCard::class,
-        UpdateCard::class,
+        SendCard::class,
+        EditCard::class,
     ];
 
     /** @var array<int, class-string<Tool>> */
-    protected const array REACTION = [
-        CreateReaction::class,
-        DeleteReaction::class,
+    protected const array REACTIONS = [
+        AddReaction::class,
+        RemoveReaction::class,
     ];
 
     /** @var array<int, class-string<Tool>> */
     protected const array SUBSCRIPTIONS = [
-        CreateSubscription::class,
-        DeleteSubscription::class,
+        Subscribe::class,
+        Unsubscribe::class,
     ];
 
     /** @var array<int, class-string<Tool>> */
@@ -70,12 +70,12 @@ class Toolset extends Collection
      */
     public static function default(): array
     {
-        return [...static::THREAD_CONTEXT, ...static::REACTION, ...static::SUBSCRIPTIONS];
+        return [...static::THREAD_CONTEXT, ...static::REACTIONS, ...static::SUBSCRIPTIONS];
     }
 
     public static function everything(): static
     {
-        return static::from([...static::THREAD_CONTEXT, ...static::MESSAGING, ...static::CARDS, ...static::REACTION, ...static::SUBSCRIPTIONS]);
+        return static::from([...static::THREAD_CONTEXT, ...static::MESSAGING, ...static::CARDS, ...static::REACTIONS, ...static::SUBSCRIPTIONS]);
     }
 
     /**
@@ -104,9 +104,9 @@ class Toolset extends Collection
         return $this->restrictTo(static::MESSAGING);
     }
 
-    public function reaction(): static
+    public function reactions(): static
     {
-        return $this->restrictTo(static::REACTION);
+        return $this->restrictTo(static::REACTIONS);
     }
 
     /**

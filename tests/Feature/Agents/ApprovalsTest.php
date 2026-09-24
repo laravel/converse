@@ -100,7 +100,7 @@ it('acknowledges a rejection that the agent leaves unexplained', function (): vo
     $this->converse->assertSent(AgentRunner::REJECTED);
 
     expect($this->converse->edited()[0]['content']->title())->toBe('Rejected tool request')
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 class SilentApprovalAgent extends ApprovalAgent
@@ -166,7 +166,7 @@ it('leaves a rejection unacknowledged when the agent explains it', function (): 
     $this->converse->assertSent('Deployment deleted.');
 
     expect($this->converse->sent())->toHaveCount(2)
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('refuses an approval resumed by another user', function (): void {
@@ -231,7 +231,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
 
     expect(fn () => Converse::incoming('support', $approval))
         ->toThrow(RuntimeException::class, 'provider unavailable')
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 
     $failing = false;
 

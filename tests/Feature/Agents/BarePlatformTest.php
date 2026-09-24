@@ -33,7 +33,7 @@ it('confirms a tool decision with a new message when the platform cannot edit', 
     $card = BareAgentDriver::$sent[0];
 
     expect($card)->toBeInstanceOf(Card::class)
-        ->and(Converse::registered('support')->thread('bare', 'C1', 'T1')->supports(Capability::UpdateMessage))->toBeFalse();
+        ->and(Converse::registered('support')->thread('bare', 'C1', 'T1')->supports(Capability::EditMessage))->toBeFalse();
 
     Converse::incoming('support', new Action(
         thread: $this->thread,
@@ -66,7 +66,7 @@ class BareAgentDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         static::$sent[] = $content;
 

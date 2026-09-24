@@ -17,7 +17,7 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -49,7 +49,7 @@ class BotRegistrar
             return $this->bots[$name] = new Bot($name, ...$handlers);
         }
 
-        if ($handlers !== [] && array_values($handlers) !== $bot->registered()->all()) {
+        if ($handlers !== [] && array_values($handlers) !== $bot->handlers()->all()) {
             throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
         }
 
@@ -67,7 +67,7 @@ class BotRegistrar
             return $this->bots[$name] = Bot::agent($name, $agent);
         }
 
-        if ($agent !== $bot->registered()->first()) {
+        if ($agent !== $bot->handlers()->first()) {
             throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
         }
 
@@ -102,13 +102,6 @@ class BotRegistrar
         return $this->fake ?? $this->manager->instance($name);
     }
 
-    public function connectionFor(string $bot, string $name): Driver
-    {
-        $this->assertBound($bot, $name);
-
-        return $this->connection($name);
-    }
-
     public function assertBound(string $bot, string $connection): void
     {
         if (! $this->registered($bot)->hasConnection($connection)) {
@@ -118,9 +111,11 @@ class BotRegistrar
 
     public function driverFor(?string $bot, string $connection): Driver
     {
-        return $bot === null
-            ? $this->connection($connection)
-            : $this->connectionFor($bot, $connection);
+        if ($bot !== null) {
+            $this->assertBound($bot, $connection);
+        }
+
+        return $this->connection($connection);
     }
 
     public function extend(string $driver, Closure $callback): void
@@ -133,20 +128,20 @@ class BotRegistrar
         return $this->fake ??= new ConverseFake;
     }
 
-    public function sendDirectMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
+    public function directMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
     {
         $driver = $this->driverFor($bot, $connection);
 
-        if (! $driver instanceof SupportsCreateDirectMessages) {
+        if (! $driver instanceof SupportsOpenDirectMessages) {
             throw new UnsupportedCapabilityException(sprintf(
                 'The [%s] connection does not support %s.',
                 $connection,
-                Capability::CreateDirectMessage->label(),
+                Capability::OpenDirectMessage->label(),
             ));
         }
 
         $user = $recipient instanceof User ? $recipient : new User($recipient);
-        $resolved = $driver->createDirectMessage($user->id());
+        $resolved = $driver->openDirectMessage($user->id());
         $thread = new Thread($connection, $resolved->channel()->id(), $resolved->id(), $user, directMessage: true, bot: $bot);
 
         if ($driver instanceof ConverseFake) {

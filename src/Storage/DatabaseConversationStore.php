@@ -62,7 +62,7 @@ class DatabaseConversationStore implements ConversationStore
             ->exists();
     }
 
-    public function startedThread(string $bot, Thread $thread): bool
+    public function hasStartedThread(string $bot, Thread $thread): bool
     {
         if ($thread->id() === null) {
             return false;
@@ -142,7 +142,7 @@ class DatabaseConversationStore implements ConversationStore
             ->save();
     }
 
-    public function appendUserMessage(string $bot, Message $message): bool
+    public function storeUserMessage(string $bot, Message $message): bool
     {
         $threadRow = $this->threadRow($message->thread(), $bot, create: true, directMessage: $message->isDirectMessage());
         $row = $this->messageRow($threadRow, $message->id());

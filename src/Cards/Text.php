@@ -29,7 +29,7 @@ class Text implements CardElement
         return $this->raw;
     }
 
-    public function raw(bool $raw = true): static
+    public function asRaw(bool $raw = true): static
     {
         $text = clone $this;
         $text->raw = $raw;

@@ -153,11 +153,11 @@ it('keeps the schedule alive for the length of a bot debounce', function (): voi
 
     $this->travel(200)->seconds();
 
-    expect(app(ThreadCoordinator::class)->scheduled('demo', $this->thread))->toBeTrue();
+    expect(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeTrue();
 
     $this->travel(600)->seconds();
 
-    expect(app(ThreadCoordinator::class)->scheduled('demo', $this->thread))->toBeFalse();
+    expect(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeFalse();
 });
 
 it('bounds the queued turn with the configured timeout', function (): void {
@@ -192,7 +192,7 @@ it('releases the schedule when the job cannot be dispatched', function (): void 
 
     expect(fn () => app(ConcurrencyManager::class)->enqueue($this->bot, queued($this->thread, 'First', '1')))
         ->toThrow(RuntimeException::class, 'queue unavailable')
-        ->and(app(ThreadCoordinator::class)->scheduled('demo', $this->thread))->toBeFalse();
+        ->and(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeFalse();
 });
 
 it('answers the newest message of a burst and carries the rest', function (): void {
@@ -377,7 +377,7 @@ it('does not steer an agent run with an echo of the bot own message', function (
         id: '2',
     ));
 
-    expect(app(ThreadCoordinator::class)->steered('assistant', $this->thread))->toBeFalse();
+    expect(app(ThreadCoordinator::class)->isSteered('assistant', $this->thread))->toBeFalse();
 });
 
 it('leaves every message of a failed batch pending', function (): void {
@@ -477,7 +477,7 @@ it('releases the schedule when a turn fails so a later arrival opens a new one',
 
     expect(fn () => Converse::incoming('demo', queued($this->thread, 'First', '1')))
         ->toThrow(RuntimeException::class, 'handler failed')
-        ->and(app(ThreadCoordinator::class)->scheduled('demo', $this->thread))->toBeFalse()
+        ->and(app(ThreadCoordinator::class)->isScheduled('demo', $this->thread))->toBeFalse()
         ->and(MessageModel::query()->where('text', 'First')->value('status'))->toBe(MessageStatus::Pending);
 
     DirectMessageHandler::$callback = $handling;

@@ -30,7 +30,7 @@ class LifecycleHandler implements HandlesEvents, HandlesMessageDeletions, Handle
         }
     }
 
-    public function handleMessageDeleted(MessageDeleted $event): void
+    public function handleMessageDeletion(MessageDeleted $event): void
     {
         if (static::$callback instanceof Closure) {
             (static::$callback)('deleted', $event);

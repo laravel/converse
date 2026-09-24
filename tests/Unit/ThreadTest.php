@@ -6,12 +6,12 @@ use Illuminate\Http\Request;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Enums\Emoji;
@@ -118,7 +118,7 @@ it('reacts to any message in the thread', function (): void {
     bindConnection($driver, 'custom');
     $thread = new Thread('custom', 'C1');
 
-    $thread->react('M1', Emoji::ThumbsUp);
+    $thread->addReaction('M1', Emoji::ThumbsUp);
     $thread->removeReaction('M1', Emoji::ThumbsUp);
 
     expect($driver->reactions[0][0])->toBe($thread)
@@ -138,11 +138,11 @@ it('reports the capabilities of the active driver', function (): void {
 
     expect(array_filter(Capability::cases(), $bare->supports(...)))->toBeEmpty()
         ->and($mutable->supports(Capability::DeleteMessage))->toBeTrue()
-        ->and($mutable->supports(Capability::CreateReaction))->toBeTrue()
-        ->and($mutable->supports(Capability::DeleteReaction))->toBeTrue()
-        ->and($mutable->supports(Capability::UpdateMessage))->toBeFalse()
-        ->and($ephemeral->supports(Capability::CreateEphemeralMessage))->toBeTrue()
-        ->and($ephemeral->supports(Capability::CreateDirectMessage))->toBeTrue();
+        ->and($mutable->supports(Capability::AddReaction))->toBeTrue()
+        ->and($mutable->supports(Capability::RemoveReaction))->toBeTrue()
+        ->and($mutable->supports(Capability::EditMessage))->toBeFalse()
+        ->and($ephemeral->supports(Capability::SendEphemeralMessage))->toBeTrue()
+        ->and($ephemeral->supports(Capability::OpenDirectMessage))->toBeTrue();
 });
 
 it('reports the capabilities of the fake driver', function (): void {
@@ -150,7 +150,7 @@ it('reports the capabilities of the fake driver', function (): void {
 
     $fake = new Thread('fake', 'C1');
 
-    expect($fake->supports(Capability::UpdateMessage))->toBeTrue()
+    expect($fake->supports(Capability::EditMessage))->toBeTrue()
         ->and($fake->supports(Capability::GetUser))->toBeTrue()
         ->and($fake->supports(Capability::ListMessages))->toBeFalse();
 });
@@ -167,7 +167,7 @@ it('falls back to the stored transcript when the driver has no history', functio
     bindConnection(new EmptyHistoryThreadDriver(['name' => 'custom']), 'custom');
     Converse::bot('demo')->connection('custom');
     $thread = new Thread('custom', 'C1', 'T1');
-    app(ConversationStore::class)->appendUserMessage('demo', new Message($thread, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    app(ConversationStore::class)->storeUserMessage('demo', new Message($thread, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = $thread->forBot('demo');
 
@@ -189,7 +189,7 @@ it('surfaces a history failure instead of falling back to a partial transcript',
     bindConnection(new FailingHistoryThreadDriver(['name' => 'custom']), 'custom');
     Converse::bot('demo')->connection('custom');
     $thread = new Thread('custom', 'C1', 'T1');
-    app(ConversationStore::class)->appendUserMessage('demo', new Message($thread, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    app(ConversationStore::class)->storeUserMessage('demo', new Message($thread, 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
     $thread = $thread->forBot('demo');
 
@@ -258,15 +258,15 @@ it('reports whether the bot started the thread', function (): void {
 });
 
 it('resolves user info through the driver and falls back to null', function (): void {
-    Converse::fake()->withUserInfo(new User('U1', 'Nuno'));
+    Converse::fake()->withUsers(new User('U1', 'Nuno'));
     Converse::bot('demo')->connection('fake');
 
     $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
 
-    expect($thread->userInfo('U1')?->name())->toBe('Nuno')
-        ->and($thread->userInfo(new User('U1'))?->name())->toBe('Nuno')
-        ->and($thread->userInfo('U404'))->toBeNull()
-        ->and($thread->userInfo(''))->toBeNull();
+    expect($thread->getUser('U1')?->name())->toBe('Nuno')
+        ->and($thread->getUser(new User('U1'))?->name())->toBe('Nuno')
+        ->and($thread->getUser('U404'))->toBeNull()
+        ->and($thread->getUser(''))->toBeNull();
 });
 
 it('lists only stored attachments from the thread transcript', function (): void {
@@ -377,7 +377,7 @@ class ThreadDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $this->sent[] = ['thread' => $thread, 'content' => $content];
 
@@ -385,12 +385,12 @@ class ThreadDriver extends Driver
     }
 }
 
-class DirectMessageThreadDriver extends ThreadDriver implements SupportsCreateDirectMessages
+class DirectMessageThreadDriver extends ThreadDriver implements SupportsOpenDirectMessages
 {
     /** @var array<int, string> */
     public array $opened = [];
 
-    public function createDirectMessage(string $recipient): Thread
+    public function openDirectMessage(string $recipient): Thread
     {
         $this->opened[] = $recipient;
 
@@ -398,12 +398,12 @@ class DirectMessageThreadDriver extends ThreadDriver implements SupportsCreateDi
     }
 }
 
-class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements SupportsCreateEphemeralMessages
+class NativeEphemeralThreadDriver extends DirectMessageThreadDriver implements SupportsSendEphemeralMessages
 {
     /** @var array<int, array{thread: Thread, content: Card|Markdown|string, to: User}> */
     public array $ephemeral = [];
 
-    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function sendEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $this->ephemeral[] = ['thread' => $thread, 'content' => $content, 'to' => $to];
 
@@ -428,7 +428,7 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
     }
 }
 
-class MutableThreadDriver extends ThreadDriver implements SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions
+class MutableThreadDriver extends ThreadDriver implements SupportsAddReactions, SupportsDeleteMessages, SupportsRemoveReactions
 {
     /** @var array<int, array{Thread, string}> */
     public array $deleted = [];
@@ -441,9 +441,9 @@ class MutableThreadDriver extends ThreadDriver implements SupportsCreateReaction
         $this->deleted[] = [$thread, $messageId];
     }
 
-    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void {}
+    public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void {}
 
-    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->removedReactions[] = [$thread, $messageId, $emoji];
     }

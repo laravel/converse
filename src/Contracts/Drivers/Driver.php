@@ -32,7 +32,7 @@ interface Driver
      */
     public function events(array $payload): iterable;
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage;
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage;
 
     public function requestApproval(Thread $thread, Approval $approval): SentMessage;
 

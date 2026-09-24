@@ -153,7 +153,7 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
         collect([new Attachment(AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', unavailable: 'this bot cannot read audio files')]),
     );
 
-    $store->appendUserMessage('demo', $message);
+    $store->storeUserMessage('demo', $message);
 
     [$pending] = $store->pendingMessages('demo', $thread);
 

@@ -49,9 +49,9 @@ class SentMessage implements Arrayable, JsonSerializable
         $this->thread->delete($this->id);
     }
 
-    public function react(Emoji|string $emoji): void
+    public function addReaction(Emoji|string $emoji): void
     {
-        $this->thread->react($this->id, $emoji);
+        $this->thread->addReaction($this->id, $emoji);
     }
 
     public function removeReaction(Emoji|string $emoji): void

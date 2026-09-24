@@ -226,7 +226,7 @@ it('discards attachments a driver cannot download', function (): void {
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
@@ -365,7 +365,7 @@ it('never lets a single download outlast the staging budget', function (): void 
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
@@ -402,7 +402,7 @@ it('reports a download the driver could not finish', function (): void {
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
@@ -438,7 +438,7 @@ it('stays quiet about a driver that hands back more bytes than the limit', funct
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }

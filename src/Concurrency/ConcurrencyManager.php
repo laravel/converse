@@ -64,13 +64,13 @@ class ConcurrencyManager
         }
 
         $scheduled = $this->coordinator->withConcurrencyLock($bot->name(), $message->thread(), function () use ($bot, $message): bool {
-            $appended = $this->conversations->appendUserMessage($bot->name(), $message);
+            $appended = $this->conversations->storeUserMessage($bot->name(), $message);
 
             if ($appended) {
                 $this->coordinator->markArrival($bot->name(), $message->thread());
             }
 
-            if ($this->coordinator->scheduled($bot->name(), $message->thread())) {
+            if ($this->coordinator->isScheduled($bot->name(), $message->thread())) {
                 if ($appended && $bot->isAgentBot() && ! $message->isScheduled()) {
                     $this->coordinator->markSteered($bot->name(), $message->thread());
                 }

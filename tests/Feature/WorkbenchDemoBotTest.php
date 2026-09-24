@@ -171,7 +171,7 @@ it('only answers unsubscribed messages that match', function (): void {
 it('loads the demo composition from the workbench routes', function (): void {
     $bot = Converse::bot('knowledge');
 
-    expect($bot->registered()->all())->toBe([KnowledgeBot::class])
+    expect($bot->handlers()->all())->toBe([KnowledgeBot::class])
         ->and($bot->connectionNames()->all())->toBe(['slack', 'telegram'])
         ->and($bot->handlerFor(RoutingSlot::Fallback))->toBe([KnowledgeBot::class, 'handleFallback']);
 });

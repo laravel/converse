@@ -47,7 +47,7 @@ class ThreadCoordinator
         return $this->withLock('concurrency-lock', $bot, $thread, $callback);
     }
 
-    public function scheduled(string $bot, Thread $thread): bool
+    public function isScheduled(string $bot, Thread $thread): bool
     {
         return $this->store()->has($this->threadKey('scheduled', $bot, $thread));
     }
@@ -96,7 +96,7 @@ class ThreadCoordinator
         $this->store()->forget($this->threadKey('failure', $bot, $thread));
     }
 
-    public function steered(string $bot, Thread $thread): bool
+    public function isSteered(string $bot, Thread $thread): bool
     {
         return $this->store()->has($this->threadKey('steer', $bot, $thread));
     }

@@ -86,7 +86,7 @@ class CardRenderingDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $this->sent[] = $content;
 

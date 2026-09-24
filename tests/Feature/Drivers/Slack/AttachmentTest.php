@@ -116,7 +116,7 @@ it('uploads a file through the external upload flow', function (): void {
         ]]]),
     ]);
 
-    $sent = $this->driver->createAttachment(
+    $sent = $this->driver->sendAttachment(
         new Thread('slack', 'C123', '1700.0'),
         Attachment::fromContents('report bytes', 'report.pdf', 'application/pdf'),
         'Latest numbers',
@@ -135,7 +135,7 @@ it('refuses an upload URL that is not on a Slack host', function (): void {
         'slack.com/api/files.getUploadURLExternal' => Http::response(['ok' => true, 'upload_url' => 'https://evil.test/upload', 'file_id' => 'F999']),
     ]);
 
-    $this->driver->createAttachment(new Thread('slack', 'C123'), Attachment::fromContents('x', 'a.txt', 'text/plain'));
+    $this->driver->sendAttachment(new Thread('slack', 'C123'), Attachment::fromContents('x', 'a.txt', 'text/plain'));
 })->throws(AttachmentException::class, 'untrusted attachment upload URL');
 
 it('keeps a text file whose first bytes look like markup', function (): void {
@@ -177,7 +177,7 @@ it('falls back to the file id when Slack shares no timestamp', function (): void
         'slack.com/api/files.completeUploadExternal' => Http::response(['ok' => true, 'files' => [['id' => 'F999']]]),
     ]);
 
-    $sent = $this->driver->createAttachment(
+    $sent = $this->driver->sendAttachment(
         new Thread('slack', 'C123'),
         Attachment::fromContents('report bytes', 'report.pdf', 'application/pdf'),
     );
@@ -195,7 +195,7 @@ it('shares an upload into a private channel', function (): void {
         ]]]),
     ]);
 
-    $sent = $this->driver->createAttachment(
+    $sent = $this->driver->sendAttachment(
         new Thread('slack', 'C123'),
         Attachment::fromContents('report bytes', 'report.pdf', 'application/pdf'),
     );

@@ -43,7 +43,7 @@ class Bot
     protected Collection $connections;
 
     /** @var array<string, array{class-string, string}> */
-    protected array $handlers = [];
+    protected array $slots = [];
 
     /** @var Collection<string, Schedule> */
     protected Collection $schedules;
@@ -52,7 +52,7 @@ class Bot
     protected Closure|string|null $agent = null;
 
     /** @var Collection<int, class-string|Closure> */
-    protected Collection $registered;
+    protected Collection $handlers;
 
     protected bool $subscribeToMentions = true;
 
@@ -73,7 +73,7 @@ class Bot
     {
         $this->connections = collect();
         $this->schedules = collect();
-        $this->registered = collect($handlers)->values();
+        $this->handlers = collect($handlers)->values();
 
         foreach ($handlers as $handler) {
             if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
@@ -92,7 +92,7 @@ class Bot
         $bot = new static($name);
 
         $bot->agentFirst = true;
-        $bot->registered->push($agent);
+        $bot->handlers->push($agent);
         $bot->registerAgent($agent);
         $bot->tools = Toolset::default();
 
@@ -107,9 +107,9 @@ class Bot
     /**
      * @return Collection<int, class-string|Closure>
      */
-    public function registered(): Collection
+    public function handlers(): Collection
     {
-        return $this->registered;
+        return $this->handlers;
     }
 
     /**
@@ -172,7 +172,7 @@ class Bot
      */
     public function handlerFor(RoutingSlot|string $slot): ?array
     {
-        return $this->handlers[$slot instanceof RoutingSlot ? $slot->value : $slot] ?? null;
+        return $this->slots[$slot instanceof RoutingSlot ? $slot->value : $slot] ?? null;
     }
 
     public function hasConnection(string $name): bool
@@ -205,14 +205,14 @@ class Bot
             || $thread->startedByBot();
     }
 
-    public function sendDirectMessage(string $connection, User|string $recipient): Thread
+    public function directMessage(string $connection, User|string $recipient): Thread
     {
-        return $this->registrar()->sendDirectMessage($connection, $recipient, $this->name);
+        return $this->registrar()->directMessage($connection, $recipient, $this->name);
     }
 
     public function schedule(string $prompt, ?string $name = null): Schedule
     {
-        $name ??= $this->scheduleName();
+        $name ??= $this->defaultScheduleName();
 
         if ($this->schedules->has($name)) {
             throw new InvalidBotException("Bot [{$this->name}] already has a schedule named [{$name}]. Name each schedule when a bot has more than one.");
@@ -221,7 +221,7 @@ class Bot
         return $this->schedules[$name] = new Schedule($this, $name, $prompt);
     }
 
-    protected function scheduleName(): string
+    protected function defaultScheduleName(): string
     {
         $name = Str::slug($this->name);
 
@@ -284,9 +284,9 @@ class Bot
     /**
      * @param  class-string  $handler
      */
-    public function withHandler(string $handler): static
+    public function handler(string $handler): static
     {
-        if ($this->registered->contains($handler)) {
+        if ($this->handlers->contains($handler)) {
             return $this;
         }
 
@@ -294,11 +294,11 @@ class Bot
             throw new InvalidBotException("Bot [{$this->name}] may not register an agent. Use [Converse::agent()] to define an agent-driven bot.");
         }
 
-        if ($this->registered->count() > ($this->agentFirst ? 1 : 0)) {
+        if ($this->handlers->count() > ($this->agentFirst ? 1 : 0)) {
             throw new InvalidBotException("Bot [{$this->name}] already has a handler.");
         }
 
-        $this->registered->push($handler);
+        $this->handlers->push($handler);
 
         $this->registerHandler($handler);
 
@@ -354,7 +354,7 @@ class Bot
             HandlesEvents::class => [RoutingSlot::Event->value, 'handle'],
             HandlesMessages::class => [Message::class, 'handleMessage'],
             HandlesMessageUpdates::class => [MessageUpdated::class, 'handleMessageUpdate'],
-            HandlesMessageDeletions::class => [MessageDeleted::class, 'handleMessageDeleted'],
+            HandlesMessageDeletions::class => [MessageDeleted::class, 'handleMessageDeletion'],
             HandlesActions::class => [Action::class, 'handleAction'],
             HandlesReactions::class => [Reaction::class, 'handleReaction'],
             HandlesCommands::class => [Command::class, 'handleCommand'],
@@ -362,11 +362,11 @@ class Bot
 
         foreach ($contracts as $contract => [$slot, $method]) {
             if (is_subclass_of($handler, $contract)) {
-                if (isset($this->handlers[$slot])) {
+                if (isset($this->slots[$slot])) {
                     throw new InvalidBotException("Bot [{$this->name}] has multiple handlers for routing slot [{$slot}].");
                 }
 
-                $this->handlers[$slot] = [$handler, $method];
+                $this->slots[$slot] = [$handler, $method];
             }
         }
     }

@@ -115,8 +115,8 @@ it('leaves a message pending when an edit lands mid-processing', function (): vo
     $store = app(ConversationStore::class);
     $message = new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, id: '10');
 
-    $store->appendUserMessage('demo', $message);
-    $store->appendUserMessage('demo', new Message($this->thread, 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
+    $store->storeUserMessage('demo', $message);
+    $store->storeUserMessage('demo', new Message($this->thread, 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
     $store->completeUserMessage('demo', $message);
 
     expect(MessageModel::query()->sole()->status)->toBe(MessageStatus::Pending);
@@ -173,7 +173,7 @@ it('records outbound messages', function (): void {
 });
 
 it('classifies outbound direct-message threads', function (): void {
-    Converse::bot('demo')->sendDirectMessage('fake', $this->user)->send('Your export is ready.');
+    Converse::bot('demo')->directMessage('fake', $this->user)->send('Your export is ready.');
 
     expect(MessageModel::query()->sole()->thread->type)->toBe(ThreadType::DirectMessage);
 });

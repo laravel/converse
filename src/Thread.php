@@ -9,23 +9,23 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use JsonSerializable;
-use Laravel\Converse\Actions\CreateAttachmentAction;
-use Laravel\Converse\Actions\CreateEphemeralMessageAction;
-use Laravel\Converse\Actions\CreateIncomingMessageAction;
-use Laravel\Converse\Actions\CreateMessageAction;
-use Laravel\Converse\Actions\CreateReactionAction;
-use Laravel\Converse\Actions\CreateSubscriptionAction;
+use Laravel\Converse\Actions\AddReactionAction;
 use Laravel\Converse\Actions\DeleteMessageAction;
-use Laravel\Converse\Actions\DeleteReactionAction;
-use Laravel\Converse\Actions\DeleteSubscriptionAction;
+use Laravel\Converse\Actions\EditMessageAction;
 use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Actions\ListMessagesAction;
 use Laravel\Converse\Actions\ListUsersAction;
+use Laravel\Converse\Actions\PromptAction;
+use Laravel\Converse\Actions\RemoveReactionAction;
 use Laravel\Converse\Actions\RequestApprovalAction;
 use Laravel\Converse\Actions\ResolveApprovalAction;
-use Laravel\Converse\Actions\UpdateMessageAction;
+use Laravel\Converse\Actions\SendAttachmentAction;
+use Laravel\Converse\Actions\SendEphemeralMessageAction;
+use Laravel\Converse\Actions\SendMessageAction;
+use Laravel\Converse\Actions\SubscribeAction;
+use Laravel\Converse\Actions\UnsubscribeAction;
 use Laravel\Converse\Actions\UpdateStatusAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
@@ -168,24 +168,24 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function send(Card|Markdown|string $content): SentMessage
     {
-        return Container::getInstance()->make(CreateMessageAction::class)->handle($this, $content);
+        return Container::getInstance()->make(SendMessageAction::class)->handle($this, $content);
     }
 
     public function prompt(string $prompt, ?string $as = null): void
     {
-        Container::getInstance()->make(CreateIncomingMessageAction::class)->handle($this, $prompt, $as);
+        Container::getInstance()->make(PromptAction::class)->handle($this, $prompt, $as);
     }
 
     public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
-        return Container::getInstance()->make(CreateAttachmentAction::class)->handle($this, $attachment, $caption);
+        return Container::getInstance()->make(SendAttachmentAction::class)->handle($this, $attachment, $caption);
     }
 
     public function sendEphemeral(Card|Markdown|string $content, User|string|null $to = null): SentMessage
     {
         $thread = $to === null ? $this : $this->withUser($to);
 
-        return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($thread, $content);
+        return Container::getInstance()->make(SendEphemeralMessageAction::class)->handle($thread, $content);
     }
 
     public function requestApproval(Approval $approval): SentMessage
@@ -208,7 +208,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function edit(string $messageId, Card|Markdown|string $content): SentMessage
     {
-        return Container::getInstance()->make(UpdateMessageAction::class)->handle($this, $messageId, $content);
+        return Container::getInstance()->make(EditMessageAction::class)->handle($this, $messageId, $content);
     }
 
     public function delete(string $messageId): void
@@ -216,24 +216,24 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         Container::getInstance()->make(DeleteMessageAction::class)->handle($this, $messageId);
     }
 
-    public function react(string $messageId, Emoji|string $emoji): void
+    public function addReaction(string $messageId, Emoji|string $emoji): void
     {
-        Container::getInstance()->make(CreateReactionAction::class)->handle($this, $messageId, $emoji);
+        Container::getInstance()->make(AddReactionAction::class)->handle($this, $messageId, $emoji);
     }
 
     public function removeReaction(string $messageId, Emoji|string $emoji): void
     {
-        Container::getInstance()->make(DeleteReactionAction::class)->handle($this, $messageId, $emoji);
+        Container::getInstance()->make(RemoveReactionAction::class)->handle($this, $messageId, $emoji);
     }
 
     public function subscribe(): void
     {
-        Container::getInstance()->make(CreateSubscriptionAction::class)->handle($this);
+        Container::getInstance()->make(SubscribeAction::class)->handle($this);
     }
 
     public function unsubscribe(): void
     {
-        Container::getInstance()->make(DeleteSubscriptionAction::class)->handle($this);
+        Container::getInstance()->make(UnsubscribeAction::class)->handle($this);
     }
 
     public function isSubscribed(): bool
@@ -243,7 +243,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function startedByBot(): bool
     {
-        return $this->bot !== null && $this->conversations()->startedThread($this->bot, $this);
+        return $this->bot !== null && $this->conversations()->hasStartedThread($this->bot, $this);
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed
@@ -300,7 +300,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return $this->driver()->mention($user);
     }
 
-    public function userInfo(User|string $user): ?User
+    public function getUser(User|string $user): ?User
     {
         return Container::getInstance()->make(GetUserAction::class)->handle($this, $user);
     }

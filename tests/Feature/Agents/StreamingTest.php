@@ -33,7 +33,7 @@ it('tells the thread which tool the agent is running', function (): void {
         isDirectMessage: true,
     ));
 
-    expect(collect($this->converse->typings())->pluck('status')->all())
+    expect(collect($this->converse->statuses())->pluck('status')->all())
         ->toBe([null, 'Running deleteDeployment...', ThreadStatus::Idle]);
 
     $this->converse->assertSent('Deployment deleted.');

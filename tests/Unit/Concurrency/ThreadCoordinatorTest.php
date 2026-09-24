@@ -135,7 +135,7 @@ it('counts arrivals on a cache store that returns numerics as strings', function
     $coordination->markArrival('demo', $thread);
     $coordination->markScheduled('demo', $thread, 0);
 
-    expect($coordination->scheduled('demo', $thread))->toBeTrue()
+    expect($coordination->isScheduled('demo', $thread))->toBeTrue()
         ->and($coordination->arrivals('demo', $thread))->toBe(1)
         ->and($coordination->scheduledArrivals('demo', $thread))->toBe(1);
 

@@ -76,7 +76,7 @@ it('starts a conversation from a click when none exists yet', function (): void 
 });
 
 it('prefers a registered action handler over the agent', function (): void {
-    Converse::agent('support', MemoryAgent::class)->withHandler(CardActionHandler::class)->connection('telegram');
+    Converse::agent('support', MemoryAgent::class)->handler(CardActionHandler::class)->connection('telegram');
 
     Converse::incoming('support', new Action(new Thread('telegram', 'C1', 'T1'), 'approve-refund', new User('U1')));
 

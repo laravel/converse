@@ -22,7 +22,7 @@ interface ConversationStore
 
     public function isSubscribed(Thread $thread, ?string $bot = null): bool;
 
-    public function startedThread(string $bot, Thread $thread): bool;
+    public function hasStartedThread(string $bot, Thread $thread): bool;
 
     /**
      * @return array<string, mixed>
@@ -37,7 +37,7 @@ interface ConversationStore
 
     public function putAgentConversation(string $bot, Thread $thread, string $conversationId): void;
 
-    public function appendUserMessage(string $bot, Message $message): bool;
+    public function storeUserMessage(string $bot, Message $message): bool;
 
     public function storeCommand(string $bot, Command $command): void;
 

@@ -207,13 +207,13 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $sent = $thread->send('Working on it...');
         $steps = ['sent'];
 
-        if ($thread->supports(Capability::CreateReaction)) {
-            $sent->react(Emoji::Eyes);
+        if ($thread->supports(Capability::AddReaction)) {
+            $sent->addReaction(Emoji::Eyes);
 
             $steps[] = 'reacted to';
         }
 
-        if ($thread->supports(Capability::UpdateMessage)) {
+        if ($thread->supports(Capability::EditMessage)) {
             $sent->edit('All done! Deleting this message next.');
 
             $steps[] = 'edited';
@@ -234,7 +234,7 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
     protected function emoji(Thread $thread): void
     {
-        if (! $thread->supports(Capability::CreateReaction)) {
+        if (! $thread->supports(Capability::AddReaction)) {
             $thread->send('This platform does not accept reactions.');
 
             return;
@@ -242,8 +242,8 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $sent = $thread->send('React target. Add a thumbs up to trigger the reaction handler.');
 
-        $sent->react(Emoji::Rocket);
-        $sent->react(':unicorn_face:');
+        $sent->addReaction(Emoji::Rocket);
+        $sent->addReaction(':unicorn_face:');
 
         $thread->send(sprintf(
             'Slack sees [%s] and Telegram sees [%s].',
@@ -341,14 +341,14 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
     {
         $thread = $command->thread();
 
-        if (! $thread->supports(Capability::CreateDirectMessage)) {
+        if (! $thread->supports(Capability::OpenDirectMessage)) {
             $thread->send('This platform does not support opening direct messages.');
 
             return;
         }
 
         Converse::bot('knowledge')
-            ->sendDirectMessage($command->thread()->connection(), $command->user())
+            ->directMessage($command->thread()->connection(), $command->user())
             ->send('This arrived as a direct message opened from your user record.');
     }
 

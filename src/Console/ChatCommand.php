@@ -45,7 +45,7 @@ class ChatCommand extends Command
         $connection = (string) $this->option('connection');
 
         try {
-            $driver = $registrar->connectionFor($bot, $connection);
+            $driver = $registrar->driverFor($bot, $connection);
         } catch (ConverseException $converseException) {
             $this->components->error($converseException->getMessage());
 

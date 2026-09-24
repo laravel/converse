@@ -20,15 +20,15 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
-use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
@@ -44,7 +44,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsGetAttachments, SupportsGetChannels, SupportsUpdateMessages, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsGetAttachments, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     use RendersApprovalCards;
 
@@ -177,7 +177,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         }
     }
 
-    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $field = match ($attachment->type()) {
             AttachmentType::Image => 'photo',
@@ -318,7 +318,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         );
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
             if ($content instanceof Card && ! array_key_exists('telegram', $content->raw())) {
@@ -358,12 +358,12 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         );
     }
 
-    public function createDirectMessage(string $recipient): Thread
+    public function openDirectMessage(string $recipient): Thread
     {
         return new Thread($this->connection(), $recipient, directMessage: true);
     }
 
-    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
+    public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $messageId, $content): SentMessage {
             $target = ['chat_id' => $thread->channel()->id(), 'message_id' => (int) $messageId];
@@ -394,7 +394,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         ]);
     }
 
-    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
             'chat_id' => $thread->channel()->id(),
@@ -403,7 +403,7 @@ class TelegramDriver extends Driver implements SupportsCreateAttachments, Suppor
         ]);
     }
 
-    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->api('setMessageReaction', [
             'chat_id' => $thread->channel()->id(),

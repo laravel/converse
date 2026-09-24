@@ -98,7 +98,7 @@ it('refuses a destination it cannot resolve', function (): void {
 })->throws('Unable to resolve [#nowhere] on the [slack] connection.');
 
 it('delivers a scheduled prompt as a direct message', function (): void {
-    $this->fake->withUserInfo(new User('U1', 'Nuno', 'nunomaduro'));
+    $this->fake->withUsers(new User('U1', 'Nuno', 'nunomaduro'));
 
     $this->bot->schedule('Nudge them.', 'nudge')->in('slack', '@nunomaduro')->daily();
 
@@ -114,12 +114,12 @@ it('refuses a direct message recipient it cannot resolve', function (): void {
 })->throws('Unable to resolve [@stranger] on the [telegram] connection.');
 
 it('opens a direct message channel once and reuses it', function (): void {
-    $this->fake->withUserInfo(new User('U1', 'Nuno', 'nunomaduro'));
+    $this->fake->withUsers(new User('U1', 'Nuno', 'nunomaduro'));
 
     $this->bot->schedule('Nudge them.', 'nudge')->in('slack', '@nunomaduro')->daily();
     $this->bot->schedule('Remind them.', 'remind')->in('slack', '@nunomaduro')->daily();
 
-    $expected = new Thread('slack', $this->fake->createDirectMessage('U1')->channel()->id())->encode();
+    $expected = new Thread('slack', $this->fake->openDirectMessage('U1')->channel()->id())->encode();
 
     fire('nudge');
     fire('remind');

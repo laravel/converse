@@ -12,7 +12,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
-use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 
@@ -20,7 +20,7 @@ trait RendersApprovalCards
 {
     public function requestApproval(Thread $thread, Approval $approval): SentMessage
     {
-        return $this->createMessage($thread, $this->approvalCard($approval));
+        return $this->sendMessage($thread, $this->approvalCard($approval));
     }
 
     /**
@@ -32,11 +32,11 @@ trait RendersApprovalCards
 
         $driver = $this;
 
-        if ($driver instanceof SupportsUpdateMessages) {
-            return $driver->updateMessage($thread, $request->id(), $card);
+        if ($driver instanceof SupportsEditMessages) {
+            return $driver->editMessage($thread, $request->id(), $card);
         }
 
-        return $this->createMessage($thread, $card);
+        return $this->sendMessage($thread, $card);
     }
 
     protected function approvalCard(Approval $approval): Card

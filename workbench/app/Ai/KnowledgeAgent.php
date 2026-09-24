@@ -10,8 +10,8 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
-use Laravel\Converse\Ai\Tools\CreateMessage;
-use Laravel\Converse\Ai\Tools\CreateReaction;
+use Laravel\Converse\Ai\Tools\AddReaction;
+use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Primitives\Tool;
@@ -51,8 +51,8 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
         return [
             ...array_map(fn (array $payload): Tool => Tool::from($client, $payload), static::discover()),
             ...Converse::tools()->threadContext(),
-            new CreateMessage()->withoutApproval(),
-            new CreateReaction()->withoutApproval(),
+            new SendMessage()->withoutApproval(),
+            new AddReaction()->withoutApproval(),
         ];
     }
 

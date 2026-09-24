@@ -42,15 +42,15 @@ it('returns the existing agent bot when it is registered again identically', fun
 });
 
 it('returns the existing agent bot when the same handler is attached again', function (): void {
-    $bot = Converse::agent('support', SupportAgent::class)->withHandler(MessageHandler::class)->connection('telegram');
+    $bot = Converse::agent('support', SupportAgent::class)->handler(MessageHandler::class)->connection('telegram');
 
-    expect(Converse::agent('support', SupportAgent::class)->withHandler(MessageHandler::class))->toBe($bot);
+    expect(Converse::agent('support', SupportAgent::class)->handler(MessageHandler::class))->toBe($bot);
 });
 
 it('rejects a second handler on an agent bot', function (): void {
     Converse::agent('support', SupportAgent::class)
-        ->withHandler(MessageHandler::class)
-        ->withHandler(ReactionHandler::class);
+        ->handler(MessageHandler::class)
+        ->handler(ReactionHandler::class);
 })->throws(InvalidBotException::class, 'already has a handler');
 
 it('rejects a different agent for an existing bot', function (): void {
@@ -59,7 +59,7 @@ it('rejects a different agent for an existing bot', function (): void {
 })->throws(InvalidBotException::class, 'already been registered with a different handler');
 
 it('rejects an agent attached to an agent bot as its handler', function (): void {
-    Converse::agent('support', SupportAgent::class)->withHandler(MemoryAgent::class);
+    Converse::agent('support', SupportAgent::class)->handler(MemoryAgent::class);
 })->throws(InvalidBotException::class, 'may not register an agent');
 
 it('throws when the resolver hands back something that is not an agent', function (): void {

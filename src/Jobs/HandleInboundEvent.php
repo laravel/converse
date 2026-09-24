@@ -60,7 +60,7 @@ class HandleInboundEvent implements ShouldQueue
     {
         $bot = $registrar->registered($this->bot);
 
-        $driver = $registrar->connectionFor($this->bot, $this->chatConnection);
+        $driver = $registrar->driverFor($this->bot, $this->chatConnection);
 
         $deadline = microtime(true) + max(1.0, $this->timeout / 2);
 

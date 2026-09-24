@@ -43,7 +43,7 @@ class BotListCommand extends Command
 
     protected function handlers(Bot $bot): string
     {
-        $handlers = $bot->registered()
+        $handlers = $bot->handlers()
             ->map(fn (string|Closure $handler): string => $handler instanceof Closure ? 'Closure' : $handler)
             ->implode(', ');
 

@@ -32,7 +32,7 @@ it('sends plain strings without a Telegram parse mode', function (): void {
 
     $thread = new Thread('telegram', '12345');
 
-    $sent = $this->driver->createMessage($thread, 'Hello there.');
+    $sent = $this->driver->sendMessage($thread, 'Hello there.');
 
     expect($sent->id())->toBe('7');
 
@@ -45,7 +45,7 @@ it('sends plain strings without a Telegram parse mode', function (): void {
 it('opens a direct message thread without making an api request', function (): void {
     Http::fake();
 
-    $thread = Converse::sendDirectMessage('telegram', '12345');
+    $thread = Converse::directMessage('telegram', '12345');
 
     expect($thread->channel()->id())->toBe('12345')
         ->and($thread->id())->toBeNull()
@@ -57,7 +57,7 @@ it('opens a direct message thread without making an api request', function (): v
 it('types a driver opened direct message thread as a direct message', function (): void {
     Http::fake();
 
-    expect($this->driver->createDirectMessage('12345')->isDirectMessage())->toBeTrue();
+    expect($this->driver->openDirectMessage('12345')->isDirectMessage())->toBeTrue();
 
     Http::assertNothingSent();
 });
@@ -68,7 +68,7 @@ it('does not retry unrelated Telegram API errors as plain text', function (): vo
         'description' => 'Too Many Requests: retry after 5',
     ], 429)]);
 
-    expect(fn () => $this->driver->createMessage(new Thread('telegram', '12345'), Card::make('Busy')))
+    expect(fn () => $this->driver->sendMessage(new Thread('telegram', '12345'), Card::make('Busy')))
         ->toThrow(DriverRequestException::class);
 
     Http::assertSentCount(1);
@@ -81,7 +81,7 @@ it('falls back to plain text when Telegram rejects formatted content', function 
             ->push(['ok' => true, 'result' => ['message_id' => 8]]),
     ]);
 
-    $sent = $this->driver->createMessage(new Thread('telegram', '12345'), Markdown::make('broken **markdown**'));
+    $sent = $this->driver->sendMessage(new Thread('telegram', '12345'), Markdown::make('broken **markdown**'));
 
     expect($sent->id())->toBe('8');
 
@@ -94,7 +94,7 @@ it('falls back to plain text when Telegram rejects formatted content', function 
 it('renders cards as inline keyboards', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
 
-    $this->driver->createMessage(
+    $this->driver->sendMessage(
         new Thread('telegram', '12345'),
         Card::make('Hi')->withChildren(Actions::make(Button::make('go')->withLabel('Go'))),
     );
@@ -111,7 +111,7 @@ it('falls back to regular Telegram cards when rich messages are unavailable', fu
             ->push(['ok' => true, 'result' => ['message_id' => 9]]),
     ]);
 
-    $sent = $this->driver->createMessage(
+    $sent = $this->driver->sendMessage(
         new Thread('telegram', '12345'),
         Card::make('Hi')->withChildren(Actions::make(Button::make('go')->withLabel('Go'))),
     );
@@ -129,7 +129,7 @@ it('edits Telegram cards as rich messages', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
     $message = new SentMessage(new Thread('telegram', '12345'), '9');
 
-    $this->driver->updateMessage($message->thread(), $message->id(), Card::make('Resolved'));
+    $this->driver->editMessage($message->thread(), $message->id(), Card::make('Resolved'));
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && $request['rich_message']['html'] === '<h1>Resolved</h1>'
@@ -139,7 +139,7 @@ it('edits Telegram cards as rich messages', function (): void {
 it('escapes dynamic Telegram card content', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 10]])]);
 
-    $this->driver->createMessage(
+    $this->driver->sendMessage(
         new Thread('telegram', '12345'),
         Card::make('R&D <review>')->withChildren(Fields::make(Field::make('Owner', 'Jane & John'))),
     );
@@ -155,7 +155,7 @@ it('falls back from Telegram card HTML without exposing tags', function (): void
             ->push(['ok' => true, 'result' => ['message_id' => 11]]),
     ]);
 
-    $this->driver->createMessage(new Thread('telegram', '12345'), Card::make('Review')->withChildren(Text::make('**Important**')));
+    $this->driver->sendMessage(new Thread('telegram', '12345'), Card::make('Review')->withChildren(Text::make('**Important**')));
 
     Http::assertSent(fn ($request): bool => isset($request['text'])
         && $request['text'] === "Review\n\nImportant"
@@ -170,7 +170,7 @@ it('does not let raw Telegram cards override transport routing', function (): vo
         'message_thread_id' => 99,
     ]);
 
-    $this->driver->createMessage(new Thread('telegram', '12345'), $card);
+    $this->driver->sendMessage(new Thread('telegram', '12345'), $card);
 
     Http::assertSent(fn ($request): bool => $request['chat_id'] === '12345'
         && ! isset($request['message_thread_id']));
@@ -179,7 +179,7 @@ it('does not let raw Telegram cards override transport routing', function (): vo
 it('reacts with unicode emoji', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
 
-    $this->driver->createReaction(new Thread('telegram', '99'), '5', Emoji::ThumbsUp);
+    $this->driver->addReaction(new Thread('telegram', '99'), '5', Emoji::ThumbsUp);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'setMessageReaction')
         && $request['reaction'] === [['type' => 'emoji', 'emoji' => '👍']]);
@@ -190,7 +190,7 @@ it('deletes messages and removes Telegram reactions', function (): void {
     $message = new SentMessage(new Thread('telegram', '99'), '5');
 
     $this->driver->deleteMessage($message->thread(), $message->id());
-    $this->driver->deleteReaction($message->thread(), $message->id(), Emoji::ThumbsUp);
+    $this->driver->removeReaction($message->thread(), $message->id(), Emoji::ThumbsUp);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'deleteMessage')
         && $request['chat_id'] === '99'
@@ -220,7 +220,7 @@ it('never repeats the bot token back when the transport fails', function (Throwa
     Http::fake(fn (): never => throw $failure);
 
     try {
-        Converse::connection('telegram')->createMessage(new Thread('telegram', '999'), 'hi');
+        Converse::connection('telegram')->sendMessage(new Thread('telegram', '999'), 'hi');
     } catch (Throwable $throwable) {
         expect($throwable->getMessage())->not->toContain('test-token')
             ->and($throwable->getMessage())->toContain('[redacted]')
@@ -241,7 +241,7 @@ it('never repeats the bot token back when the transport fails', function (Throwa
 it('edits plain text in place', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['message_id' => 9]])]);
 
-    $this->driver->updateMessage(new Thread('telegram', '12345'), '9', 'Resolved.');
+    $this->driver->editMessage(new Thread('telegram', '12345'), '9', 'Resolved.');
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && $request['text'] === 'Resolved.'
@@ -252,13 +252,13 @@ it('edits plain text in place', function (): void {
 it('surfaces an edit Telegram refused for its own reasons', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: message to edit not found'], 400)]);
 
-    $this->driver->updateMessage(new Thread('telegram', '12345'), '9', Card::make('Resolved'));
+    $this->driver->editMessage(new Thread('telegram', '12345'), '9', Card::make('Resolved'));
 })->throws(DriverRequestException::class, 'message to edit not found');
 
 it('surfaces a send Telegram refused for a reason other than markdown', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'Bad Request: chat not found'], 400)]);
 
-    $this->driver->createMessage(new Thread('telegram', '12345'), Markdown::make('**Ship it**'));
+    $this->driver->sendMessage(new Thread('telegram', '12345'), Markdown::make('**Ship it**'));
 })->throws(DriverRequestException::class, 'chat not found');
 
 it('edits a Telegram card as plain text when rich messages are unsupported', function (): void {
@@ -268,7 +268,7 @@ it('edits a Telegram card as plain text when rich messages are unsupported', fun
             ->push(['ok' => true, 'result' => ['message_id' => 9]]),
     ]);
 
-    $this->driver->updateMessage(new Thread('telegram', '12345'), '9', Card::make('Resolved'));
+    $this->driver->editMessage(new Thread('telegram', '12345'), '9', Card::make('Resolved'));
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/editMessageText')
         && ($request['text'] ?? null) === '<b>Resolved</b>'

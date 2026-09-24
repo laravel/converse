@@ -35,14 +35,14 @@ class ScheduleRegistrar
         return $this->bots->registered($bot)->schedules()->keys();
     }
 
-    public function enabled(): bool
+    public function isEnabled(): bool
     {
         return config()->boolean('converse.schedules.enabled', true);
     }
 
     public function register(LaravelSchedule $schedule): void
     {
-        if (! $this->enabled()) {
+        if (! $this->isEnabled()) {
             return;
         }
 
@@ -53,7 +53,7 @@ class ScheduleRegistrar
 
     public function validate(): void
     {
-        if (! $this->enabled()) {
+        if (! $this->isEnabled()) {
             return;
         }
 

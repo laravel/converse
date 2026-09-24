@@ -218,7 +218,7 @@ it('escapes mrkdwn control sequences in card subtitles and fields', function ():
 });
 
 it('renders card text verbatim once it opts into raw mrkdwn', function (): void {
-    $text = BlockKitRenderer::render(Card::make()->withChildren(Text::make('Ping <@U0001> about **this**')->raw()))['blocks'][0]['text']['text'];
+    $text = BlockKitRenderer::render(Card::make()->withChildren(Text::make('Ping <@U0001> about **this**')->asRaw()))['blocks'][0]['text']['text'];
 
     expect($text)->toBe('Ping <@U0001> about *this*');
 });

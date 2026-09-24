@@ -21,7 +21,7 @@ it('rejects a card link URL that is not absolute HTTP', function (): void {
 it('derives a new text block instead of rewriting the one it was given', function (): void {
     $text = Text::make('**Order #1042**');
 
-    $derived = $text->raw();
+    $derived = $text->asRaw();
 
     expect($text->isRaw())->toBeFalse()
         ->and($derived)->not->toBe($text)

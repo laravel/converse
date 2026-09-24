@@ -84,7 +84,7 @@ it('suppresses delivery when the agent reports nothing', function (): void {
 
     $this->fake->assertNothingSent();
 
-    expect($this->fake->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+    expect($this->fake->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('delivers a scheduled report that merely quotes the silence marker', function (): void {

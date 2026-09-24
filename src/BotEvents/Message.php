@@ -212,9 +212,9 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $message;
     }
 
-    public function react(Emoji|string $emoji): void
+    public function addReaction(Emoji|string $emoji): void
     {
-        $this->thread->react($this->id ?? throw new InvalidIdentifierException('Cannot reference a message without an ID.'), $emoji);
+        $this->thread->addReaction($this->id ?? throw new InvalidIdentifierException('Cannot reference a message without an ID.'), $emoji);
     }
 
     public function removeReaction(Emoji|string $emoji): void

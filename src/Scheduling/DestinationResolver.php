@@ -45,7 +45,7 @@ class DestinationResolver
             return Thread::decode($cached, $user, directMessage: true, bot: $bot->name());
         }
 
-        $thread = $bot->sendDirectMessage($connection, $user);
+        $thread = $bot->directMessage($connection, $user);
 
         $this->coordinator->store()->put($key, $thread->encode(), $this->seconds());
 
@@ -80,14 +80,14 @@ class DestinationResolver
 
     protected function find(Bot $bot, string $connection, string $name): ?Thread
     {
-        $driver = $this->registrar->connectionFor($bot->name(), $connection);
+        $driver = $this->registrar->driverFor($bot->name(), $connection);
 
         return $driver instanceof SupportsFindChannels ? $driver->findChannel($name) : null;
     }
 
     protected function findUser(Bot $bot, string $connection, string $username): ?User
     {
-        $driver = $this->registrar->connectionFor($bot->name(), $connection);
+        $driver = $this->registrar->driverFor($bot->name(), $connection);
 
         if (! $driver instanceof SupportsFindUsers) {
             throw new UnsupportedCapabilityException(sprintf(
