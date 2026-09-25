@@ -39,7 +39,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                                     return (
                                                         <div
                                                             key={index}
-                                                            className="prose prose-sm max-w-none dark:prose-invert"
+                                                            className="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-neutral-100 [&_code]:px-1 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-neutral-100 [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5 dark:[&_code]:bg-neutral-800 dark:[&_pre]:bg-neutral-800"
                                                             dangerouslySetInnerHTML={{ __html: renderStreamingMarkdown(part.text) }}
                                                         />
                                                     );

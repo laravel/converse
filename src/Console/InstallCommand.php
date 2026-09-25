@@ -9,6 +9,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Process;
+use Laravel\Ai\AiServiceProvider;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
 use function Laravel\Prompts\confirm;
@@ -34,7 +35,10 @@ class InstallCommand extends Command
 
     public function handle(Filesystem $files): int
     {
-        $this->call('vendor:publish', ['--tag' => ['converse-config', 'converse-bots', 'converse-migrations']]);
+        $this->call('vendor:publish', ['--tag' => ['converse-config', 'converse-bots']]);
+
+        $this->publishMigration($files, 'create_converse_tables', ['--tag' => 'converse-migrations']);
+        $this->publishMigration($files, 'create_agent_conversations_table', ['--provider' => AiServiceProvider::class]);
 
         $this->installBot($files);
 
@@ -52,6 +56,18 @@ class InstallCommand extends Command
         }
 
         return static::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, string>  $options
+     */
+    protected function publishMigration(Filesystem $files, string $name, array $options): void
+    {
+        if ($files->glob(database_path("migrations/*_{$name}.php")) !== []) {
+            return;
+        }
+
+        $this->call('vendor:publish', $options);
     }
 
     protected function installBot(Filesystem $files): void

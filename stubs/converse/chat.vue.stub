@@ -45,7 +45,7 @@ const { draft, submit } = useChatComposer(store, { beginTurn });
                         <p v-if="isAwaitingContent(message)" class="text-neutral-500">Thinking…</p>
 
                         <template v-for="(part, index) in message.parts" :key="index">
-                            <div v-if="part.type === 'text' && part.text" class="prose prose-sm max-w-none dark:prose-invert" v-html="renderStreamingMarkdown(part.text)" />
+                            <div v-if="part.type === 'text' && part.text" class="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-neutral-100 [&_code]:px-1 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-neutral-100 [&_pre]:p-3 [&_ul]:list-disc [&_ul]:pl-5 dark:[&_code]:bg-neutral-800 dark:[&_pre]:bg-neutral-800" v-html="renderStreamingMarkdown(part.text)" />
 
                             <div v-else-if="part.type === 'dynamic-tool'" class="rounded-lg border border-neutral-200 px-3 py-2 font-mono text-xs dark:border-neutral-800">
                                 {{ part.toolName }}: {{ part.state }}

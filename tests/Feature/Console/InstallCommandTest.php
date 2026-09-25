@@ -23,10 +23,13 @@ afterEach(function (): void {
         base_path('bun.lock'),
         base_path('package-lock.json'),
         config_path('converse.php'),
+        config_path('ai.php'),
         ...File::glob(database_path('migrations/*_create_converse_tables.php')),
+        ...File::glob(database_path('migrations/*_create_agent_conversations_table.php')),
     ]);
 
     File::deleteDirectory(app_path('Bots'));
+    File::deleteDirectory(base_path('stubs'));
     File::deleteDirectory(resource_path('js'));
 });
 
@@ -51,6 +54,7 @@ it('publishes Converse, registers an assistant bot on the web connection and sca
 
     expect(File::exists(config_path('converse.php')))->toBeTrue()
         ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->not->toBeEmpty()
+        ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->not->toBeEmpty()
         ->and(File::get(app_path('Bots/Assistant.php')))->toContain('class Assistant implements HandlesMentions')
         ->and(File::get(base_path('routes/bot.php')))->toContain("Converse::bot('assistant', \\App\\Bots\\Assistant::class)->connection('web');")
         ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain("from '@laravel/converse-vue'")
@@ -132,6 +136,7 @@ it('leaves an existing page, bot and routes alone when run again', function (): 
     install(node: false);
 
     File::put(resource_path('js/pages/Chat.vue'), 'customised');
+    $this->travel(5)->seconds();
 
     $this->artisan('converse:install')
         ->expectsOutputToContain('A chat page already exists')
@@ -140,6 +145,8 @@ it('leaves an existing page, bot and routes alone when run again', function (): 
         ->assertSuccessful();
 
     expect(File::get(resource_path('js/pages/Chat.vue')))->toBe('customised')
+        ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->toHaveCount(1)
+        ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toHaveCount(1)
         ->and(substr_count(File::get(base_path('routes/bot.php')), "'assistant'"))->toBe(1)
         ->and(substr_count(File::get(base_path('routes/web.php')), 'Converse::chat('))->toBe(1);
 });
