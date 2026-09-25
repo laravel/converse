@@ -244,3 +244,20 @@ it('prunes the events of runs that finished before the retention period', functi
     expect(RunEvent::query()->pluck('run_id')->sort()->values()->all())->toBe(['run-live', 'run-recent'])
         ->and(Run::query()->count())->toBe(3);
 });
+
+it('prunes the events of runs abandoned before the retention period', function (): void {
+    $runs = app(RunStore::class);
+
+    Date::setTestNow(now()->subDays(40));
+    $runs->claim(new Thread('web', 'user:1', 'abandoned', directMessage: true, bot: 'demo'), 'run-abandoned', 30);
+    $runs->append('run-abandoned', [['type' => 'RUN_STARTED']]);
+    Date::setTestNow(now()->addDays(38));
+    $runs->claim(new Thread('web', 'user:1', 'stale', directMessage: true, bot: 'demo'), 'run-stale', 30);
+    $runs->append('run-stale', [['type' => 'RUN_STARTED']]);
+    Date::setTestNow();
+
+    $this->artisan('model:prune', ['--model' => [RunEvent::class]]);
+
+    expect(RunEvent::query()->pluck('run_id')->all())->toBe(['run-stale'])
+        ->and(Run::query()->whereNull('finished_at')->count())->toBe(2);
+});

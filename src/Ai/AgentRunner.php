@@ -12,9 +12,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Files\File;
-use Laravel\Ai\Middleware\RememberConversation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Converse\Approval;
@@ -149,7 +147,7 @@ class AgentRunner
         $message = $continuation->message();
         $agent = $this->agentFor($bot, $message, $thread);
 
-        if (! static::remembersConversations($agent)) {
+        if (! AgentResolver::remembers($agent)) {
             $thread->sendEphemeral('This agent cannot resume approval requests.');
 
             return;
@@ -190,14 +188,6 @@ class AgentRunner
     }
 
     /**
-     * @phpstan-assert-if-true RemembersConversations $agent
-     */
-    public static function remembersConversations(Agent $agent): bool
-    {
-        return RememberConversation::appliesTo($agent);
-    }
-
-    /**
      * @param  Collection<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
@@ -217,7 +207,7 @@ class AgentRunner
 
     protected function resume(Agent $agent, string $bot, Thread $thread): void
     {
-        if (! static::remembersConversations($agent)) {
+        if (! AgentResolver::remembers($agent)) {
             return;
         }
 

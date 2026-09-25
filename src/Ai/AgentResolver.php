@@ -7,9 +7,12 @@ namespace Laravel\Converse\Ai;
 use Illuminate\Container\Container;
 use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsTrait;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
+use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Middleware\RememberConversation;
+use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
@@ -49,6 +52,8 @@ class AgentResolver
 
     /**
      * @param  Agent|class-string<Agent>  $agent
+     *
+     * @phpstan-assert-if-true RemembersConversations|class-string<RemembersConversations> $agent
      */
     public static function remembers(Agent|string $agent): bool
     {
@@ -58,6 +63,15 @@ class AgentResolver
 
         return is_subclass_of($agent, RemembersConversations::class)
             || in_array(RemembersConversationsTrait::class, class_uses_recursive($agent));
+    }
+
+    public static function newestStoredMessage(AiConversationStore $store, string $conversationId): ?StoredMessage
+    {
+        if (! $store instanceof PaginatesConversations) {
+            return null;
+        }
+
+        return collect($store->paginateConversationMessages($conversationId, 1)->items())->first();
     }
 
     protected function withConverseTools(Agent $agent, Bot $bot): Agent
@@ -78,7 +92,7 @@ class AgentResolver
 
             return [
                 ...$declared,
-                ...$toolset->reject(static fn (Tool $tool): bool => in_array(ToolNameResolver::resolve($tool), $names, true)),
+                ...$toolset->reject(static fn (Tool $tool): bool => in_array(ToolNameResolver::resolve($tool), $names)),
             ];
         });
 

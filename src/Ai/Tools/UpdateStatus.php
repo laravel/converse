@@ -9,10 +9,11 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class UpdateStatus implements Tool
+class UpdateStatus implements RequiresCapability, Tool
 {
     use InteractsWithAgentContext;
 
@@ -21,13 +22,18 @@ class UpdateStatus implements Tool
         return 'Show a typing indicator in the active thread. Converse already keeps the indicator alive for the whole run, so use this only to describe the current step.';
     }
 
+    public function capability(): Capability
+    {
+        return Capability::UpdateStatus;
+    }
+
     public function handle(Request $request): string
     {
         $request->validate(['status' => ['nullable', 'string', 'max:100']]);
 
         $thread = $this->thread();
 
-        if (! $thread->supports(Capability::UpdateStatus)) {
+        if (! $thread->supports($this->capability())) {
             return 'The active platform does not support typing indicators.';
         }
 

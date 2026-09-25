@@ -15,6 +15,7 @@ use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Storage\StoredMessage;
+use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -49,9 +50,7 @@ class WebTranscript
         $stored = $this->storedAgentMessages($agentConversation, static::MAX_MESSAGES);
 
         return [
-            'messages' => array_values($this->mergedMessages($thread, $stored, static::MAX_MESSAGES)
-                ->flatMap(fn (StoredMessage|Message $message): array => $this->clientMessages($message))
-                ->all()),
+            'messages' => $this->mergedClientMessages($thread, $stored),
             'interrupts' => AgentUserInteraction::toClientState($this->conversationMessages($stored))['interrupts'],
         ];
     }
@@ -76,7 +75,7 @@ class WebTranscript
             return $this->newestHandlerUserMessageId($thread);
         }
 
-        $newest = $this->mergedMessages($thread, $this->storedAgentMessages($this->agentConversation($thread), 1), 1)->first();
+        $newest = $this->mergedMessages($thread, $this->newestStoredAgentMessages($thread), 1)->first();
 
         return match (true) {
             $newest instanceof StoredMessage => $newest->role === 'user' ? $newest->id : null,
@@ -90,6 +89,20 @@ class WebTranscript
      */
     public function pendingApprovalIds(Thread $thread): ?array
     {
+        $pending = $this->pendingApprovals($thread);
+
+        if ($pending === null) {
+            return null;
+        }
+
+        return array_map(fn (PendingApproval $approval): string => $approval->id, $pending);
+    }
+
+    /**
+     * @return list<PendingApproval>|null
+     */
+    public function pendingApprovals(Thread $thread): ?array
+    {
         if (! $this->agentConversations instanceof ResolvesPendingApprovals) {
             return null;
         }
@@ -100,19 +113,7 @@ class WebTranscript
             return [];
         }
 
-        return array_map(
-            fn (PendingApproval $approval): string => $approval->id,
-            $this->agentConversations->pendingApprovalsFor($agentConversation),
-        );
-    }
-
-    public static function newestStoredMessage(AiConversationStore $store, string $conversationId): ?StoredMessage
-    {
-        if (! $store instanceof PaginatesConversations) {
-            return null;
-        }
-
-        return collect($store->paginateConversationMessages($conversationId, 1)->items())->first();
+        return $this->agentConversations->pendingApprovalsFor($agentConversation);
     }
 
     protected function newestHandlerUserMessageId(Thread $thread): ?string
@@ -152,13 +153,24 @@ class WebTranscript
 
     /**
      * @param  array<int, StoredMessage>  $stored
+     * @return list<array<string, mixed>>
+     */
+    protected function mergedClientMessages(Thread $thread, array $stored): array
+    {
+        return array_values($this->mergedMessages($thread, $stored, static::MAX_MESSAGES)
+            ->flatMap(fn (StoredMessage|Message $message): array => $this->clientMessages($message))
+            ->all());
+    }
+
+    /**
+     * @param  array<int, StoredMessage>  $stored
      * @return Collection<int, StoredMessage|Message>
      */
     protected function mergedMessages(Thread $thread, array $stored, int $limit): Collection
     {
         return collect($stored)
             ->concat($this->conversations->messages($thread, $thread->bot(), $limit)->reverse()->values())
-            ->sortBy(fn (StoredMessage|Message $message, int $position): array => [$this->timestamp($message), $position])
+            ->sortBy(fn (StoredMessage|Message $message): string => $this->timestamp($message))
             ->take(-$limit)
             ->values();
     }
@@ -185,6 +197,22 @@ class WebTranscript
             fn (array $clientMessage): array => $clientMessage + $createdAt,
             AgentUserInteraction::toClientState($this->conversationMessages([$message]))['messages'],
         );
+    }
+
+    /**
+     * @return array<int, StoredMessage>
+     */
+    protected function newestStoredAgentMessages(Thread $thread): array
+    {
+        $agentConversation = $this->agentConversation($thread);
+
+        if ($agentConversation === null) {
+            return [];
+        }
+
+        $newest = AgentResolver::newestStoredMessage($this->agentConversations, $agentConversation);
+
+        return $newest instanceof StoredMessage ? [$newest] : [];
     }
 
     /**

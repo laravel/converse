@@ -18,7 +18,6 @@ use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
-use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnEvents;
@@ -139,7 +138,7 @@ class AgentTurn implements Turn
      */
     protected function remembersConversations(): bool
     {
-        return AgentRunner::remembersConversations($this->agent);
+        return AgentResolver::remembers($this->agent);
     }
 
     protected function mappedConversation(): ?string
@@ -175,7 +174,7 @@ class AgentTurn implements Turn
 
     protected function unansweredPrompt(string $conversationId, UserMessage $message): ?string
     {
-        $newest = WebTranscript::newestStoredMessage($this->aiConversations(), $conversationId);
+        $newest = AgentResolver::newestStoredMessage($this->aiConversations(), $conversationId);
 
         if (! $newest instanceof StoredMessage || $newest->role !== 'user') {
             return null;

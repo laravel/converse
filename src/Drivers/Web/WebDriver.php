@@ -39,6 +39,11 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
             ->all();
     }
 
+    public static function isWebConnection(string $name): bool
+    {
+        return array_key_exists($name, static::connections());
+    }
+
     public function verify(Request $request): bool
     {
         return false;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -106,6 +107,24 @@ class Run extends Model
     #[Scope]
     protected function stale(Builder $query): void
     {
-        $query->live()->where('timeout_seconds', '>', 0)->where('expires_at', '<=', Date::now());
+        $query->staleAt(Date::now());
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function staleAt(Builder $query, CarbonInterface $moment): void
+    {
+        $query->live()->where('timeout_seconds', '>', 0)->where('expires_at', '<=', $moment);
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function endedBefore(Builder $query, CarbonInterface $cutoff): void
+    {
+        $query->where(fn (Builder $query): Builder => $query->where('finished_at', '<=', $cutoff)->orWhere(fn (Builder $query): Builder => $query->staleAt($cutoff)));
     }
 }

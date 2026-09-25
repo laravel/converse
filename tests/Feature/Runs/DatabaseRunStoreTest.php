@@ -188,6 +188,22 @@ it('reports a stale run as failed when its status is read', function (): void {
         ->and(Run::query()->findOrFail('run-1')->thread_lock)->toBe('released:run-1');
 });
 
+it('leaves a stale run alone when another process finished it first', function (): void {
+    $this->store->claim($this->thread, 'run-1', 30);
+
+    $this->travel(31)->seconds();
+
+    Run::retrieved(function (): void {
+        Run::flushEventListeners();
+
+        Run::query()->whereKey('run-1')->update(['finished_at' => now(), 'status' => RunStatus::Completed]);
+    });
+
+    expect($this->store->status('run-1'))->toBe(RunStatus::Queued)
+        ->and(RunEvent::query()->count())->toBe(0)
+        ->and(Run::query()->findOrFail('run-1')->status)->toBe(RunStatus::Completed);
+});
+
 it('never expires a run without a timeout', function (): void {
     $this->store->claim($this->thread, 'run-1', 0);
 

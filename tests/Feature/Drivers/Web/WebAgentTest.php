@@ -217,3 +217,9 @@ class AgentCommandHandler implements HandlesCommands
         $command->thread()->send("Command {$command->command()} with {$command->text()}.");
     }
 }
+
+it('has no newest user message before the agent conversation starts', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    expect(app(WebTranscript::class)->newestUserMessageId(webThread(bot: 'support')))->toBeNull();
+});

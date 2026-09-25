@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Illuminate\Support\Arr;
 use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Exceptions\ConverseException;
 
@@ -14,7 +15,7 @@ class WebChatOptions
      */
     public function __construct(
         protected array $middleware = ['web', 'auth'],
-        protected string $execution = 'auto',
+        protected WebExecution $execution = WebExecution::Auto,
         protected int $runTimeoutSeconds = 600,
         protected int $idleTimeoutSeconds = 30,
         protected int $pollMilliseconds = 100,
@@ -31,11 +32,24 @@ class WebChatOptions
 
         return new static(
             middleware: array_values(array_map(strval(...), $middleware)),
-            execution: (string) ($config['execution'] ?? $defaults->execution),
+            execution: static::execution((string) ($config['execution'] ?? $defaults->execution->value)),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? $defaults->runTimeoutSeconds),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? $defaults->idleTimeoutSeconds),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? $defaults->pollMilliseconds),
         );
+    }
+
+    protected static function execution(string $execution): WebExecution
+    {
+        $mode = WebExecution::tryFrom($execution);
+
+        if ($mode instanceof WebExecution) {
+            return $mode;
+        }
+
+        $allowed = array_map(fn (WebExecution $mode): string => "[{$mode->value}]", WebExecution::cases());
+
+        throw new ConverseException("Web execution [{$execution}] is not one of ".Arr::join($allowed, ', ', ' or ').'.');
     }
 
     /**
@@ -63,17 +77,11 @@ class WebChatOptions
 
     public function runsTurnsAfterResponse(): bool
     {
-        return match ($this->execution()) {
+        return match ($this->execution) {
             WebExecution::Sync => true,
             WebExecution::Queued => false,
             WebExecution::Auto => ! isset($_SERVER['LARAVEL_OCTANE']),
         };
-    }
-
-    protected function execution(): WebExecution
-    {
-        return WebExecution::tryFrom($this->execution)
-            ?? throw new ConverseException("Web execution [{$this->execution}] is not one of [auto], [sync] or [queued].");
     }
 
     public function expirySeconds(): int

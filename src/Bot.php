@@ -394,7 +394,11 @@ class Bot
 
     protected function assertAgentRemembersOnWeb(): void
     {
-        if (! is_string($this->agent) || ! $this->connections->contains(fn (string $name): bool => array_key_exists($name, WebDriver::connections()))) {
+        if (! is_string($this->agent)) {
+            return;
+        }
+
+        if (! $this->connections->contains(WebDriver::isWebConnection(...))) {
             return;
         }
 

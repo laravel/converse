@@ -121,9 +121,7 @@ class BotRegistrar
 
     public function webConnection(string $bot, ?string $connection = null): WebDriver
     {
-        $name = $connection ?? $this->registered($bot)->connectionNames()->first(
-            fn (string $name): bool => array_key_exists($name, WebDriver::connections()),
-        );
+        $name = $connection ?? $this->registered($bot)->connectionNames()->first(WebDriver::isWebConnection(...));
 
         if ($name === null) {
             throw new InvalidBotException("Bot [{$bot}] has no web connection.");

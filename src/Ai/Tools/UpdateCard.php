@@ -13,10 +13,11 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\BuildsCards;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class UpdateCard implements Approvable, Tool
+class UpdateCard implements Approvable, RequiresCapability, Tool
 {
     use BuildsCards;
     use InteractsWithAgentContext;
@@ -25,6 +26,11 @@ class UpdateCard implements Approvable, Tool
     public function description(): string
     {
         return 'Replace a message this bot posted in the active thread with a structured card. Use it to turn a progress message or an earlier card into its final form, or to disable buttons the user already clicked. Messages from other users cannot be edited.';
+    }
+
+    public function capability(): Capability
+    {
+        return Capability::UpdateMessage;
     }
 
     public function handle(Request $request): string
@@ -39,7 +45,7 @@ class UpdateCard implements Approvable, Tool
 
         $thread = $this->thread();
 
-        if (! $thread->supports(Capability::UpdateMessage)) {
+        if (! $thread->supports($this->capability())) {
             return 'The active platform does not support editing messages.';
         }
 

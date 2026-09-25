@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Laravel\Converse;
 
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\MultipleInstanceManager;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
@@ -70,6 +72,11 @@ class ConverseManager extends MultipleInstanceManager
     public static function useRunModel(string $model): void
     {
         static::$runModel = $model;
+    }
+
+    public static function retentionCutoff(): CarbonInterface
+    {
+        return Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
     }
 
     /** @return class-string<RunEvent> */

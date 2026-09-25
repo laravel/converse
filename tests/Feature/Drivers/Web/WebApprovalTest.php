@@ -81,7 +81,11 @@ it('refuses a decision the conversation is not paused on', function (array $pend
     decide($interruptId)
         ->assertStatus(409)
         ->assertHeader('Cache-Control', 'no-store, private')
-        ->assertExactJson(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch', 'approvals' => []]);
+        ->assertExactJson([
+            'message' => 'Approval decisions do not match the pending tool calls.',
+            'code' => 'approval_mismatch',
+            'approvals' => array_map(fn (string $id): array => ['id' => $id, 'tool' => 'deleteDeployment', 'arguments' => [], 'reason' => null], $pending),
+        ]);
 
     expect(Run::query()->count())->toBe(1);
 })->with([

@@ -144,21 +144,8 @@ class WebChatController
         return new JsonResponse([
             'message' => 'Approval decisions do not match the pending tool calls.',
             'code' => 'approval_mismatch',
-            'approvals' => $this->pendingApprovals($thread),
+            'approvals' => collect($this->transcript->pendingApprovals($thread) ?? [])->toArray(),
         ], 409, ['Cache-Control' => 'no-store']);
-    }
-
-    /**
-     * @return list<array{id: mixed, tool: mixed, arguments: mixed, reason: mixed}>
-     */
-    protected function pendingApprovals(Thread $thread): array
-    {
-        return array_map(fn (array $interrupt): array => [
-            'id' => $interrupt['toolCallId'],
-            'tool' => data_get($interrupt, 'metadata.toolName'),
-            'arguments' => data_get($interrupt, 'metadata.input'),
-            'reason' => $interrupt['message'] ?? null,
-        ], $this->transcript->state($thread)['interrupts']);
     }
 
     protected function busy(Thread $thread): JsonResponse

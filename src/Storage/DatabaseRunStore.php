@@ -377,17 +377,21 @@ class DatabaseRunStore implements RunStore
         return $this->newRunQuery()->getConnection()->transaction(function () use ($run): bool {
             $stale = $this->newRunQuery()->stale()->lockForUpdate()->find($run->id);
 
-            return $stale instanceof Run && $this->failExpired($stale);
+            if (! $stale instanceof Run) {
+                return false;
+            }
+
+            $this->failExpired($stale);
+
+            return true;
         });
     }
 
-    protected function failExpired(Run $run): bool
+    protected function failExpired(Run $run): void
     {
         $this->insertEvents($run, [TurnEvents::error()]);
 
         $this->finish($run->id, RunStatus::Failed);
-
-        return true;
     }
 
     /**

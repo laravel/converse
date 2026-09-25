@@ -11,11 +11,12 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Markdown;
 
 #[Strict]
-class UpdateMessage implements Approvable, Tool
+class UpdateMessage implements Approvable, RequiresCapability, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -23,6 +24,11 @@ class UpdateMessage implements Approvable, Tool
     public function description(): string
     {
         return 'Edit a message this bot posted in the active thread. Messages from other users cannot be edited.';
+    }
+
+    public function capability(): Capability
+    {
+        return Capability::UpdateMessage;
     }
 
     public function handle(Request $request): string
@@ -34,7 +40,7 @@ class UpdateMessage implements Approvable, Tool
 
         $thread = $this->thread();
 
-        if (! $thread->supports(Capability::UpdateMessage)) {
+        if (! $thread->supports($this->capability())) {
             return 'The active platform does not support editing messages.';
         }
 
