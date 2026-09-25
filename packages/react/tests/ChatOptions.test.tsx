@@ -82,14 +82,13 @@ describe('<Chat>', () => {
 
     renderChat({
       connection,
-      data: { persona: 'terse' },
       onFinish: (message) => finished.push(message),
     })
 
     await act(() => latest.send('Hello'))
 
     expect(bodies).toHaveLength(1)
-    expect(bodies[0]).toMatchObject({ persona: 'terse' })
+    expect(bodies[0]).toMatchObject({ messages: [expect.objectContaining({ content: 'Hello' })] })
     expect(finished.map((message) => message.content)).toEqual(['Hi'])
   })
 

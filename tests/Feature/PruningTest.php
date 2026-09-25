@@ -13,6 +13,7 @@ use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Run;
+use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
@@ -218,4 +219,28 @@ it('keeps a thread with recent runs and prunes one whose runs are old', function
 
     expect(ThreadModel::query()->pluck('external_id')->all())->toBe([$active->externalId()])
         ->and(Run::query()->pluck('id')->sort()->values()->all())->toBe(['run-new', 'run-old-active']);
+});
+
+it('prunes the events of runs that finished before the retention period', function (): void {
+    $runs = app(RunStore::class);
+    $thread = new Thread('web', 'user:1', 'active', directMessage: true, bot: 'demo');
+
+    Date::setTestNow(now()->subDays(40));
+    $runs->claim($thread, 'run-old', 30);
+    $runs->append('run-old', [['type' => 'RUN_STARTED'], ['type' => 'RUN_FINISHED']]);
+    $runs->finish('run-old', RunStatus::Completed);
+    Date::setTestNow(now()->addDays(20));
+    $runs->claim($thread, 'run-recent', 30);
+    $runs->append('run-recent', [['type' => 'RUN_STARTED']]);
+    $runs->finish('run-recent', RunStatus::Completed);
+    Date::setTestNow();
+
+    $runs->claim($thread, 'run-live', 0);
+    $runs->append('run-live', [['type' => 'RUN_STARTED']]);
+    Run::query()->whereKey('run-live')->update(['created_at' => now()->subDays(40)]);
+
+    $this->artisan('model:prune', ['--model' => [RunEvent::class]]);
+
+    expect(RunEvent::query()->pluck('run_id')->sort()->values()->all())->toBe(['run-live', 'run-recent'])
+        ->and(Run::query()->count())->toBe(3);
 });

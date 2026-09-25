@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -30,6 +31,7 @@ use Laravel\Converse\Contracts\HandlesMessageUpdates;
 use Laravel\Converse\Contracts\HandlesReactions;
 use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
@@ -138,6 +140,8 @@ class Bot
             ->concat($additionalConnections)
             ->unique()
             ->values();
+
+        $this->assertAgentRemembersOnWeb();
 
         return $this;
     }
@@ -386,6 +390,15 @@ class Bot
                 $this->handlers[$slot] = [$handler, $method];
             }
         }
+    }
+
+    protected function assertAgentRemembersOnWeb(): void
+    {
+        if (! is_string($this->agent) || ! $this->connections->contains(fn (string $name): bool => array_key_exists($name, WebDriver::connections()))) {
+            return;
+        }
+
+        AgentResolver::assertRemembersOnWeb($this->name, $this->agent);
     }
 
     protected function registrar(): BotRegistrar

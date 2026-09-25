@@ -22,7 +22,7 @@ export type TranscriptScroll = {
 /**
  * Anchor the newest prompt near the top of the transcript and hold it there.
  */
-export function useTranscriptScroll({ offset = 24 }: { offset?: number } = {}): TranscriptScroll {
+export function useTranscriptScroll({ offset }: { offset?: number } = {}): TranscriptScroll {
   const [spacer, setSpacer] = useState(0)
 
   const scroll = useMemo(

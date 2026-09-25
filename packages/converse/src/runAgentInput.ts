@@ -13,28 +13,17 @@ export type TurnFields =
 export type TurnContext = {
   threadId: string | null
   runId: string
-  data?: Record<string, unknown>
-  warn: (message: string) => void
 }
-
-/**
- * The fields the store sets itself, which a caller's `data` may not.
- */
-const RESERVED_FIELDS = ['threadId', 'runId', 'messages', 'resume', 'attachments']
 
 /**
  * Encode one turn as AG-UI's `RunAgentInput`.
  */
-export function runAgentInput(
-  fields: TurnFields,
-  { threadId, runId, data, warn }: TurnContext,
-): Record<string, unknown> {
+export function runAgentInput(fields: TurnFields, { threadId, runId }: TurnContext): Record<string, unknown> {
   return {
     tools: [],
     context: [],
     forwardedProps: {},
-    ...requestData(data, warn),
-    ...turnInput(fields, warn),
+    ...turnInput(fields),
     threadId,
     // A plain AG-UI backend echoes this back on `RUN_STARTED`; the durable route names the run itself.
     runId,
@@ -44,9 +33,9 @@ export function runAgentInput(
 /**
  * Encode what the turn carries, being a message to send or the decisions that answer a pause.
  */
-function turnInput(fields: TurnFields, warn: (message: string) => void): Record<string, unknown> {
+function turnInput(fields: TurnFields): Record<string, unknown> {
   if ('decisions' in fields) {
-    return { messages: [], resume: resumeEntries(fields.decisions, warn) }
+    return { messages: [], resume: resumeEntries(fields.decisions) }
   }
 
   // Only the newest message travels, since the server loads the rest of the transcript itself.
@@ -60,63 +49,10 @@ function turnInput(fields: TurnFields, warn: (message: string) => void): Record<
 /**
  * Encode the decisions as AG-UI's resume entries.
  */
-function resumeEntries(
-  decisions: Record<string, ApprovalDecision>,
-  warn: (message: string) => void,
-): Record<string, unknown>[] {
+function resumeEntries(decisions: Record<string, ApprovalDecision>): Record<string, unknown>[] {
   return Object.entries(decisions).map(([interruptId, decision]) => ({
     interruptId,
     status: 'resolved',
-    payload: resumePayload(interruptId, decision, warn),
+    payload: { approved: decision.action === 'approve' },
   }))
-}
-
-/**
- * Encode one decision as the payload of a resume entry.
- */
-function resumePayload(
-  interruptId: string,
-  decision: ApprovalDecision,
-  warn: (message: string) => void,
-): Record<string, unknown> {
-  if (decision.action === 'reject') {
-    return {
-      approved: false,
-      ...(decision.result === undefined ? {} : { result: decision.result }),
-    }
-  }
-
-  if (decision.action === 'modify') {
-    warn(
-      `AG-UI's resume cannot express a modified tool call, so "${interruptId}" ` +
-        'was sent as an approval with its arguments alongside.',
-    )
-
-    return { approved: true, arguments: decision.arguments }
-  }
-
-  return { approved: true }
-}
-
-/**
- * Take the caller's data for one turn, dropping the fields the store owns.
- */
-function requestData(
-  data: Record<string, unknown> | undefined,
-  warn: (message: string) => void,
-): Record<string, unknown> {
-  const merged = { ...data }
-  const reserved = RESERVED_FIELDS.filter((field) => field in merged)
-
-  if (reserved.length === 0) {
-    return merged
-  }
-
-  warn(`\`data\` may not set ${reserved.join(', ')}, which the store sets itself, so they were ignored.`)
-
-  for (const field of reserved) {
-    delete merged[field]
-  }
-
-  return merged
 }

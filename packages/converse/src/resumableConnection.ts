@@ -1,11 +1,13 @@
 import {
   ChatRequestError,
   ChatStreamStalledError,
+  ChatThreadBusyError,
   SseStreamIdleError,
   toRequestError,
   type StreamResponseFailure,
 } from './errors'
-import { requestInit } from './eventStream'
+import { isStreamResponseError, requestInit } from './eventStream'
+import { frameSequence, numericCursor } from './session'
 import type { ConnectionOptions, CsrfHeaders, JsonEventStreamReader } from './streamReader'
 import type {
   ChatAttachRequest,
@@ -26,7 +28,7 @@ export type ResumableConnectionConfig = ResumableConnectionOptions & {
   read: JsonEventStreamReader
   csrf: CsrfHeaders
   /**
-   * How the reader reports a response the server refused.
+   * How the reader reports a response the server refused, which defaults to this package's own reader.
    */
   isResponseFailure?: (error: unknown) => error is StreamResponseFailure
 }
@@ -42,7 +44,8 @@ export type ResumableConnectionOptions = ConnectionOptions & {
   onCursor?: (session: ChatSession) => void
   idleAttempts?: number
   /**
-   * How long, in milliseconds, a read waits for the next frame. Defaults to the server's follow window.
+   * How long, in milliseconds, a read waits for the next frame. Defaults to the follow window the stream route
+   * advertises plus five seconds, or 45 seconds where it advertises none.
    */
   readIdleTimeout?: number
 }
@@ -121,7 +124,7 @@ export function createResumableConnection({
   cancelUrl = (threadId, runId) => cancelEndpointFor(streamUrl(threadId), runId),
   read,
   csrf,
-  isResponseFailure,
+  isResponseFailure = isStreamResponseError,
   onCursor,
   headers,
   credentials,
@@ -132,7 +135,7 @@ export function createResumableConnection({
   /**
    * Determine if the error is a response the server refused.
    */
-  const refused = (error: unknown): error is StreamResponseFailure => isResponseFailure?.(error) === true
+  const refused = (error: unknown): error is StreamResponseFailure => isResponseFailure(error)
 
   /**
    * Read the run's log from the cursor, catching up first where the caller asks for it.
@@ -144,9 +147,11 @@ export function createResumableConnection({
     // The budget rather than the backoff: `attempt` shapes how long to wait, this whether to wait at all.
     let stalled = 0
     let bounded = catchUp
+    // A read that named no run may be answered by a snapshot, whose `RUN_STARTED` names a run the log does not hold.
+    let provisional = false
 
     const publish = (): void => {
-      if (runId !== null) {
+      if (runId !== null && !provisional) {
         publishSession({ threadId: start.threadId, runId, cursor: after }, request, onCursor)
       }
     }
@@ -192,6 +197,7 @@ export function createResumableConnection({
           headers,
           credentials,
           csrfToken,
+          csrf,
           readIdleTimeout,
           onEvent: (event, frame) => {
             const sentinel = streamEnd(event, frame)
@@ -220,6 +226,10 @@ export function createResumableConnection({
               publish()
             } else if (started !== null && runId === null) {
               runId = started
+              provisional = true
+            } else if (provisional) {
+              runId = isSnapshot(event) ? null : runId
+              provisional = false
             }
 
             // A reconnect may overlap the frame the last read already applied.
@@ -250,6 +260,12 @@ export function createResumableConnection({
         await spendBudget(readState.applied, error)
 
         continue
+      }
+
+      // The read ended with no snapshot behind the `RUN_STARTED`, so the run it named is the one the log holds.
+      if (provisional) {
+        provisional = false
+        publish()
       }
 
       if (readState.endReason === 'finished') {
@@ -296,17 +312,7 @@ export function createResumableConnection({
         csrf,
       })
     } catch (error) {
-      // The thread is already answering and the `409` names the run, so this read attaches to it instead.
-      // The message this send was carrying is not delivered, and the composer keeps holding it.
-      const busy = busyRun(error, request.body)
-
-      if (busy !== null) {
-        await follow(busy, request, true)
-
-        return
-      }
-
-      throw error
+      throw busyRun(error, request.body) ?? error
     }
 
     publishSession(session, request, onCursor)
@@ -384,9 +390,9 @@ function cancelEndpointFor(streamEndpoint: string, runId: string): string {
 }
 
 /**
- * Get the run a `409` says is holding the thread, or null where the refusal is something else.
+ * Get the refusal for a thread another run is answering, or null where the refusal is something else.
  */
-function busyRun(error: unknown, body: Record<string, unknown>): FollowStart | null {
+function busyRun(error: unknown, body: Record<string, unknown>): ChatThreadBusyError | null {
   if (!(error instanceof ChatRequestError) || error.status !== 409) {
     return null
   }
@@ -405,11 +411,11 @@ function busyRun(error: unknown, body: Record<string, unknown>): FollowStart | n
     return null
   }
 
-  if (!isRecord(payload) || typeof payload.runId !== 'string' || typeof payload.lastSequence !== 'number') {
+  if (!isRecord(payload) || typeof payload.runId !== 'string') {
     return null
   }
 
-  return payload.lastSequence < 0 ? null : { threadId, runId: payload.runId, cursor: -1 }
+  return new ChatThreadBusyError(threadId, payload.runId)
 }
 
 /**
@@ -505,6 +511,13 @@ function isStreamEndReason(value: unknown): value is StreamEndReason {
 }
 
 /**
+ * Determine if the event replaces the transcript rather than adding to it.
+ */
+function isSnapshot(event: unknown): boolean {
+  return isRecord(event) && event.type === 'MESSAGES_SNAPSHOT'
+}
+
+/**
  * Get the run a `RUN_STARTED` names, which is the half of the cursor the client cannot invent.
  */
 function runStartedIn(event: unknown): string | null {
@@ -513,26 +526,6 @@ function runStartedIn(event: unknown): string | null {
   }
 
   return event.runId
-}
-
-/**
- * Get the frame's place in the log it was read from.
- */
-function frameSequence(frame: ChatStreamFrame): number | null {
-  return numericCursor(frame.id)
-}
-
-/**
- * Read a cursor that may have arrived as a number or a string.
- */
-function numericCursor(value: unknown): number | null {
-  const cursor = typeof value === 'string' && value !== '' ? Number(value) : value
-
-  if (typeof cursor !== 'number' || !Number.isInteger(cursor)) {
-    return null
-  }
-
-  return cursor
 }
 
 /**

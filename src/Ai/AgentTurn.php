@@ -18,10 +18,12 @@ use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
-use Laravel\Converse\Exceptions\ShouldNotHappenException;
+use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Runs\RunEventWriter;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Throwable;
 
 class AgentTurn implements Turn
@@ -35,7 +37,9 @@ class AgentTurn implements Turn
         protected Chat $input,
         protected Thread $thread,
         protected string $runId,
-        protected ?object $participant = null,
+        protected object $participant,
+        protected RunWriters $writers,
+        protected ThreadContext $context,
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,
     ) {}
@@ -78,13 +82,17 @@ class AgentTurn implements Turn
     {
         $this->continueRecordedConversation();
 
-        $stream = $this->stream();
+        $this->writers->writingTo($this->thread, $events, fn () => $this->context->for(
+            $this->thread,
+            fn () => $this->withRecordedPrompt(fn () => $this->streamTo($events)),
+        ));
+    }
 
-        $this->withRecordedPrompt(function () use ($stream, $events): void {
-            foreach ($stream->events($this->agent->stream($this->input)) as $event) {
-                $events->write($event);
-            }
-        });
+    protected function streamTo(RunEventWriter $events): void
+    {
+        foreach ($this->stream()->events($this->agent->stream($this->input)) as $event) {
+            $events->write($event);
+        }
     }
 
     /**
@@ -106,7 +114,7 @@ class AgentTurn implements Turn
             return;
         }
 
-        $this->agent->continue($this->conversationId, as: $this->participant());
+        $this->agent->continue($this->conversationId, as: $this->participant);
     }
 
     protected function continueConversation(): void
@@ -121,7 +129,7 @@ class AgentTurn implements Turn
             throw new AuthorizationException('This conversation belongs to someone else.');
         }
 
-        $this->agent->continue($conversationId, as: $this->participant());
+        $this->agent->continue($conversationId, as: $this->participant);
 
         $this->conversationId = $conversationId;
     }
@@ -131,7 +139,7 @@ class AgentTurn implements Turn
      */
     protected function remembersConversations(): bool
     {
-        return $this->participant !== null && AgentRunner::remembersConversations($this->agent);
+        return AgentRunner::remembersConversations($this->agent);
     }
 
     protected function mappedConversation(): ?string
@@ -167,7 +175,7 @@ class AgentTurn implements Turn
 
     protected function unansweredPrompt(string $conversationId, UserMessage $message): ?string
     {
-        $newest = AgentRunner::newestStoredMessage($this->aiConversations(), $conversationId);
+        $newest = WebTranscript::newestStoredMessage($this->aiConversations(), $conversationId);
 
         if (! $newest instanceof StoredMessage || $newest->role !== 'user') {
             return null;
@@ -190,6 +198,7 @@ class AgentTurn implements Turn
 
         $container = Container::getInstance();
         $store = $container->make(AiConversationStore::class);
+        $shared = $container->isShared(AiConversationStore::class);
 
         $container->instance(AiConversationStore::class, new RecordedPromptConversationStore(
             $store, $this->conversationId, $this->userMessageId, $this->input->message()->content ?? '',
@@ -198,8 +207,19 @@ class AgentTurn implements Turn
         try {
             $callback();
         } finally {
-            $container->instance(AiConversationStore::class, $store);
+            $this->restoreConversationStore($container, $store, $shared);
         }
+    }
+
+    protected function restoreConversationStore(Container $container, AiConversationStore $store, bool $shared): void
+    {
+        if (! $shared) {
+            $container->forgetInstance(AiConversationStore::class);
+
+            return;
+        }
+
+        $container->instance(AiConversationStore::class, $store);
     }
 
     protected function belongsToParticipant(string $conversationId): bool
@@ -213,19 +233,14 @@ class AgentTurn implements Turn
         return $store->conversationBelongsTo($conversationId, $this->participantType(), $this->participantKey());
     }
 
-    protected function participant(): object
-    {
-        return $this->participant ?? throw new ShouldNotHappenException('A remembered conversation needs a participant.');
-    }
-
     protected function participantType(): string
     {
-        return Conversation::participantType($this->participant());
+        return Conversation::participantType($this->participant);
     }
 
     protected function participantKey(): string|int
     {
-        return Conversation::participantKey($this->participant());
+        return Conversation::participantKey($this->participant);
     }
 
     protected function title(): string

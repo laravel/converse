@@ -16,7 +16,7 @@ use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
-use Laravel\Converse\Tests\Fixtures\SupportAgent;
+use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
     $this->actingAs(new GenericUser(['id' => 7]));
@@ -82,13 +82,30 @@ it('routes a slash as text when the bot has no command handler', function (): vo
 });
 
 it('prompts an agent with a slash when it has no command handler', function (): void {
-    SupportAgent::fake(['Hello!']);
+    PersistentMemoryAgent::fake(['Hello!']);
 
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     sendText('/help', bot: 'support')->assertAccepted();
 
-    SupportAgent::assertPrompted('/help');
+    PersistentMemoryAgent::assertPrompted('/help');
+});
+
+it('keeps a command answered by an agent bot handler after a reload', function (): void {
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->withHandler(CommandsAndMessagesBot::class)->connection('web');
+
+    sendText('/help billing', bot: 'support')->assertAccepted();
+
+    RunEvent::query()->delete();
+
+    $chat = Converse::chat('support');
+
+    expect($chat['threadId'])->toBe('thread-1')
+        ->and(collect($chat['messages'])->pluck('content')->all())->toBe(['/help billing', 'Command help with billing.']);
+
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('runs a queued command on a worker', function (): void {

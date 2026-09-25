@@ -109,6 +109,17 @@ it('runs turns after the response when told to', function (): void {
     expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
 });
 
+it('refuses an execution mode it does not know', function (): void {
+    config()->set('converse.connections.web.execution', 'queue');
+
+    $this->withoutExceptionHandling();
+
+    expect(fn (): TestResponse => queuedSend())->toThrow(ConverseException::class, 'Web execution [queue] is not one of [auto], [sync] or [queued].')
+        ->and(Run::query()->exists())->toBeFalse();
+
+    Queue::assertNothingPushed();
+});
+
 it('refuses to queue a turn on a connection that would retry it while it runs', function (): void {
     config()->set('queue.connections.redis.retry_after', 90);
 

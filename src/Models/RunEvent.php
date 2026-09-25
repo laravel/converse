@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Date;
 use Laravel\Converse\ConverseManager;
 
 /**
@@ -19,6 +22,8 @@ use Laravel\Converse\ConverseManager;
  */
 class RunEvent extends Model
 {
+    use MassPrunable;
+
     public const null UPDATED_AT = null;
 
     protected $table = 'converse_run_events';
@@ -49,5 +54,15 @@ class RunEvent extends Model
     public function run(): BelongsTo
     {
         return $this->belongsTo(ConverseManager::runModel(), 'run_id');
+    }
+
+    /**
+     * @return Builder<static>
+     */
+    public function prunable(): Builder
+    {
+        $cutoff = Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
+
+        return static::query()->whereHas('run', fn (Builder $query): Builder => $query->where('finished_at', '<=', $cutoff));
     }
 }

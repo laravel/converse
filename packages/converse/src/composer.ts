@@ -14,7 +14,7 @@ export type ChatComposerConfig = {
 export type ChatComposer = {
   getDraft: () => string
   setDraft: (value: string) => void
-  submit: (message?: string, data?: Record<string, unknown>) => void
+  submit: (message?: string) => void
   clear: () => void
   reset: () => void
   subscribe: (listener: () => void) => () => void
@@ -67,9 +67,9 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Send the draft, or the given message, along with the data for this turn.
+   * Send the draft, or the given message, handing a draft the store did not keep back to the reader.
    */
-  public submit(message?: string, data?: Record<string, unknown>): void {
+  public submit(message?: string): void {
     const fromDraft = message === undefined
     const content = fromDraft ? this.draft : message
 
@@ -85,10 +85,19 @@ export class Composer implements ChatComposer {
     // Read before sending: `send()` starts the run, so asking afterwards always says yes.
     const queueing = this.config.chat.getState().busy
 
-    void this.config.chat.send(content, data)
+    void this.config.chat.send(content).then((kept) => this.restoreDraft(kept, fromDraft, content))
 
     if (!queueing) {
       this.config.beginTurn?.()
+    }
+  }
+
+  /**
+   * Put a sent draft the store did not keep back, unless the reader has started a new one.
+   */
+  protected restoreDraft(kept: boolean, fromDraft: boolean, content: string): void {
+    if (!kept && fromDraft && this.draft === '') {
+      this.setDraft(content)
     }
   }
 

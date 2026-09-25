@@ -81,6 +81,13 @@ export class Transcript {
   }
 
   /**
+   * Move a turn behind every other, as a turn waiting on the one after it is.
+   */
+  public moveToEnd(turn: LiveTurn): void {
+    this.turns = [...this.turns.filter((candidate) => candidate !== turn), turn]
+  }
+
+  /**
    * Drop the answers a stopped or failed run left on screen, which a retry replaces rather than repeats.
    */
   public discardStoppedAnswers(): void {
@@ -104,11 +111,8 @@ export class Transcript {
       return this.snapshot
     }
 
-    if (this.config.history !== undefined) {
-      return history ?? []
-    }
-
-    return this.renderSource()
+    // A history getter that answers nothing leaves the payload's transcript in charge.
+    return history ?? this.renderSource()
   }
 
   /**

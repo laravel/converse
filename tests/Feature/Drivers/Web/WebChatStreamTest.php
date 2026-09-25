@@ -10,10 +10,9 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\Tests\Fixtures\SupportAgent;
 
 beforeEach(function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]));
     $this->runs = app(RunStore::class);

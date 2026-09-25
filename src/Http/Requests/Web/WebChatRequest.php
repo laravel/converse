@@ -12,6 +12,7 @@ use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
 class WebChatRequest extends FormRequest
@@ -30,7 +31,7 @@ class WebChatRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'threadId' => ['nullable', 'string', 'alpha_dash:ascii', 'max:64'],
+            'threadId' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
             'messages' => ['required_without:resume', 'array'],
             'messages.*' => ['array'],
             'messages.*.id' => ['nullable', 'string'],

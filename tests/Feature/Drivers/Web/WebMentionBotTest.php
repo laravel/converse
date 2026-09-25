@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Routing\EventRouter;
+use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -47,6 +49,17 @@ it('leaves direct messages on other platforms to a mention-only bot unanswered',
 
     expect(app(EventRouter::class)->answers($bot, new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true), $thread))->toBeFalse();
 });
+
+it('lets any driver that treats direct messages as mentions answer them with the mention handler', function (): void {
+    bindConnection(new DirectMessagesAsMentionsDriver(['name' => 'custom']), 'custom');
+
+    $bot = Converse::bot('support', GeneratedStubBot::class)->connection('custom');
+    $thread = new Thread('custom', 'D1', directMessage: true, bot: 'support');
+
+    expect(app(EventRouter::class)->answers($bot, new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true), $thread))->toBeTrue();
+});
+
+class DirectMessagesAsMentionsDriver extends BareReactingDriver implements TreatsDirectMessagesAsMentions {}
 
 class GeneratedStubBot implements HandlesMentions
 {

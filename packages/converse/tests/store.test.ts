@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createChat } from '../src/chat'
-import { ChatRequestError } from '../src/errors'
+import { ChatRequestError, ChatThreadBusyError } from '../src/errors'
 import type {
   AgUiEvent,
   AgUiInterrupt,
@@ -416,40 +416,6 @@ describe('send', () => {
 
     held.resolve()
     await running
-  })
-
-  it('merges standing data, then per-call data, under the reserved fields', async () => {
-    const { connection, requests } = transport()
-    const provider = ref('openai')
-
-    const chat = chatWith(sourceRef(), {
-      connection,
-      data: () => ({ provider: provider.value, persona: 'default' }),
-    })
-
-    await chat.send('Hello', { persona: 'terse' })
-
-    expect(requests[0].body).toMatchObject({
-      provider: 'openai',
-      persona: 'terse',
-    })
-    expect(promptIn(requests[0])).toBe('Hello')
-  })
-
-  it('refuses to let data set a reserved field', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { connection, requests } = transport()
-
-    const chat = chatWith(sourceRef({ threadId: 'conv-real' }), {
-      connection,
-      data: () => ({ threadId: 'conv-hijacked' }),
-      dev: true,
-    })
-
-    await chat.send('Hello')
-
-    expect(requests[0].body.threadId).toBe('conv-real')
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('threadId'))
   })
 
   it('sends attachment ids and renders the files immediately', async () => {
@@ -1559,13 +1525,13 @@ describe('approvals', () => {
     const chat = chatWith(sourceRef(), { connection })
 
     await chat.send('Save a note')
-    await chat.reject('call-1', 'No thanks')
+    await chat.reject('call-1')
 
     expect(requests[1].body.resume).toEqual([
       {
         interruptId: 'call-1',
         status: 'resolved',
-        payload: { approved: false, result: 'No thanks' },
+        payload: { approved: false },
       },
     ])
   })
@@ -1583,28 +1549,58 @@ describe('approvals', () => {
     expect(requests).toHaveLength(1)
   })
 
-  it('puts the decision back when the resume returns a 409', async () => {
+  it('puts the decision back when the resume returns an approval mismatch', async () => {
     const { connection, next } = transport()
+    const approvals = [{ id: 'call-1', tool: 'SaveNote', arguments: {}, reason: 'Still waiting.' }]
 
     next(pauses)
     next(() => {
-      throw new ChatRequestError('Stale decision.', 409, {}, [
-        {
-          id: 'call-1',
-          tool: 'SaveNote',
-          arguments: {},
-          reason: 'Still waiting.',
-        },
-      ])
+      throw new ChatRequestError('Stale decision.', 409, {}, approvals, '', 'approval_mismatch')
     })
 
     const chat = chatWith(sourceRef(), { connection })
 
     await chat.send('Save a note')
-    await chat.reject('call-1', 'No thanks')
+    await chat.reject('call-1')
 
     expect(chat.pendingApprovals).toEqual([expect.objectContaining({ id: 'call-1', reason: 'Still waiting.' })])
     expect(chat.error).toBe('Stale decision.')
+    expect(chat.errorCode).toBe('approval_mismatch')
+  })
+
+  it('keeps the paused call answered when a mismatch names no approvals', async () => {
+    const { connection, next } = transport()
+
+    next(pauses)
+    next(() => {
+      throw new ChatRequestError('Stale decision.', 409, {}, [], '', 'approval_mismatch')
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save a note')
+    await chat.reject('call-1')
+
+    expect(chat.messages.at(-2)?.status).not.toBe('complete')
+    expect(chat.errorCode).toBe('approval_mismatch')
+  })
+
+  it('never reads a 409 without the mismatch code as a mismatch', async () => {
+    const { connection, next } = transport()
+    const approvals = [{ id: 'call-9', tool: 'Other', arguments: {}, reason: null }]
+
+    next(pauses)
+    next(() => {
+      throw new ChatRequestError('Busy.', 409, {}, approvals)
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save a note')
+    await chat.reject('call-1')
+
+    expect(chat.pendingApprovals).toEqual([])
+    expect(chat.errorCode).toBeNull()
   })
 
   it('reports the code when the run rejects a resume mid-stream', async () => {
@@ -2869,5 +2865,309 @@ describe('subscribers', () => {
 
     expect(heard).toBeGreaterThan(0)
     expect(calls).toBe(heard)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* A failed run                                                                */
+/* -------------------------------------------------------------------------- */
+
+describe('a run that reports an error', () => {
+  it('fails the answer, reports the error once and holds the queue back', async () => {
+    const { connection, next, requests } = transport()
+    const held = deferred()
+    const errors: Error[] = []
+
+    next(async (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'Search' })
+
+      await held.promise
+
+      emit({ type: 'RUN_ERROR', message: 'The provider fell over.', code: 'provider_failed' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection, onError: (error) => errors.push(error) })
+    const running = chat.send('First')
+
+    await settle()
+    void chat.send('Second')
+
+    held.resolve()
+    await running
+
+    expect(requests).toHaveLength(1)
+    expect(chat.status).toBe('error')
+    expect(chat.error).toBe('The provider fell over.')
+    expect(chat.errorCode).toBe('provider_failed')
+    expect(chat.queued).toEqual(['Second'])
+    expect(errors.map((error) => error.message)).toEqual(['The provider fell over.'])
+    expect(chat.messages[1]).toMatchObject({ status: 'error', error: 'The provider fell over.' })
+    expect(chat.messages[1].toolCalls[0].state).toBe('error')
+  })
+
+  it('never reports a finish for the answer it failed', async () => {
+    const { connection, next } = transport()
+    const finished: ChatMessage[] = []
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'RUN_ERROR', message: 'An error occurred.' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection, onFinish: (message) => finished.push(message) })
+
+    await chat.send('Hello')
+
+    expect(finished).toEqual([])
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* A busy thread                                                               */
+/* -------------------------------------------------------------------------- */
+
+/** The other tab's run, as a catch-up read replays it from the top of its log. */
+function otherTabsRun(request: ChatAttachRequest): void {
+  emitFrames(request, [
+    { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+    { type: 'TEXT_MESSAGE_START', messageId: 'stored-prompt', role: 'user' },
+    { type: 'TEXT_MESSAGE_CONTENT', messageId: 'stored-prompt', delta: 'Other question' },
+    { type: 'TEXT_MESSAGE_END', messageId: 'stored-prompt' },
+    { type: 'TEXT_MESSAGE_CONTENT', messageId: 'a-1', delta: 'Other answer' },
+    {
+      type: 'RUN_FINISHED',
+      threadId: 'conv-1',
+      runId: 'run-other',
+      messageId: 'stored-answer',
+      userMessageId: 'stored-prompt',
+    },
+  ])
+}
+
+/** A thread another tab is answering: the first send is refused, and a read replays the other run. */
+function busyThread(read: (request: ChatAttachRequest) => void | Promise<void> = otherTabsRun) {
+  const { connection: answer, requests } = transport()
+  const attached: ChatAttachRequest[] = []
+  const cancelled: ChatRunRef[] = []
+  let refused = false
+
+  const connection: ChatConnection = async (request) => {
+    if (!refused) {
+      refused = true
+
+      throw new ChatThreadBusyError('conv-1', 'run-other')
+    }
+
+    await answer(request)
+  }
+
+  connection.attach = async (request) => {
+    attached.push(request)
+
+    await read(request)
+  }
+
+  connection.cancel = async (run) => {
+    cancelled.push(run)
+  }
+
+  return { connection, requests, attached, cancelled }
+}
+
+describe('a thread another run is answering', () => {
+  it('follows that run, then sends the turn it refused, under its own id and after that answer', async () => {
+    const { connection, requests, attached } = busyThread()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection })
+
+    const kept = await chat.send('Mine')
+
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    await vi.waitFor(() => expect(chat.status).toBe('ready'))
+
+    expect(kept).toBe(true)
+    expect(attached[0].session).toEqual({ threadId: 'conv-1', runId: 'run-other', cursor: -1 })
+    expect(promptIn(requests[0])).toBe('Mine')
+    expect(chat.messages.map((message) => [message.role, message.content])).toEqual([
+      ['user', 'Other question'],
+      ['assistant', 'Other answer'],
+      ['user', 'Mine'],
+      ['assistant', 'Hi'],
+    ])
+    expect(new Set(chat.messages.map((message) => message.id)).size).toBe(4)
+    expect(chat.error).toBeNull()
+  })
+
+  it('shows the refused turn as queued while it waits', async () => {
+    const held = deferred()
+    const { connection } = busyThread(async (request) => {
+      emitFrames(request, [{ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' }])
+
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection })
+
+    await chat.send('Mine')
+
+    expect(chat.queued).toEqual(['Mine'])
+    expect(chat.status).not.toBe('ready')
+
+    held.resolve()
+    await vi.waitFor(() => expect(chat.queued).toEqual([]))
+  })
+
+  it('drops the refused turn under drop, and says so', async () => {
+    const { connection, requests } = busyThread()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection, queue: 'drop' })
+
+    const kept = await chat.send('Mine')
+
+    await vi.waitFor(() => expect(chat.status).toBe('ready'))
+
+    expect(kept).toBe(false)
+    expect(requests).toEqual([])
+    expect(chat.messages.map((message) => message.content)).toEqual(['Other question', 'Other answer'])
+    expect(chat.can.retry).toBe(false)
+  })
+
+  it('stops that run first under interrupt, then sends the turn', async () => {
+    const { connection, requests, cancelled } = busyThread()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection, queue: 'interrupt' })
+
+    await chat.send('Mine')
+
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+
+    expect(cancelled).toEqual([{ threadId: 'conv-1', runId: 'run-other' }])
+    expect(promptIn(requests[0])).toBe('Mine')
+  })
+
+  it('fails the turn where the transport cannot read the run that holds the thread', async () => {
+    const connection: ChatConnection = async () => {
+      throw new ChatThreadBusyError('conv-1', 'run-other')
+    }
+
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection })
+
+    expect(await chat.send('Mine')).toBe(true)
+    expect(chat.status).toBe('error')
+    expect(chat.error).toBe('The chat thread is already answering another turn.')
+  })
+})
+
+describe('a message sent while this browser is busy', () => {
+  it('reports a message dropped under drop as not kept', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection, queue: 'drop' })
+    const running = chat.send('First')
+
+    await settle()
+
+    expect(await chat.send('Second')).toBe(false)
+
+    held.resolve()
+    await running
+  })
+
+  it('stops the live run on the server under interrupt, then sends', async () => {
+    const { connection, next, requests } = transport()
+    const cancelled: ChatRunRef[] = []
+    const stopped = deferred()
+
+    connection.cancel = async (run) => {
+      cancelled.push(run)
+      stopped.resolve()
+    }
+
+    next(async (emit, request) => {
+      request.onSessionChange?.({ threadId: 'conv-1', runId: 'run-1', cursor: 0 })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'Half' })
+
+      await stopped.promise
+
+      emit({ type: 'RUN_CANCELLED', threadId: 'conv-1', runId: 'run-1' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection, queue: 'interrupt' })
+    const running = chat.send('First')
+
+    await settle()
+    await chat.send('Second')
+    await running
+
+    expect(cancelled).toEqual([{ threadId: 'conv-1', runId: 'run-1' }])
+    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
+    expect(requests[0].signal.aborted).toBe(false)
+    expect(chat.messages[1].status).toBe('cancelled')
+  })
+})
+
+describe('mounting', () => {
+  it('catches up on the run the page named, and stops reading it on teardown', async () => {
+    vi.stubGlobal('window', {})
+
+    const held = deferred()
+    const attached: ChatAttachRequest[] = []
+    const connection = attachable(async (request) => {
+      attached.push(request)
+
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', resume: { threadId: 'conv-1', runId: 'run-1' } }), {
+      connection,
+    })
+
+    const unmount = chat.store.mount()
+
+    await settle()
+    unmount()
+
+    expect(attached).toHaveLength(1)
+    expect(attached[0].signal.aborted).toBe(true)
+
+    held.resolve()
+    vi.unstubAllGlobals()
+  })
+
+  it('reads nothing where the page named no run, or on the server', async () => {
+    const connection = attachable(() => {
+      throw new Error('Nothing should have been read.')
+    })
+
+    const named = chatWith(sourceRef({ threadId: 'conv-1', resume: { threadId: 'conv-1', runId: 'run-1' } }), {
+      connection,
+    })
+
+    named.store.mount()
+
+    vi.stubGlobal('window', {})
+
+    const unnamed = chatWith(sourceRef({ threadId: 'conv-1' }), { connection })
+
+    unnamed.store.mount()()
+
+    expect(named.status).toBe('resuming')
+    expect(unnamed.status).toBe('ready')
+
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('a history getter that answers nothing', () => {
+  it("leaves the payload's transcript in charge", () => {
+    const chat = chatWith(sourceRef({ messages: [payloadMessage()] }), {
+      connection: unreachable,
+      history: () => undefined,
+    })
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['stored-1'])
   })
 })

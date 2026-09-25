@@ -32,6 +32,7 @@ export const readJsonEvents: JsonEventStreamReader = async ({
   headers,
   credentials,
   csrfToken,
+  csrf,
   onEvent,
   onResponse,
   onParseError,
@@ -46,6 +47,7 @@ export const readJsonEvents: JsonEventStreamReader = async ({
       headers,
       credentials,
       csrfToken,
+      csrf,
     }),
   )
 

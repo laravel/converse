@@ -8,7 +8,7 @@
  */
 
 import { RunAgentInputSchema } from '@ag-ui/core'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createChat } from '../src/chat'
 import type { ChatConnectionRequest, ChatSource } from '../src/types'
 
@@ -76,56 +76,30 @@ describe('the request body', () => {
     })
   })
 
-  it("keeps the application's own fields out of the way", async () => {
+  it('sends a rejection as a plain refusal, with nothing else for the server to drop', async () => {
+    const { bodies, store } = chat()
+
+    await store.reject('call-1')
+
+    expect(() => RunAgentInputSchema.parse(bodies[0])).not.toThrow()
+    expect(bodies[0].resume).toEqual([{ interruptId: 'call-1', status: 'resolved', payload: { approved: false } }])
+  })
+
+  it('keeps attachment ids as the one field outside the protocol', async () => {
     const { bodies, connection } = capture()
     const store = createChat({
       source: () => ({ endpoint: '/chat', threadId: 'conv-1' }),
       connection,
       attachments: () => [{ id: 'file-1', filename: 'a.txt', mediaType: null, url: null }],
-      data: () => ({ provider: 'openai' }),
     })
 
     await store.send('Hello')
 
-    /*
-     * Extra keys are ours, not the protocol's. `RunAgentInputSchema` is a zod object in `strip` mode, so it
-     * cannot throw for an unknown key — asserting it does not is asserting nothing. What it does instead is
-     * drop them, so the claim is stated as the diff: exactly our two keys are the ones the protocol does not
-     * know, and everything else the store posted came back out of `parse` as the protocol's own.
-     */
+    // `RunAgentInputSchema` strips unknown keys rather than throwing, so the claim is stated as the diff.
     const parsed = RunAgentInputSchema.parse(bodies[0]) as Record<string, unknown>
-    // Sorted, since which of the two the body happens to spread first is not part of the claim.
-    const dropped = Object.keys(bodies[0])
-      .filter((key) => !(key in parsed))
-      .toSorted()
+    const dropped = Object.keys(bodies[0]).filter((key) => !(key in parsed))
 
-    expect(dropped).toEqual(['attachments', 'provider'])
-    expect(bodies[0]).toMatchObject({
-      attachments: ['file-1'],
-      provider: 'openai',
-    })
-  })
-
-  it('drops the fields the store sets itself from the caller data, and warns', async () => {
-    const { bodies, connection } = capture()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const store = createChat({
-      source: () => ({ endpoint: '/chat', threadId: 'conv-1' }),
-      connection,
-      dev: true,
-      data: () => ({ resume: [{ interruptId: 'x' }], attachments: ['forged'], threadId: 'other', provider: 'openai' }),
-    })
-
-    await store.send('Hello')
-
-    expect(bodies[0].resume).toBeUndefined()
-    expect(bodies[0].attachments).toBeUndefined()
-    expect(bodies[0].threadId).toBe('conv-1')
-    expect(bodies[0].provider).toBe('openai')
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('[Converse] `data` may not set threadId, resume, attachments'),
-    )
-
-    warn.mockRestore()
+    expect(dropped).toEqual(['attachments'])
+    expect(bodies[0].attachments).toEqual(['file-1'])
   })
 })

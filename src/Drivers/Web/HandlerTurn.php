@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Illuminate\Container\Container;
 use Illuminate\Support\Str;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
@@ -29,6 +28,10 @@ class HandlerTurn implements Turn
         protected Bot $bot,
         protected Message|Command $event,
         protected string $runId,
+        protected RunWriters $writers,
+        protected ThreadContext $context,
+        protected EventRouter $router,
+        protected ConversationStore $conversations,
     ) {}
 
     /**
@@ -53,21 +56,17 @@ class HandlerTurn implements Turn
     public function run(RunEventWriter $events): void
     {
         $thread = $this->event->thread();
-        $container = Container::getInstance();
-        $writers = $container->make(RunWriters::class);
-        $context = $container->make(ThreadContext::class);
-        $router = $container->make(EventRouter::class);
 
-        $events->write(TurnEvents::runStarted($this->event->thread()->id(), $this->runId));
+        $events->write(TurnEvents::runStarted($thread->id(), $this->runId));
 
         $this->started = true;
 
-        $writers->writingTo($thread, $events, fn () => $context->for(
+        $this->writers->writingTo($thread, $events, fn () => $this->context->for(
             $thread,
-            fn () => $router->route($this->bot, $this->event, $thread),
+            fn () => $this->router->route($this->bot, $this->event, $thread),
         ));
 
-        $events->write(TurnEvents::runFinished($this->event->thread()->id(), $this->runId));
+        $events->write(TurnEvents::runFinished($thread->id(), $this->runId));
     }
 
     /**
@@ -95,20 +94,18 @@ class HandlerTurn implements Turn
 
     protected function storeMessage(Message $message): void
     {
-        $conversations = $this->conversations();
-
-        if (! $conversations->appendUserMessage($this->bot->name(), $message)) {
+        if (! $this->conversations->appendUserMessage($this->bot->name(), $message)) {
             throw DuplicateMessageException::forMessage($message->id());
         }
 
-        $conversations->pendingMessages($this->bot->name(), $message->thread())
+        $this->conversations->pendingMessages($this->bot->name(), $message->thread())
             ->filter(fn (Message $pending): bool => $pending->id() === $message->id())
-            ->each(fn (Message $pending) => $conversations->completeUserMessage($this->bot->name(), $pending));
+            ->each(fn (Message $pending) => $this->conversations->completeUserMessage($this->bot->name(), $pending));
     }
 
     protected function storeCommand(Command $command): void
     {
-        if (! $this->conversations()->storeCommand($this->bot->name(), $command)) {
+        if (! $this->conversations->storeCommand($this->bot->name(), $command)) {
             throw DuplicateMessageException::forMessage($command->eventId());
         }
     }
@@ -123,10 +120,5 @@ class HandlerTurn implements Turn
         return $this->event instanceof Command
             ? trim('/'.$this->event->command().' '.$this->event->text())
             : $this->event->text();
-    }
-
-    protected function conversations(): ConversationStore
-    {
-        return Container::getInstance()->make(ConversationStore::class);
     }
 }

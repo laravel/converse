@@ -29,7 +29,6 @@ describe('the options it forwards to useChat', () => {
   // A prop Vue does not know about is dropped silently, which is the failure this guards.
   it('declares the options it forwards', () => {
     const forwarded = [
-      'data',
       'attachments',
       'queue',
       'history',
@@ -43,5 +42,10 @@ describe('the options it forwards to useChat', () => {
     ]
 
     expect(Object.keys(props)).toEqual(expect.arrayContaining(forwarded))
+  })
+
+  // The server drops anything outside the turn, so the component offers nothing to send there.
+  it('takes no per-turn data', () => {
+    expect(Object.keys(props)).not.toContain('data')
   })
 })

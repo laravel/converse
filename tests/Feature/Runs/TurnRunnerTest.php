@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Exceptions;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
@@ -19,8 +20,10 @@ use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Runs\RunEventWriter;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
+use Laravel\Converse\ThreadContext;
 
 beforeEach(function (): void {
     $this->runs = app(RunStore::class);
@@ -69,7 +72,7 @@ function turnThatRuns(Closure $run): Turn
 it('runs an agent turn into the log and completes the run', function (): void {
     SupportAgent::fake(['Hello!']);
 
-    $turn = new AgentTurn(new SupportAgent, chatInput(), webThread(), 'run-1');
+    $turn = new AgentTurn(new SupportAgent, chatInput(), webThread(), 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
 
     expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Completed)
@@ -81,7 +84,7 @@ it('runs an agent turn into the log and completes the run', function (): void {
 it('ends a turn that throws midway with a masked error and fails the run', function (): void {
     Exceptions::fake();
 
-    $turn = new AgentTurn(new ThrowingAgent, chatInput(), webThread(), 'run-1');
+    $turn = new AgentTurn(new ThrowingAgent, chatInput(), webThread(), 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
 
     expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Failed)
@@ -130,6 +133,19 @@ it('leaves a run alone when something else ended it', function (): void {
 
     expect($status)->toBe(RunStatus::Cancelled)
         ->and(loggedTypes())->toBeEmpty();
+});
+
+it('ends a turn that runs past its timeout with an error', function (): void {
+    $status = $this->runner->run(turnThatRuns(function (RunEventWriter $events): void {
+        $events->write(['type' => 'RUN_STARTED']);
+
+        $this->travel(31)->seconds();
+
+        $events->write(['type' => 'TEXT_MESSAGE_START', 'messageId' => 'a1', 'role' => 'assistant']);
+    }), 'run-1', 30, 30);
+
+    expect($status)->toBe(RunStatus::Failed)
+        ->and(loggedTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
 });
 
 it('stays quiet when the run ends while it writes the error', function (): void {

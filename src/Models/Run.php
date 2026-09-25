@@ -86,11 +86,6 @@ class Run extends Model
         return "released:{$runId}";
     }
 
-    public function holdsThreadLock(): bool
-    {
-        return $this->thread_lock === static::threadLockFor($this->thread_id);
-    }
-
     public function isStale(): bool
     {
         return ! $this->status->finished() && $this->timeout_seconds > 0 && $this->expires_at->isPast();

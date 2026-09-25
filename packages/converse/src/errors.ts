@@ -14,9 +14,9 @@ export class ChatRequestError extends Error {
     public readonly status: number,
     public readonly errors: Record<string, string[]> = {},
     public readonly approvals: PendingApproval[] = [],
-    // The raw body as well as the fields read out of it: a `409` naming the run that already holds the
-    // thread carries it in fields this error has no place for, and the transport attaches to that run.
+    // The raw body too: a busy `409` names the run holding the thread in fields this error has no place for.
     public readonly body: string = '',
+    public readonly code: string | null = null,
   ) {
     super(message)
     this.name = 'ChatRequestError'
@@ -26,7 +26,20 @@ export class ChatRequestError extends Error {
    * Determine if the response refused a resume the thread had moved past.
    */
   get isApprovalMismatch(): boolean {
-    return this.status === 409
+    return this.code === 'approval_mismatch'
+  }
+}
+
+/**
+ * Thrown for a turn the server refused because another run holds the thread, naming that run.
+ */
+export class ChatThreadBusyError extends Error {
+  constructor(
+    public readonly threadId: string,
+    public readonly runId: string,
+  ) {
+    super('The chat thread is already answering another turn.')
+    this.name = 'ChatThreadBusyError'
   }
 }
 
@@ -64,6 +77,7 @@ export function toRequestError(error: StreamResponseFailure): ChatRequestError {
       message?: string
       errors?: Record<string, string[]>
       approvals?: PendingApproval[]
+      code?: string
     }
 
     return new ChatRequestError(
@@ -72,6 +86,7 @@ export function toRequestError(error: StreamResponseFailure): ChatRequestError {
       body.errors ?? {},
       body.approvals ?? [],
       error.body,
+      typeof body.code === 'string' ? body.code : null,
     )
   } catch {
     return new ChatRequestError(fallback, error.status, {}, [], error.body)

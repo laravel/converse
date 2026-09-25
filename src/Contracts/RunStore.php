@@ -58,7 +58,7 @@ interface RunStore
     public function latestThread(array $threads): ?Thread;
 
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'}|array{reason: 'idle', lastSequence: int}>
      */
     public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator;
 }

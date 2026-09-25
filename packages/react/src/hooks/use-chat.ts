@@ -2,7 +2,6 @@ import { createChat, type ChatStore } from '@laravel/converse'
 import type {
   ApprovalDecision,
   ChatAbilities,
-  ChatConnection,
   ChatMessage,
   ChatSession,
   ChatSource,
@@ -10,7 +9,7 @@ import type {
   InfiniteScrollProps,
   PendingApproval,
 } from '@laravel/converse'
-import { assertTransportOptions, connectionFor } from '@laravel/converse'
+import { transportFor } from '@laravel/converse'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { UseChatOptions, ValueOrGetter } from '../types'
 
@@ -46,10 +45,10 @@ export type UseChatReturn = {
   queued: string[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
-  send: (message: string, data?: Record<string, unknown>) => Promise<void>
+  send: (message: string) => Promise<boolean>
   respond: (decisions: Record<string, ApprovalDecision>) => Promise<void>
   approve: (toolCallId: string) => Promise<void>
-  reject: (toolCallId: string, reason?: string) => Promise<void>
+  reject: (toolCallId: string) => Promise<void>
   retry: () => Promise<void>
   attach: () => Promise<void>
   cancel: () => Promise<void>
@@ -84,55 +83,23 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
 
   const current = (): LatestConfig => latest.current as LatestConfig
 
-  const customHistory = useRef(options.history !== undefined)
-
-  const [store] = useState<ChatStore>(() => {
-    // Resolved per turn, so a transport passed as a prop can be replaced without remounting.
-    const transport = (): ChatConnection => {
-      const latestOptions = current().options
-
-      assertTransportOptions(latestOptions)
-
-      return (
-        latestOptions.connection ??
-        connectionFor(() => current().source, {
-          headers: latestOptions.headers,
-          credentials: latestOptions.credentials,
-          csrfToken: latestOptions.csrfToken,
-        })
-      )
-    }
-
-    const connection: ChatConnection = (request) => transport()(request)
-
-    // A getter, not an assignment: the store probes `attach` by presence, and the transport is resolved per turn.
-    Object.defineProperty(connection, 'attach', {
-      get: (): ChatConnection['attach'] =>
-        transport().attach === undefined ? undefined : (request) => transport().attach?.(request) ?? Promise.resolve(),
-    })
-
-    Object.defineProperty(connection, 'cancel', {
-      get: (): ChatConnection['cancel'] => {
-        const cancel = transport().cancel
-
-        return cancel === undefined ? undefined : (request) => cancel(request)
-      },
-    })
-
-    return createChat({
+  const [store] = useState<ChatStore>(() =>
+    createChat({
       source: () => current().source,
-      connection,
-      history: customHistory.current ? () => valueOf(current().options.history) : undefined,
+      connection: transportFor(
+        () => current().source,
+        () => current().options,
+      ),
+      history: () => valueOf(current().options.history),
       attachments: () => valueOf(current().options.attachments),
-      data: () => valueOf(current().options.data),
       queue: options.queue,
       scope,
       onEvent: (event) => current().options.onEvent?.(event),
       onFinish: (message) => current().options.onFinish?.(message),
       onError: (error) => current().options.onError?.(error),
       onSessionChange: (session) => current().options.onSessionChange?.(session),
-    })
-  })
+    }),
+  )
 
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
   const sourceThreadId = current().source.threadId ?? null
@@ -141,14 +108,7 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
     store.syncSource()
   }, [store, sourceThreadId])
 
-  useEffect(() => {
-    if (store.getState().session !== null) {
-      void store.attach()
-    }
-  }, [store])
-
-  // The local path: a component going away stops reading the run, it does not stop the run.
-  useEffect(() => () => store.detach(), [store])
+  useEffect(() => store.mount(), [store])
 
   return useMemo(
     () => ({

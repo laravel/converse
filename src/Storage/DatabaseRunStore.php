@@ -21,6 +21,7 @@ use Laravel\Converse\Exceptions\RunNotFoundException;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 
@@ -50,11 +51,12 @@ class DatabaseRunStore implements RunStore
 
     public function start(string $runId, int $timeoutSeconds): bool
     {
-        $run = $this->find($runId);
+        if ($this->expireIfStale($this->find($runId))) {
+            return false;
+        }
 
         return $this->newRunQuery()
             ->whereKey($runId)
-            ->where('thread_lock', Run::threadLockFor($run->thread_id))
             ->whereNull('finished_at')
             ->update([
                 'status' => RunStatus::Running,
@@ -206,7 +208,7 @@ class DatabaseRunStore implements RunStore
     }
 
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'|'idle', lastSequence: int}>
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'}|array{reason: 'idle', lastSequence: int}>
      */
     public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator
     {
@@ -229,7 +231,7 @@ class DatabaseRunStore implements RunStore
             }
 
             if ($finished) {
-                return ['reason' => 'finished', 'lastSequence' => $this->lastSequence($runId)];
+                return ['reason' => 'finished'];
             }
 
             if (Date::now()->getPreciseTimestamp(3) - $silentSince >= $idleMilliseconds) {
@@ -264,10 +266,6 @@ class DatabaseRunStore implements RunStore
     {
         if ($run->status->finished()) {
             throw RunNoLongerLiveException::finished($run->id);
-        }
-
-        if (! $run->holdsThreadLock()) {
-            throw RunNoLongerLiveException::threadTakenOver($run->id);
         }
 
         if ($run->isStale()) {
@@ -376,7 +374,20 @@ class DatabaseRunStore implements RunStore
             return false;
         }
 
-        return $this->newRunQuery()->stale()->whereKey($run->id)->update($this->finishedAttributes($run->id, RunStatus::Failed)) > 0;
+        return $this->newRunQuery()->getConnection()->transaction(function () use ($run): bool {
+            $stale = $this->newRunQuery()->stale()->lockForUpdate()->find($run->id);
+
+            return $stale instanceof Run && $this->failExpired($stale);
+        });
+    }
+
+    protected function failExpired(Run $run): bool
+    {
+        $this->insertEvents($run, [TurnEvents::error()]);
+
+        $this->finish($run->id, RunStatus::Failed);
+
+        return true;
     }
 
     /**

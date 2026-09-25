@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { AgUiEvent, ChatAttachment, ChatConnection, ChatMessage, ChatPayload } from '@laravel/converse'
+import type { AgUiEvent, ChatAttachment, ChatConnection, ChatMessage, ChatSource } from '@laravel/converse'
 import { isAwaitingContent } from '@laravel/converse'
+import { computed } from 'vue'
 import { useChat } from './composables/useChat'
 import { useChatComposer } from './composables/useChatComposer'
 import { useTranscriptScroll } from './composables/useTranscriptScroll'
@@ -11,11 +12,7 @@ const props = withDefaults(
     /**
      * The payload `Converse::chat()` puts in the page.
      */
-    chat: ChatPayload
-    /**
-     * Extra input to send with each turn.
-     */
-    data?: Record<string, unknown>
+    chat: ChatSource
     /**
      * Files to send with the next turn, already uploaded.
      */
@@ -57,18 +54,14 @@ const props = withDefaults(
   { queue: undefined, anchorPrompts: true },
 )
 
-// Left undefined rather than wrapped, so a page that passes no transcript keeps reading the payload's.
-const history = props.history === undefined ? undefined : () => props.history ?? []
-
 const thread = useChat(() => props.chat, {
-  data: () => props.data ?? {},
-  attachments: () => props.attachments ?? [],
+  attachments: () => props.attachments,
   queue: props.queue,
-  history,
-  connection: props.connection,
-  headers: props.headers,
-  csrfToken: props.csrfToken,
-  credentials: props.credentials,
+  history: () => props.history,
+  connection: computed(() => props.connection),
+  headers: () => props.headers,
+  csrfToken: () => props.csrfToken,
+  credentials: () => props.credentials,
   onEvent: (event) => props.onEvent?.(event),
   onFinish: (message) => props.onFinish?.(message),
   onError: (error) => props.onError?.(error),

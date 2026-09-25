@@ -87,15 +87,15 @@ class WebChatStreamController
             yield $this->event($event['sequence'], $event['payload']);
         }
 
-        ['reason' => $reason, 'lastSequence' => $lastSequence] = $events->getReturn();
+        $end = $events->getReturn();
 
-        if ($reason === 'finished') {
+        if ($end['reason'] === 'finished') {
             yield $this->endOfStream(['reason' => 'finished']);
 
             return;
         }
 
-        yield $this->idleEndOfStream($run, $lastSequence);
+        yield $this->idleEndOfStream($run, $end['lastSequence']);
     }
 
     /**

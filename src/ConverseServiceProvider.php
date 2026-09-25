@@ -37,8 +37,6 @@ use Symfony\Component\Console\Output\ConsoleOutput;
 
 class ConverseServiceProvider extends ServiceProvider
 {
-    protected const string WEB_ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
-
     public function register(): void
     {
         $this->replaceConfigRecursivelyFrom(
@@ -99,7 +97,7 @@ class ConverseServiceProvider extends ServiceProvider
         Route::prefix("converse/{bot}/{$connection}")
             ->name("converse.{$connection}.")
             ->middleware([PrefersJsonResponses::class, ...$middleware])
-            ->where(['thread' => static::WEB_ID_PATTERN, 'run' => static::WEB_ID_PATTERN])
+            ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN])
             ->group(function () use ($connection): void {
                 Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
                 Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->name('stream');

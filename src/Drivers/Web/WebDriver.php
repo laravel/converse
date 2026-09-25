@@ -15,6 +15,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Markdown;
@@ -24,8 +25,10 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class WebDriver extends Driver
+class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
 {
+    public const string ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
+
     /**
      * @return array<string, array<string, mixed>>
      */

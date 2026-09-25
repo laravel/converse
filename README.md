@@ -90,6 +90,8 @@ If your application uses Vue or React, the `converse:install` command does all o
 php artisan converse:install
 ```
 
+An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` when you bind an agent that does not remember its conversations.
+
 ## Configuration
 
 Every chat platform your bots use is configured as a "connection" in the `connections` array of your application's `config/converse.php` configuration file. Each connection names a driver along with its own credentials, and a single platform may appear multiple times with different tokens:

@@ -12,22 +12,16 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
-use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\RemembersConversations;
-use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Middleware\RememberConversation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
-use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Ai\Streaming\Events\ToolCall;
-use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ApprovalStore;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -58,6 +52,7 @@ class AgentRunner
         protected ConversationStore $conversations,
         protected ThreadContext $context,
         protected ApprovalStore $approvals,
+        protected AgentResolver $agents,
     ) {}
 
     public function handle(Bot $bot, Message $message, Thread $thread): void
@@ -202,15 +197,6 @@ class AgentRunner
         return RememberConversation::appliesTo($agent);
     }
 
-    public static function newestStoredMessage(AiConversationStore $store, string $conversationId): ?StoredMessage
-    {
-        if (! $store instanceof PaginatesConversations) {
-            return null;
-        }
-
-        return collect($store->paginateConversationMessages($conversationId, 1)->items())->first();
-    }
-
     /**
      * @param  Collection<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
@@ -246,9 +232,7 @@ class AgentRunner
 
     protected function agentFor(Bot $bot, Message $message, Thread $thread): Agent
     {
-        $agent = $this->context->for($thread, fn (): Agent => $bot->resolveAgent(['message' => $message, 'thread' => $thread]));
-
-        return $this->withConverseTools($agent, $bot);
+        return $this->agents->resolve($bot, $message, $thread);
     }
 
     /**
@@ -471,30 +455,5 @@ class AgentRunner
     protected function withoutSilence(string $text): string
     {
         return trim($text) === static::SILENT ? '' : $text;
-    }
-
-    protected function withConverseTools(Agent $agent, Bot $bot): Agent
-    {
-        if (! method_exists($agent, 'withTools')) {
-            return $agent;
-        }
-
-        $name = $bot->name();
-
-        $agent->withTools(static function (array $declared) use ($name): array {
-            $names = array_map(
-                ToolNameResolver::resolve(...),
-                array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
-            );
-
-            $toolset = Container::getInstance()->make(BotRegistrar::class)->registered($name)->toolset();
-
-            return [
-                ...$declared,
-                ...$toolset->reject(static fn (Tool $tool): bool => in_array(ToolNameResolver::resolve($tool), $names, true)),
-            ];
-        });
-
-        return $agent;
     }
 }

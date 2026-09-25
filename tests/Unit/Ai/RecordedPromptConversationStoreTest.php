@@ -47,7 +47,7 @@ it('passes everything else through', function (): void {
 });
 
 it('leaves the recorded prompt out of the history the turn is sent with', function (): void {
-    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 10)->andReturn(collect([
+    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 11)->andReturn(collect([
         new UserMessage('Earlier'),
         new AssistantMessage('Answer'),
         new Message('user', 'Hi there'),
@@ -64,3 +64,23 @@ it('keeps the history of another conversation or without the prompt at the end',
     'other conversation' => ['conversation-2', 'Hi there'],
     'different last message' => ['conversation-1', 'Something else'],
 ]);
+
+it('fills the whole history limit once the recorded prompt is left out', function (): void {
+    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 3)->andReturn(collect([
+        new UserMessage('First'),
+        new AssistantMessage('Second'),
+        new UserMessage('Third'),
+        new Message('user', 'Hi there'),
+    ]));
+
+    expect($this->store->getLatestConversationMessages('conversation-1', 2)->map->content->all())->toBe(['Second', 'Third']);
+});
+
+it('keeps only the history limit when the prompt is not at the end', function (): void {
+    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 2)->andReturn(collect([
+        new AssistantMessage('Second'),
+        new UserMessage('Third'),
+    ]));
+
+    expect($this->store->getLatestConversationMessages('conversation-1', 1)->map->content->all())->toBe(['Third']);
+});

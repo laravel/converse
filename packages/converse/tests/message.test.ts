@@ -1075,3 +1075,54 @@ describe('a whole turn, as the server actually sends it', () => {
     expect(message.toolCalls[0].state).toBe('awaiting_approval')
   })
 })
+
+describe('a tool call its run never answered', () => {
+  it('fails the calls still running when the run reports an error', () => {
+    const message = accumulate(
+      base('TOOL_CALL_START', { toolCallId: 'call-1', toolCallName: 'Search' }),
+      base('TOOL_CALL_START', { toolCallId: 'call-2', toolCallName: 'Save' }),
+      base('TOOL_CALL_RESULT', { messageId: 'r-1', toolCallId: 'call-2', content: 'Saved.' }),
+      base('RUN_ERROR', { message: 'The provider fell over.' }),
+    ).message
+
+    expect(message.toolCalls.map((call) => call.state)).toEqual(['error', 'complete'])
+    expect(message.parts.map((part) => (part.type === 'dynamic-tool' ? part.state : null))).toEqual([
+      'error',
+      'complete',
+    ])
+  })
+
+  it('fails the calls still running when the run is stopped', () => {
+    const message = accumulate(
+      base('TOOL_CALL_START', { toolCallId: 'call-1', toolCallName: 'Search' }),
+      base('RUN_CANCELLED', { threadId: 'conv-1', runId: 'run-1' }),
+    ).message
+
+    expect(message.status).toBe('cancelled')
+    expect(message.toolCalls[0].state).toBe('error')
+  })
+
+  it('reads a stored call without a result as failed rather than complete', () => {
+    const [message] = messagesFromSnapshot([{ id: 'a-1', ...announcing('call-1') }])
+
+    expect(message.toolCalls[0].state).toBe('error')
+  })
+})
+
+describe('timestamps', () => {
+  it('carries the time the server stored each message', () => {
+    const messages = messagesFromSnapshot([
+      { id: 'u-1', role: 'user', content: 'Hi', createdAt: '2026-09-25T10:00:00+00:00' },
+      { id: 'a-1', role: 'assistant', content: 'Hello', createdAt: '2026-09-25T10:00:02+00:00' },
+      { id: 'a-2', role: 'assistant', content: 'Again', createdAt: null },
+      { id: 'a-3', role: 'assistant', content: 'Unstamped' },
+    ])
+
+    expect(messages.map((message) => message.createdAt)).toEqual([
+      '2026-09-25T10:00:00+00:00',
+      '2026-09-25T10:00:02+00:00',
+      null,
+      null,
+    ])
+  })
+})

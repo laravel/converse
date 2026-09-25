@@ -9,13 +9,14 @@ import type {
   InfiniteScrollProps,
   PendingApproval,
 } from '@laravel/converse'
-import { assertTransportOptions, connectionFor } from '@laravel/converse'
+import { transportFor } from '@laravel/converse'
 import {
   computed,
   getCurrentInstance,
   onScopeDispose,
   shallowRef,
   toValue,
+  unref,
   useId,
   watch,
   type ComputedRef,
@@ -42,10 +43,10 @@ export type UseChatReturn = {
   queued: ComputedRef<string[]>
   can: ComputedRef<ChatAbilities>
   infiniteScrollProps: ComputedRef<InfiniteScrollProps | null>
-  send: (message: string, data?: Record<string, unknown>) => Promise<void>
+  send: (message: string) => Promise<boolean>
   respond: (decisions: Record<string, ApprovalDecision>) => Promise<void>
   approve: (toolCallId: string) => Promise<void>
-  reject: (toolCallId: string, reason?: string) => Promise<void>
+  reject: (toolCallId: string) => Promise<void>
   retry: () => Promise<void>
   attach: () => Promise<void>
   cancel: () => Promise<void>
@@ -66,25 +67,19 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
 
   const payload = (): ChatSource => toValue(source)
 
-  assertTransportOptions(options)
-
-  const connection =
-    options.connection ??
-    connectionFor(payload, {
-      headers: options.headers,
-      credentials: options.credentials,
-      csrfToken: options.csrfToken,
-    })
-
-  // Left undefined rather than wrapped, so the store falls back to the transcript on the payload.
-  const history = options.history === undefined ? undefined : () => toValue(options.history)
+  // `unref` rather than `toValue` for the connection, since a transport is itself a function.
+  const connection = transportFor(payload, () => ({
+    connection: unref(options.connection),
+    headers: toValue(options.headers),
+    credentials: toValue(options.credentials),
+    csrfToken: toValue(options.csrfToken),
+  }))
 
   const store: ChatStore = createChat({
     source: payload,
     connection,
-    history,
+    history: () => toValue(options.history),
     attachments: () => toValue(options.attachments),
-    data: () => toValue(options.data),
     queue: options.queue,
     scope,
     onEvent: options.onEvent,
@@ -109,16 +104,11 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
 
   watch(() => payload().threadId ?? null, store.syncSource)
 
-  // Guarded on `window`, since `setup()` also runs on the server, where nothing can read the run.
-  if (typeof window !== 'undefined' && store.getState().session !== null) {
-    void store.attach()
-  }
+  const unmount = store.mount()
 
   onScopeDispose(() => {
     unsubscribe()
-
-    // The local path: a scope going away stops reading the run, it does not stop the run.
-    store.detach()
+    unmount()
   })
 
   return {

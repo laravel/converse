@@ -14,7 +14,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
@@ -68,7 +68,7 @@ class EventRouter
         }
 
         $handler = $event instanceof Message
-            ? $this->matchMessage($bot, $event, $thread)
+            ? $this->handlerFor($bot, $event, $thread)
             : $bot->handlerFor($event::class);
 
         if ($handler === null && $event instanceof Action && $bot->isAgentBot()) {
@@ -107,7 +107,7 @@ class EventRouter
 
     public function answers(Bot $bot, Message $message, Thread $thread): bool
     {
-        return $this->matchMessage($bot, $message, $thread) !== null
+        return $this->handlerFor($bot, $message, $thread) !== null
             || $this->agentAnswers($bot, $message, $thread)
             || $bot->handlerFor(RoutingSlot::Event) !== null
             || $bot->handlerFor(RoutingSlot::Fallback) !== null;
@@ -134,7 +134,7 @@ class EventRouter
     }
 
     /** @return array{class-string, string}|null */
-    protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
+    public function handlerFor(Bot $bot, Message $message, Thread $thread): ?array
     {
         if ($message->isScheduled()) {
             return null;
@@ -152,15 +152,15 @@ class EventRouter
             return $handler;
         }
 
-        return $bot->handlerFor($message::class) ?? $this->webMentionHandler($bot, $message, $thread);
+        return $bot->handlerFor($message::class) ?? $this->mentionHandlerForDirectMessage($bot, $message, $thread);
     }
 
     /**
      * @return array{class-string, string}|null
      */
-    protected function webMentionHandler(Bot $bot, Message $message, Thread $thread): ?array
+    protected function mentionHandlerForDirectMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
-        if (! $message->isDirectMessage() || ! $thread->driver() instanceof WebDriver) {
+        if (! $message->isDirectMessage() || ! $thread->driver() instanceof TreatsDirectMessagesAsMentions) {
             return null;
         }
 

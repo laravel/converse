@@ -9,6 +9,7 @@ use Laravel\Converse\Exceptions\RunNotFoundException;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Storage\DatabaseRunStore;
 use Laravel\Converse\Thread;
@@ -74,16 +75,6 @@ it('refuses events after the run finishes', function (): void {
         ->and($this->store->lastSequence('run-1'))->toBe(1);
 });
 
-it('refuses events from a run that lost its thread', function (): void {
-    $this->store->claim($this->thread, 'run-1', 30);
-
-    Run::query()->whereKey('run-1')->update(['thread_lock' => 'released:run-1']);
-
-    expect(fn () => $this->store->append('run-1', [['type' => 'late']]))
-        ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] lost its thread to another run and takes no more events.')
-        ->and($this->store->start('run-1', 30))->toBeFalse();
-});
-
 it('lets the first finished status stand', function (): void {
     $this->store->claim($this->thread, 'run-1', 30);
 
@@ -117,10 +108,10 @@ it('does not start a run that expired while it was queued', function (): void {
     $this->store->claim($this->thread, 'run-1', 30);
 
     $this->travel(31)->seconds();
-    $this->store->liveRun($this->thread);
 
     expect($this->store->start('run-1', 600))->toBeFalse()
-        ->and($this->store->status('run-1'))->toBe(RunStatus::Failed);
+        ->and(Run::query()->findOrFail('run-1')->status)->toBe(RunStatus::Failed)
+        ->and($this->store->read('run-1', after: 0))->toBe([['sequence' => 1, 'payload' => TurnEvents::error()]]);
 });
 
 it('does not begin a finished run', function (): void {
@@ -148,8 +139,34 @@ it('refuses events from a run past its timeout, even when nobody noticed yet', f
 
     expect(fn () => $this->store->append('run-1', [['type' => 'late']]))
         ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] ran past its timeout and takes no more events.')
+        ->and(RunEvent::query()->count())->toBe(0)
         ->and($this->store->status('run-1'))->toBe(RunStatus::Failed)
-        ->and(RunEvent::query()->count())->toBe(0);
+        ->and(RunEvent::query()->pluck('payload')->all())->toBe([TurnEvents::error()]);
+});
+
+it('ends a run that ran past its timeout with an error event, once', function (): void {
+    $this->store->claim($this->thread, 'run-1', 30);
+    $this->store->append('run-1', [['type' => 'RUN_STARTED']]);
+
+    $this->travel(31)->seconds();
+
+    expect($this->store->liveRun($this->thread))->toBeNull()
+        ->and($this->store->status('run-1'))->toBe(RunStatus::Failed)
+        ->and($this->store->read('run-1', after: 0))->toBe([
+            ['sequence' => 1, 'payload' => ['type' => 'RUN_STARTED']],
+            ['sequence' => 2, 'payload' => TurnEvents::error()],
+        ]);
+});
+
+it('ends following a finished run without reading its last sequence', function (): void {
+    $this->store->claim($this->thread, 'run-1', 30);
+    $this->store->finish('run-1', RunStatus::Completed);
+
+    $events = $this->store->follow('run-1', 0, 1, 1000);
+
+    iterator_to_array($events);
+
+    expect($events->getReturn())->toBe(['reason' => 'finished']);
 });
 
 it('fails a run past its timeout and frees its thread', function (): void {

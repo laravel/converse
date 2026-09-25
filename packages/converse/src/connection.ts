@@ -87,6 +87,56 @@ export const resumableConnection: ResumableConnectionFactory = connections.resum
 export const connectionFor: AdapterConnections['connectionFor'] = connections.connectionFor
 
 /**
+ * The transport a chat is given, or the options the default one is built from.
+ */
+export type TransportOptions = ConnectionOptions & {
+  connection?: ChatConnection
+}
+
+/**
+ * Build the transport a chat runs on, reading its options afresh for every request so a changed one takes effect on the next turn.
+ */
+export function transportFor(source: () => ChatSource, options: () => TransportOptions): ChatConnection {
+  assertTransportOptions(options())
+
+  const resolve = (): ChatConnection => {
+    const current = options()
+
+    assertTransportOptions(current)
+
+    return (
+      current.connection ??
+      connectionFor(source, {
+        headers: current.headers,
+        credentials: current.credentials,
+        csrfToken: current.csrfToken,
+      })
+    )
+  }
+
+  const connection: ChatConnection = (request) => resolve()(request)
+
+  // Getters, since the store probes `attach` and `cancel` by presence and the transport they belong to may change.
+  Object.defineProperty(connection, 'attach', {
+    get: (): ChatConnection['attach'] => {
+      const attach = resolve().attach
+
+      return attach === undefined ? undefined : (request) => attach(request)
+    },
+  })
+
+  Object.defineProperty(connection, 'cancel', {
+    get: (): ChatConnection['cancel'] => {
+      const cancel = resolve().cancel
+
+      return cancel === undefined ? undefined : (request) => cancel(request)
+    },
+  })
+
+  return connection
+}
+
+/**
  * Refuse a transport handed options it will never read.
  */
 export function assertTransportOptions(options: {

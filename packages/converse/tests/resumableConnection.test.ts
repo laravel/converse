@@ -4,9 +4,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ChatRequestError, ChatStreamStalledError } from '../src/errors'
+import { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from '../src/errors'
+import { StreamResponseError } from '../src/eventStream'
 import { createResumableConnection, resumableConnectionConfig } from '../src/resumableConnection'
-import { resumableReaderFor } from '../src/streamReader'
+import { resumableReaderFor, type JsonEventStreamReader } from '../src/streamReader'
 import type { AgUiEvent, ChatSession, ChatSource } from '../src/types'
 import {
   csrf,
@@ -959,63 +960,32 @@ describe('the resumable connection', () => {
   })
 
   // From the beginning, because this browser has never read that run.
-  it('attaches to the run a busy 409 names instead of failing the turn', async () => {
+  it('refuses a turn the thread is too busy for, naming the run that holds it and reading nothing', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            message: 'This chat thread is already answering.',
-            runId: 'run-live',
-            lastSequence: 3,
-          }),
-          {
-            status: 409,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        ),
+        new Response(JSON.stringify({ message: 'This chat thread is already answering.', runId: 'run-live' }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json' },
+        }),
       ),
     )
 
-    const events: AgUiEvent[] = []
+    const read = vi.fn()
     const sessions: ChatSession[] = []
-    const read = vi.fn().mockImplementation(async ({ onEvent }) => {
-      onEvent(
-        {
-          type: 'TEXT_MESSAGE_CONTENT',
-          messageId: 'm-1',
-          delta: 'The other tab’s answer',
-        },
-        frame(4, null, {
-          type: 'TEXT_MESSAGE_CONTENT',
-          messageId: 'm-1',
-          delta: 'The other tab’s answer',
-        }),
-      )
-      onEvent({ reason: 'finished' }, frame(4, 'converse-stream-end', { reason: 'finished' }))
-    })
 
-    await createResumableConnection({
+    const running = createResumableConnection({
       url: '/chat/agent',
       streamUrl: (threadId) => `/chat/agent/${threadId}/stream`,
       csrf,
       read,
-    })({
-      ...request({ onEvent: (event) => events.push(event) }),
-      onSessionChange: (session) => sessions.push(session),
-    })
+    })({ ...request(), onSessionChange: (session) => sessions.push(session) })
 
-    // A bounded catch-up on the named run, from the beginning of its log: the question the other tab asked, the
-    // answer so far, and then whatever is still coming.
-    expect(read.mock.calls.map((call) => call[0].url)).toEqual([
-      '/chat/agent/conv-1/stream?run=run-live&after=-1&follow=0',
-    ])
-    expect(events).toHaveLength(1)
-    expect(sessions[sessions.length - 1]).toEqual({
-      threadId: 'conv-1',
-      runId: 'run-live',
-      cursor: 4,
-    })
+    // Not delivered: the store decides what becomes of the turn, and follows the named run itself.
+    await expect(running).rejects.toMatchObject({ name: 'ChatThreadBusyError', threadId: 'conv-1', runId: 'run-live' })
+    await expect(running).rejects.toBeInstanceOf(ChatThreadBusyError)
+    expect(read).not.toHaveBeenCalled()
+    expect(sessions).toEqual([])
   })
 
   it('keeps an approval-mismatch 409 a failure, since its body names no run', async () => {
@@ -1404,17 +1374,116 @@ describe('stopping a run', () => {
     const connection = cancellable({ read })
 
     await connection({ ...request(), body: { threadId: 'conv-1', message: 'First' } })
-    await connection({ ...request(), body: { threadId: 'conv-1', message: 'Second' } })
+    await expect(connection({ ...request(), body: { threadId: 'conv-1', message: 'Second' } })).rejects.toBeInstanceOf(
+      ChatThreadBusyError,
+    )
 
-    // Refused and turned into a read of the live run, so the prompt never reached the server.
     expect(posted).toEqual(['First'])
-    expect(read.mock.calls[1][0].url).toBe('/chat/agent/conv-1/stream?run=run-1&after=-1&follow=0')
 
     await connection.cancel?.({ threadId: 'conv-1', runId: 'run-1' })
     await connection({ ...request(), body: { threadId: 'conv-1', message: 'Second' } })
 
     expect(posted).toEqual(['First', 'Second'])
-    expect(read.mock.calls[2][0].url).toBe('/chat/agent/conv-1/stream?run=run-2&after=-1')
+    expect(read.mock.calls[1][0].url).toBe('/chat/agent/conv-1/stream?run=run-2&after=-1')
+  })
+})
+
+describe('a resumable connection built directly', () => {
+  it("retries a read the package's own reader was refused with a 503, with no failure test passed", async () => {
+    vi.useFakeTimers()
+
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce(new StreamResponseError(503, 'Service unavailable'))
+      .mockImplementationOnce(async ({ onEvent }: Parameters<FakeReader>[0]) => {
+        onEvent({ reason: 'finished' }, frame(0, 'converse-stream-end', { reason: 'finished' }))
+      })
+
+    const running = createResumableConnection({
+      url: '/chat/agent',
+      streamUrl: (threadId) => `/chat/agent/${threadId}/stream`,
+      csrf,
+      read,
+    }).attach?.({ threadId: 'conv-1', session: null, signal: new AbortController().signal, onEvent: () => {} })
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    await running
+
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('signs its reads with the csrf headers it was given', async () => {
+    const read = vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
+      onEvent({ reason: 'finished' }, frame(0, 'converse-stream-end', { reason: 'finished' }))
+    })
+    const signed = (): Record<string, string> => ({ 'X-Signed': 'yes' })
+
+    await createResumableConnection({
+      url: '/chat/agent',
+      streamUrl: (threadId) => `/chat/agent/${threadId}/stream`,
+      csrf: signed,
+      read,
+    }).attach?.({ threadId: 'conv-1', session: null, signal: new AbortController().signal, onEvent: () => {} })
+
+    expect(read.mock.calls[0][0].csrf).toBe(signed)
+  })
+})
+
+describe('a read that named no run', () => {
+  function attachTo(read: JsonEventStreamReader) {
+    const sessions: ChatSession[] = []
+
+    const running = createResumableConnection({
+      url: '/chat/agent',
+      streamUrl: (threadId) => `/chat/agent/${threadId}/stream`,
+      csrf,
+      read,
+    }).attach?.({
+      threadId: 'conv-1',
+      session: null,
+      signal: new AbortController().signal,
+      onEvent: () => {},
+      onSessionChange: (session) => sessions.push(session),
+    })
+
+    return { running, sessions }
+  }
+
+  it('never keeps the run a snapshot made up for its RUN_STARTED', async () => {
+    const read = vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
+      const events = [
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'made-up' },
+        { type: 'MESSAGES_SNAPSHOT', messages: [] },
+        { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'made-up' },
+      ]
+
+      events.forEach((event, index) => onEvent(event, frame(index + 1, null, event)))
+      onEvent({ reason: 'finished' }, frame(null, 'converse-stream-end', { reason: 'finished' }))
+    })
+
+    const { running, sessions } = attachTo(read)
+
+    await running
+
+    expect(sessions).toEqual([])
+  })
+
+  it('keeps the run a live log names as soon as its next frame arrives', async () => {
+    const read = vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
+      const events = [
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-live' },
+        { type: 'TEXT_MESSAGE_START', messageId: 'p-1', role: 'user' },
+      ]
+
+      events.forEach((event, index) => onEvent(event, frame(index, null, event)))
+      onEvent({ reason: 'finished' }, frame(null, 'converse-stream-end', { reason: 'finished' }))
+    })
+
+    const { running, sessions } = attachTo(read)
+
+    await running
+
+    expect(sessions).toEqual([{ threadId: 'conv-1', runId: 'run-live', cursor: 1 }])
   })
 })
 

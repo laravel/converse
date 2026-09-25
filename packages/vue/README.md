@@ -80,6 +80,8 @@ use Laravel\Converse\Facades\Converse;
 Converse::agent('assistant', Assistant::class)->connection('web');
 ```
 
+The agent must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` when you bind an agent that does not remember its conversations.
+
 ```php
 // routes/web.php
 use Illuminate\Http\Request;
@@ -104,11 +106,10 @@ The `<Chat>` component takes the chat payload and hands you the thread in its de
 
 ```ts
 type ChatProps = {
-    chat: ChatPayload;
+    chat: ChatSource;
 
     // Forwarded to `useChat`
     connection?: ChatConnection;
-    data?: Record<string, unknown>;
     history?: ChatMessage[];
     attachments?: ChatAttachment[];
     queue?: "queue" | "drop" | "interrupt";
@@ -126,15 +127,10 @@ type ChatProps = {
 };
 ```
 
-The `data` and `attachments` props are read fresh, so a bound `<select>` reaches the next turn. The `queue` prop is read once, when the chat is created, and `history` is settled at the same moment: a page either supplies the transcript or reads the payload's, and may not switch between them.
+The `queue` prop is read once, when the chat is created. Every other prop is read fresh: the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn, and `history` on every render, falling back to the payload's transcript while it is absent.
 
 ```vue
-<Chat
-    :chat
-    :data="{ persona }"
-    :on-error="report"
-    v-slot="{ messages, send, status }"
->
+<Chat :chat :on-error="report" v-slot="{ messages, send, status }">
     <!-- ... -->
 </Chat>
 ```
@@ -162,14 +158,13 @@ The second argument given to `useChat` is an options object:
 
 ```ts
 type UseChatOptions = {
-    connection?: ChatConnection;
-    data?: MaybeRefOrGetter<Record<string, unknown>>;
-    history?: MaybeRefOrGetter<ChatMessage[]>;
-    attachments?: MaybeRefOrGetter<ChatAttachment[]>;
+    connection?: MaybeRef<ChatConnection | undefined>;
+    history?: MaybeRefOrGetter<ChatMessage[] | undefined>;
+    attachments?: MaybeRefOrGetter<ChatAttachment[] | undefined>;
     queue?: "queue" | "drop" | "interrupt";
-    headers?: Record<string, string>;
-    csrfToken?: string;
-    credentials?: RequestCredentials;
+    headers?: MaybeRefOrGetter<Record<string, string> | undefined>;
+    csrfToken?: MaybeRefOrGetter<string | undefined>;
+    credentials?: MaybeRefOrGetter<RequestCredentials | undefined>;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
     onError?: (error: Error) => void;
@@ -177,13 +172,13 @@ type UseChatOptions = {
 };
 ```
 
-The `data`, `history`, and `attachments` options may be plain values, refs, or getters. `data` is merged into the body of every request, while `attachments` are files you have already uploaded: their IDs are sent and the files render immediately on the prompt.
+Every option except `queue` and the callbacks may be a plain value, a ref, or a getter, and `connection` a value or a ref. The `history` option supplies the transcript when it does not come from the payload, which is read again whenever it is absent.
 
-The `history` option supplies the transcript when it does not come from the payload.
+The `attachments` option is for a server that accepts uploaded files. The Converse web connection does not accept them yet, so `can.attach` is `false` and you should leave it unset.
 
 The `onEvent` callback receives every AG-UI event as it arrives, `onFinish` the completed message, and `onError` anything the transport threw.
 
-The `queue` option is read when the chat is created, so you should pass changing request data through `data` or `attachments`.
+The `queue` option is read once, when the chat is created. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read at the start of every request, so a ref you change reaches the next turn.
 
 Each of these, except `onSessionChange`, is also a prop on `<Chat>`. On the component they are plain values rather than refs or getters, since Vue already tracks a prop.
 
@@ -255,11 +250,13 @@ Messages sent from the browser are rendered immediately. The local copy is repla
 
 ## Sending
 
-The `send` method takes the message and, optionally, data for that request alone:
+The `send` method takes the message, and resolves `false` when the chat did not keep it:
 
 ```ts
-await send("What changed in this release?", { model: "sonnet" });
+await send("What changed in this release?");
 ```
+
+Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
 
 By default, messages sent during a run are queued and sent once the run finishes. The `queued` value holds the waiting messages.
 
@@ -267,7 +264,9 @@ By default, messages sent during a run are queued and sent once the run finishes
 useChat(source, { queue: "drop" });
 ```
 
-The `drop` mode ignores messages sent while busy. The `interrupt` mode cancels rendering the current answer and sends the new message immediately. Aborting the request only closes the browser stream, so server-side work that has already started may continue.
+The `drop` mode ignores messages sent while busy, and `send` resolves `false` for them. The `interrupt` mode stops the current run on the server, waits for the stop to be accepted, then sends the new message. A provider call already in flight still finishes and is billed, and anything a tool already did stays done.
+
+The same rule covers a message the server refuses because another tab's run holds the thread: the chat follows that run to its end, then sends the message, drops it, or stops that run first and sends it. The message is never lost silently, and a dropped one is handed back to the composer's draft.
 
 You may cancel a run manually using the `cancel` method. The partial answer remains on screen:
 
@@ -293,7 +292,7 @@ A tool call may pause for a human. The message's `status` becomes `awaiting_appr
                 <pre>{{ approval.arguments }}</pre>
 
                 <button :disabled="streaming" @click="approve(approval.id)">Approve</button>
-                <button :disabled="streaming" @click="reject(approval.id, 'Not this one')">Reject</button>
+                <button :disabled="streaming" @click="reject(approval.id)">Reject</button>
             </div>
         </section>
     </article>
@@ -313,11 +312,11 @@ The `approve` and `reject` methods each resume the run with a single decision. Y
 ```ts
 await respond({
     "call-1": { action: "approve" },
-    "call-2": { action: "reject", result: "Not this file" },
+    "call-2": { action: "reject" },
 });
 ```
 
-A resume sends decisions, not another user message. The server may refuse decisions that no longer match the paused tool calls and return the approvals still waiting.
+A resume sends decisions, not another user message. A decision approves or rejects the call as the model made it: it carries no changed arguments and no reason. The server may refuse decisions that no longer match the paused tool calls, answering with the approvals still waiting, which the chat puts back on the message.
 
 ## Errors
 
@@ -350,10 +349,16 @@ For a paged transcript, `infiniteScrollProps` is ready to spread onto Inertia's 
             <!-- the message -->
         </article>
     </InfiniteScroll>
+
+    <template v-else>
+        <article v-for="message in messages" :key="message.id">
+            <!-- the message -->
+        </article>
+    </template>
 </Chat>
 ```
 
-It carries `data`, `reverse`, and a `buffer` that starts fetching before the reader reaches the top. It is `null` when the payload does not name where the transcript lives. `Converse::chat` does not send a transcript path yet, so the transcript arrives whole and the example branches on it.
+It carries `data`, `reverse`, and a `buffer` that starts fetching before the reader reaches the top. It is `null` when the payload does not name where the transcript lives. `Converse::chat` does not send a transcript path yet, so today the transcript arrives whole and the `v-else` branch renders it.
 
 ## The Composer
 

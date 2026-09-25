@@ -28,11 +28,10 @@ use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Storage\DatabaseRunStore;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
-    SupportAgent::fake(['Hello!']);
+    PersistentMemoryAgent::fake(['Hello!']);
 });
 
 function webTurn(string $text = 'Hi there', ?string $threadId = 'thread-1'): array
@@ -64,7 +63,7 @@ function streamFrames(TestResponse $stream): Collection
 }
 
 it('streams an agent turn to the signed in user', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $response = $this->actingAs(new GenericUser(['id' => 1]))->post('/converse/support/web', webTurn());
 
@@ -77,17 +76,17 @@ it('streams an agent turn to the signed in user', function (): void {
         ->and(webFrames($response)->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
         ->and(webFrames($response)->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))->toBe('Hello!');
 
-    SupportAgent::assertPrompted('Hi there');
+    PersistentMemoryAgent::assertPrompted('Hi there');
 });
 
 it('has no newest user message on an agent thread without a conversation', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     expect(app(WebTranscript::class)->newestUserMessageId(webThread()))->toBeNull();
 });
 
 it('resolves the agent from a closure', function (): void {
-    Converse::agent('support', fn (): SupportAgent => new SupportAgent)->connection('web');
+    Converse::agent('support', fn (): PersistentMemoryAgent => new PersistentMemoryAgent)->connection('web');
 
     $response = $this->actingAs(new GenericUser(['id' => 1]))->post('/converse/support/web', webTurn());
 
@@ -103,25 +102,25 @@ it('fails loudly when the closure does not resolve an agent', function (): void 
 })->throws(AgentException::class, 'Bot [support] did not resolve a Laravel AI agent.');
 
 it('rejects a guest through the auth middleware', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->postJson('/converse/support/web', webTurn())->assertUnauthorized();
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('rejects a browser guest with a 401 rather than a redirect to login', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->post('/converse/support/web', webTurn(), ['Accept' => 'text/event-stream'])
         ->assertUnauthorized()
         ->assertJson(['message' => 'Unauthenticated.']);
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('leaves a request that already expects json alone', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 1]))
         ->post('/converse/support/web', webTurn(), ['Accept' => 'application/json'])
@@ -135,11 +134,11 @@ it('rejects a guest when the connection has no auth middleware', function (): vo
 
     reregisterWebRoutes();
 
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->post('/converse/support/web', webTurn())->assertUnauthorized();
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('returns not found for an unregistered bot', function (): void {
@@ -147,22 +146,22 @@ it('returns not found for an unregistered bot', function (): void {
 });
 
 it('returns not found for a bot not bound to the web connection', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('slack');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('slack');
 
     $this->actingAs(new GenericUser(['id' => 1]))->post('/converse/support/web', webTurn())->assertNotFound();
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('rejects a turn without a user message', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 1]))
         ->post('/converse/support/web', ['messages' => [['id' => 'm1', 'role' => 'assistant', 'content' => 'Hi']]])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['messages' => 'The turn has no user message.']);
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('registers a send route for every web connection ahead of the webhook', function (): void {
@@ -224,7 +223,7 @@ it("gives a guessed conversation id its own conversation, never the owner's", fu
 });
 
 it('starts a fresh conversation when the browser names none', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $response = $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn(threadId: null));
 
@@ -232,25 +231,25 @@ it('starts a fresh conversation when the browser names none', function (): void 
 });
 
 it('rejects a conversation id in the internal thread form', function (string $threadId): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]))
         ->post('/converse/support/web', webTurn(threadId: $threadId))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('threadId');
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 })->with(['7:thread-1', 'a/b', str_repeat('a', 65)]);
 
 it('validates the shape of the turn', function (array $body, string $error): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]))
         ->post('/converse/support/web', $body)
         ->assertUnprocessable()
         ->assertJsonValidationErrors($error);
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 })->with([
     'no messages or resume' => [['threadId' => 'thread-1'], 'messages'],
     'messages not a list' => [['messages' => 'hi'], 'messages'],
@@ -311,7 +310,7 @@ it('writes the turn to the run log and completes the run', function (): void {
 });
 
 it('tells a sender the thread is answering when another turn claims it first', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $thread = webThread();
     app(RunStore::class)->claim($thread, 'live-run', 30);
@@ -339,7 +338,7 @@ it('tells a sender the thread is answering when another turn claims it first', f
 });
 
 it('tells a second sender the thread is still answering', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $thread = webThread();
     app(RunStore::class)->claim($thread, 'live-run', 30);
@@ -351,11 +350,11 @@ it('tells a second sender the thread is still answering', function (): void {
         ->assertHeader('Cache-Control', 'no-store, private')
         ->assertExactJson(['message' => 'This chat thread is already answering.', 'runId' => 'live-run', 'lastSequence' => 2]);
 
-    SupportAgent::assertNeverPrompted();
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it("accepts a send once the stuck run's timeout runs out", function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $thread = webThread();
     app(RunStore::class)->claim($thread, 'stuck-run', 30);
@@ -399,14 +398,14 @@ it("gives runs the connection's run timeout plus one idle window", function (): 
     config()->set('converse.connections.web.run_timeout', 120);
     config()->set('converse.connections.web.idle_timeout', 5);
 
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
     expect(Run::query()->sole()->timeout_seconds)->toBe(125);
 });
 
-class ThrowingWebAgent extends SupportAgent
+class ThrowingWebAgent extends PersistentMemoryAgent
 {
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {

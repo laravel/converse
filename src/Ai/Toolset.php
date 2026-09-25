@@ -23,6 +23,8 @@ use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\Ai\Tools\UpdateCard;
 use Laravel\Converse\Ai\Tools\UpdateMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
 /**
@@ -65,6 +67,17 @@ class Toolset extends Collection
         GetAttachment::class,
     ];
 
+    /** @var array<class-string<Tool>, Capability> */
+    protected const array CAPABILITIES = [
+        UpdateMessage::class => Capability::UpdateMessage,
+        UpdateCard::class => Capability::UpdateMessage,
+        DeleteMessage::class => Capability::DeleteMessage,
+        UpdateStatus::class => Capability::UpdateStatus,
+        CreateReaction::class => Capability::CreateReaction,
+        DeleteReaction::class => Capability::DeleteReaction,
+        GetAttachment::class => Capability::GetAttachment,
+    ];
+
     /**
      * @return array<int, class-string<Tool>>
      */
@@ -83,15 +96,29 @@ class Toolset extends Collection
      */
     public static function from(array $tools): static
     {
-        if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
+        $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+
+        if (! $thread instanceof Thread) {
             return new static;
         }
+
+        $usable = array_filter($tools, static fn (string $tool): bool => static::usableIn($tool, $thread));
 
         return new static(array_map(static function (string $tool): Tool {
             $tool = new $tool;
 
             return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;
-        }, $tools));
+        }, array_values($usable)));
+    }
+
+    /**
+     * @param  class-string<Tool>  $tool
+     */
+    protected static function usableIn(string $tool, Thread $thread): bool
+    {
+        $capability = static::CAPABILITIES[$tool] ?? null;
+
+        return ! $capability instanceof Capability || $thread->supports($capability);
     }
 
     public function cards(): static

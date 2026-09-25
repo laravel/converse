@@ -1,5 +1,11 @@
 export { isAwaitingContent } from './message'
-export { ChatRequestError, ChatStreamStalledError, SseStreamIdleError, type StreamResponseFailure } from './errors'
+export {
+  ChatRequestError,
+  ChatStreamStalledError,
+  ChatThreadBusyError,
+  SseStreamIdleError,
+  type StreamResponseFailure,
+} from './errors'
 export {
   type ConnectionOptions,
   type CsrfHeaders,
@@ -18,7 +24,9 @@ export {
   connectionsFor,
   resumableConnection,
   assertTransportOptions,
+  transportFor,
   type AdapterConnections,
+  type TransportOptions,
   type ResumableConnectionFactory,
 } from './connection'
 export { createChat, type ChatState, type ChatStore, type ChatStoreConfig } from './chat'

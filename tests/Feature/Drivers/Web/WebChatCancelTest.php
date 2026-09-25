@@ -13,12 +13,13 @@ use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\Tests\Fixtures\SupportAgent;
+use Laravel\Converse\ThreadContext;
 
 beforeEach(function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]));
     $this->runs = app(RunStore::class);
@@ -63,14 +64,6 @@ it("never stops a run on someone else's thread", function (): void {
     expect($this->runs->status('their-run'))->toBe(RunStatus::Queued);
 });
 
-it('has nothing to stop when the run ended while cancelling', function (): void {
-    $this->runs->claim($this->thread, 'run-1', 630);
-
-    Run::query()->whereKey('run-1')->update(['thread_lock' => 'released:run-1']);
-
-    cancelRun()->assertOk()->assertExactJson(['status' => 'no_active_run']);
-});
-
 it('rejects a guest', function (): void {
     $this->app['auth']->forgetGuards();
 
@@ -87,7 +80,7 @@ function cancelledMidAnswer(): string
 
     $thread = webThread(7, bot: 'memory');
     $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
-    $turn = new AgentTurn(new PersistentMemoryAgent, $input, $thread, 'run-1', new GenericUser(['id' => 7]));
+    $turn = new AgentTurn(new PersistentMemoryAgent, $input, $thread, 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
 
     $runs = app(RunStore::class);
     $runs->claim($thread, 'run-1', 630);

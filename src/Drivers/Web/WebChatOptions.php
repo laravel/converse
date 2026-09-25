@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
@@ -62,11 +63,17 @@ class WebChatOptions
 
     public function runsTurnsAfterResponse(): bool
     {
-        return match ($this->execution) {
-            'sync' => true,
-            'queued' => false,
-            default => ! isset($_SERVER['LARAVEL_OCTANE']),
+        return match ($this->execution()) {
+            WebExecution::Sync => true,
+            WebExecution::Queued => false,
+            WebExecution::Auto => ! isset($_SERVER['LARAVEL_OCTANE']),
         };
+    }
+
+    protected function execution(): WebExecution
+    {
+        return WebExecution::tryFrom($this->execution)
+            ?? throw new ConverseException("Web execution [{$this->execution}] is not one of [auto], [sync] or [queued].");
     }
 
     public function expirySeconds(): int

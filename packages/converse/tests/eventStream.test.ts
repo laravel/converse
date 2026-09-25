@@ -74,6 +74,22 @@ describe('readJsonEvents', () => {
     expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('Content-Type')
   })
 
+  it('signs the request with the csrf headers it is given', async () => {
+    const fetch = vi.fn().mockResolvedValue(streamOf([]))
+
+    vi.stubGlobal('fetch', fetch)
+
+    await readJsonEvents({
+      url: '/converse/assistant/web',
+      method: 'GET',
+      signal: new AbortController().signal,
+      csrf: () => ({ 'X-Signed': 'yes' }),
+      onEvent: () => {},
+    })
+
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'X-Signed': 'yes' })
+  })
+
   it('hands over each frame parsed, with its event name and the id the stream last set', async () => {
     const { events, frames } = await read(
       streamOf([

@@ -3,6 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
+use Laravel\Converse\Tests\Fixtures\UsesOwnApplicationSkeleton;
+
+pest()->use(UsesOwnApplicationSkeleton::class);
+
+beforeAll(fn () => static::copyApplicationSkeleton());
+
+afterAll(fn () => static::removeApplicationSkeleton());
 
 afterEach(function (): void {
     File::deleteDirectory(app_path('Bots'));

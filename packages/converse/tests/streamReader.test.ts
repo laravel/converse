@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SseStreamIdleError } from '../src/errors'
 import { resumableReaderFor, type JsonEventStreamReader } from '../src/streamReader'
 import type { AgUiEvent, ChatStreamFrame } from '../src/types'
-import { frame, silentRead, streamResponse, untilAborted } from './streamDoubles'
+import { csrf, frame, silentRead, streamResponse, untilAborted } from './streamDoubles'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -38,6 +38,7 @@ describe('the resumable reader', () => {
       headers: { 'X-Agent': 'assistant' },
       credentials: 'include',
       csrfToken: 'token-1',
+      csrf,
       onEvent: (event, streamFrame) => {
         seen.push({ event, frame: streamFrame })
       },
@@ -48,6 +49,7 @@ describe('the resumable reader', () => {
       method: 'GET',
       credentials: 'include',
       csrfToken: 'token-1',
+      csrf,
       headers: { 'X-Agent': 'assistant' },
     })
     expect(seen).toEqual([

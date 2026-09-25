@@ -72,7 +72,7 @@ export class SessionTracker {
    * Determine if the frame is newer than the last one applied, recording it where it is.
    */
   public shouldApplyFrame(frame: ChatStreamFrame | undefined): boolean {
-    const sequence = frameIndex(frame)
+    const sequence = frameSequence(frame)
 
     if (sequence === null) {
       return true
@@ -108,16 +108,23 @@ export class SessionTracker {
 }
 
 /**
- * Get the frame's sequence number, or null where it has none.
+ * Get the frame's place in the log it was read from, or null where it has none.
  */
-function frameIndex(frame: ChatStreamFrame | undefined): number | null {
-  if (frame?.id === undefined || frame.id === null || frame.id === '') {
+export function frameSequence(frame: ChatStreamFrame | undefined): number | null {
+  return numericCursor(frame?.id)
+}
+
+/**
+ * Read a cursor that may have arrived as a number or a string.
+ */
+export function numericCursor(value: unknown): number | null {
+  const cursor = typeof value === 'string' && value !== '' ? Number(value) : value
+
+  if (typeof cursor !== 'number' || !Number.isInteger(cursor)) {
     return null
   }
 
-  const sequence = Number(frame.id)
-
-  return Number.isInteger(sequence) ? sequence : null
+  return cursor
 }
 
 /**

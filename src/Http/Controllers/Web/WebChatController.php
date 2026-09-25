@@ -51,7 +51,7 @@ class WebChatController
         }
 
         if (! $this->decisionsMatchPendingApprovals($request)) {
-            return new JsonResponse(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch'], 409, ['Cache-Control' => 'no-store']);
+            return $this->approvalMismatch($thread);
         }
 
         if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds())) {
@@ -137,6 +137,28 @@ class WebChatController
 
             throw $throwable;
         }
+    }
+
+    protected function approvalMismatch(Thread $thread): JsonResponse
+    {
+        return new JsonResponse([
+            'message' => 'Approval decisions do not match the pending tool calls.',
+            'code' => 'approval_mismatch',
+            'approvals' => $this->pendingApprovals($thread),
+        ], 409, ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * @return list<array{id: mixed, tool: mixed, arguments: mixed, reason: mixed}>
+     */
+    protected function pendingApprovals(Thread $thread): array
+    {
+        return array_map(fn (array $interrupt): array => [
+            'id' => $interrupt['toolCallId'],
+            'tool' => data_get($interrupt, 'metadata.toolName'),
+            'arguments' => data_get($interrupt, 'metadata.input'),
+            'reason' => $interrupt['message'] ?? null,
+        ], $this->transcript->state($thread)['interrupts']);
     }
 
     protected function busy(Thread $thread): JsonResponse

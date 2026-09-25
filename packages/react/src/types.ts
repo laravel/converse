@@ -21,10 +21,6 @@ export type ValueOrGetter<T> = T | (() => T)
 export type UseChatOptions = {
   connection?: ChatConnection
   /**
-   * Extra input to send with each turn.
-   */
-  data?: ValueOrGetter<Record<string, unknown> | undefined>
-  /**
    * The transcript, when it does not come from the payload.
    */
   history?: ValueOrGetter<ChatMessage[] | undefined>
@@ -68,7 +64,7 @@ export type ChatComposerBindings = {
    * Render on an empty element placed last inside the container.
    */
   spacerStyle: CSSProperties
-  submit: (message?: string, data?: Record<string, unknown>) => void
+  submit: (message?: string) => void
   clear: () => void
 }
 
@@ -90,10 +86,6 @@ export type ChatRenderProps = Omit<UseChatReturn, 'store'> & {
  */
 export type ChatProps = {
   chat: ChatSource
-  /**
-   * Extra input to send with each turn.
-   */
-  data?: Record<string, unknown>
   /**
    * Files to send with the next turn, already uploaded.
    */

@@ -48,13 +48,17 @@ class RecordedPromptConversationStore implements ConversationStore
 
     public function getLatestConversationMessages(string $conversationId, int $limit): Collection
     {
-        $messages = $this->store->getLatestConversationMessages($conversationId, $limit);
-
-        if ($conversationId !== $this->conversationId || ! $this->endsWithPrompt($messages)) {
-            return $messages;
+        if ($conversationId !== $this->conversationId) {
+            return $this->store->getLatestConversationMessages($conversationId, $limit);
         }
 
-        return $messages->slice(0, -1)->values();
+        $messages = $this->store->getLatestConversationMessages($conversationId, $limit + 1);
+
+        if ($this->endsWithPrompt($messages)) {
+            $messages = $messages->slice(0, -1);
+        }
+
+        return $messages->take(-$limit)->values();
     }
 
     /**

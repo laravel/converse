@@ -113,7 +113,10 @@ export function messagesFromSnapshot(messages: AgUiMessage[] | undefined): ChatM
 
   for (const message of messages ?? []) {
     if (message.role === 'user') {
-      rendered.push(createUserMessage(message.id, textOf(message.content), attachmentsOf(message)))
+      rendered.push({
+        ...createUserMessage(message.id, textOf(message.content), attachmentsOf(message)),
+        createdAt: message.createdAt ?? null,
+      })
 
       continue
     }
@@ -215,8 +218,8 @@ function assistantFromSnapshot(message: AgUiMessage): ChatMessage {
     name: call.function.name,
     arguments: parseArguments(call.function.arguments),
     result: null,
-    // The starting point, not the verdict: `applySnapshotApprovals` flips the calls the run named.
-    state: 'complete',
+    // A stored call only lacks its result when the run stopped short of it, unless `applySnapshotApprovals` flips it.
+    state: 'error',
     error: null,
   }))
 
@@ -224,6 +227,7 @@ function assistantFromSnapshot(message: AgUiMessage): ChatMessage {
     ...emptyMessage(message.id, 'assistant'),
     content,
     status: 'complete',
+    createdAt: message.createdAt ?? null,
     toolCalls: calls,
     parts: [...(content === '' ? [] : [{ type: 'text' as const, text: content }]), ...calls.map(toToolPart)],
   }
@@ -323,6 +327,7 @@ export class StreamedMessage {
       case 'RUN_ERROR':
         this.message.status = 'error'
         this.message.error = event.message
+        this.settleRunningCalls()
         break
 
       case 'STEP_STARTED':
@@ -388,6 +393,8 @@ export class StreamedMessage {
         if (this.message.status === 'streaming') {
           this.message.status = 'cancelled'
         }
+
+        this.settleRunningCalls()
         break
 
       case 'CUSTOM':
@@ -399,6 +406,19 @@ export class StreamedMessage {
     }
 
     return this
+  }
+
+  /**
+   * Fail the calls a stopped run never answered, which would otherwise read as running forever.
+   */
+  protected settleRunningCalls(): void {
+    for (const call of this.message.toolCalls) {
+      if (call.state === 'running') {
+        this.updateToolCall(call.id, (settled) => {
+          settled.state = 'error'
+        })
+      }
+    }
   }
 
   /**

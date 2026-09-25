@@ -129,7 +129,9 @@ class BotRegistrar
             throw new InvalidBotException("Bot [{$bot}] has no web connection.");
         }
 
-        $driver = $this->connectionFor($bot, $name);
+        $this->assertBound($bot, $name);
+
+        $driver = $this->manager->instance($name);
 
         if (! $driver instanceof WebDriver) {
             throw new InvalidBotException("Bot [{$bot}] has no web connection named [{$name}].");

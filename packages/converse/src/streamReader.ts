@@ -12,8 +12,10 @@ export type JsonEventStreamRequest = {
   headers?: Record<string, string>
   credentials?: RequestCredentials
   csrfToken?: string
+  csrf?: CsrfHeaders
   /**
-   * How long, in milliseconds, a resumable read waits for the next frame. Defaults to the server's follow window.
+   * How long, in milliseconds, a resumable read waits for the next frame. Defaults to the follow window the stream
+   * route advertises plus five seconds, or 45 seconds where it advertises none.
    */
   readIdleTimeout?: number
   onEvent: (event: AgUiEvent, frame: ChatStreamFrame) => void
@@ -67,6 +69,7 @@ export function resumableReaderFor(read: JsonEventStreamReader): JsonEventStream
     headers,
     credentials,
     csrfToken,
+    csrf,
     readIdleTimeout,
     onEvent,
     onResponse,
@@ -116,6 +119,7 @@ export function resumableReaderFor(read: JsonEventStreamReader): JsonEventStream
         headers,
         credentials,
         csrfToken,
+        csrf,
         onParseError,
         onResponse: (response) => {
           timeout = readIdleTimeout ?? followWindowTimeout(response.headers)

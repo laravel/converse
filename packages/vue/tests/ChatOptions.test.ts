@@ -7,28 +7,21 @@
  * a mounted component tells them apart.
  */
 
-import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage, ChatSource } from '@laravel/converse'
+import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage } from '@laravel/converse'
 import { describe, expect, it, vi } from 'vitest'
-import { createApp, h, type App } from 'vue'
+import { createApp, h, nextTick, ref, type App } from 'vue'
 import Chat from '../src/Chat.vue'
 import type { ChatSlotProps } from '../src/types'
 
-type ChatProps = InstanceType<typeof Chat>['$props']
+type Props = InstanceType<typeof Chat>['$props']
 
-/*
- * The component's own props, with `chat` narrowed from the whole `ChatPayload` to the few fields a case
- * is about, which is what `ChatSource` is.
- */
-type Props = Omit<ChatProps, 'chat'> & { chat: ChatSource }
-
-function mount(props: Props): { app: App; slot: () => ChatSlotProps } {
+function mount(props: Props | (() => Props)): { app: App; slot: () => ChatSlotProps } {
   const container = document.createElement('div')
   let latest: ChatSlotProps | undefined
 
   const app = createApp({
     render: () =>
-      // The narrowing above is paid for here, once, rather than at each of the call sites.
-      h(Chat, props as ChatProps, {
+      h(Chat, typeof props === 'function' ? props() : props, {
         default: (slotProps: ChatSlotProps) => {
           latest = slotProps
 
@@ -92,14 +85,13 @@ describe('<Chat>', () => {
     const { app, slot } = mount({
       chat: { endpoint: '/chat' },
       connection,
-      data: { persona: 'terse' },
       onFinish: (message: ChatMessage) => finished.push(message),
     })
 
     await slot().send('Hello')
 
     expect(bodies).toHaveLength(1)
-    expect(bodies[0]).toMatchObject({ persona: 'terse' })
+    expect(bodies[0]).toMatchObject({ messages: [expect.objectContaining({ content: 'Hello' })] })
     expect(finished.map((message) => message.content)).toEqual(['Hi'])
 
     app.unmount()
@@ -303,6 +295,28 @@ describe('the transport options', () => {
     expect(slot().status).toBe('ready')
     expect(spy).not.toHaveBeenCalled()
 
+    app.unmount()
+  })
+
+  it('sends a changed header on the next turn', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('{}', { status: 500 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    const headers = ref({ 'X-Persona': 'terse' })
+    const { app, slot } = mount(() => ({
+      chat: { endpoint: '/chat', streamEndpoint: '/chat/:thread/stream' },
+      headers: headers.value,
+    }))
+
+    await slot().send('First')
+    headers.value = { 'X-Persona': 'chatty' }
+    await nextTick()
+    await slot().send('Second')
+
+    expect(fetch.mock.calls.map((call) => call[1].headers['X-Persona'])).toEqual(['terse', 'chatty'])
+
+    vi.unstubAllGlobals()
     app.unmount()
   })
 })

@@ -103,10 +103,10 @@ class RunEventWriter
     {
         return count($this->batch) >= static::MAX_BATCH_EVENTS
             || $this->batchBytes >= static::MAX_BATCH_BYTES
-            || $this->batchIsOlderThanQuarterIdleWindow();
+            || $this->batchReachedAgeLimitOnWrite();
     }
 
-    protected function batchIsOlderThanQuarterIdleWindow(): bool
+    protected function batchReachedAgeLimitOnWrite(): bool
     {
         $batchAgeInSeconds = (Date::now()->getPreciseTimestamp(3) - $this->batchStartedAt) / 1000;
 

@@ -6,8 +6,17 @@ use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Laravel\Converse\Tests\Fixtures\UsesOwnApplicationSkeleton;
+
+pest()->use(UsesOwnApplicationSkeleton::class);
+
+beforeAll(fn () => static::copyApplicationSkeleton());
+
+afterAll(fn () => static::removeApplicationSkeleton());
 
 beforeEach(function (): void {
+    expect(base_path())->toBe(static::applicationBasePath());
+
     File::put(base_path('routes/web.php'), "<?php\n\nuse Illuminate\\Support\\Facades\\Route;\n");
 
     Process::fake();
@@ -58,6 +67,7 @@ it('publishes Converse, registers an assistant bot on the web connection and sca
         ->and(File::get(app_path('Bots/Assistant.php')))->toContain('class Assistant implements HandlesMentions')
         ->and(File::get(base_path('routes/bot.php')))->toContain("Converse::bot('assistant', \\App\\Bots\\Assistant::class)->connection('web');")
         ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain("from '@laravel/converse-vue'")
+        ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain('<Chat :chat v-slot=')
         ->and(File::get(base_path('routes/web.php')))
         ->toContain("Route::get('chat'")
         ->toContain("Inertia::render('Chat'")
@@ -160,7 +170,7 @@ it('overwrites an existing page when forced', function (): void {
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
 
-    expect(File::get(resource_path('js/pages/Chat.vue')))->toContain('useChat');
+    expect(File::get(resource_path('js/pages/Chat.vue')))->toContain('<Chat :chat v-slot=');
 });
 
 it('tells the developer what to run when the Node installation fails', function (): void {

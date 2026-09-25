@@ -143,3 +143,11 @@ it('reads the transcript from a conversation store that cannot page', function (
 
     expect(collect(Converse::chat('support')['messages'])->pluck('content')->all())->toBe(['hi', 'Re: hi']);
 });
+
+it('hands a first visit an empty transcript when the conversation store cannot page', function (): void {
+    $this->actingAs(new GenericUser(['id' => 7]));
+
+    app()->instance(ConversationStore::class, new RecordedPromptConversationStore(app(ConversationStore::class), 'unused', 'unused', 'unused'));
+
+    expect(Converse::chat('support'))->toMatchArray(['messages' => [], 'interrupts' => []]);
+});

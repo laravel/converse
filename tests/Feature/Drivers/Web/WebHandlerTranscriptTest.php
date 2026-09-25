@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
@@ -51,6 +52,14 @@ it('hands a reload the handler conversation in order', function (): void {
         ])
         ->and($chat['messages'][0]['id'])->toBe('m1')
         ->and($chat['interrupts'])->toBe([]);
+});
+
+it('stamps each handler message with the time it was stored', function (): void {
+    Date::setTestNow('2026-09-25 10:00:00');
+
+    talkToHandler('m1', 'first');
+
+    expect(collect(Converse::chat('helper')['messages'])->pluck('createdAt')->all())->toBe(['2026-09-25T10:00:00+00:00', '2026-09-25T10:00:00+00:00']);
 });
 
 it('picks the handler conversation the user wrote in last', function (): void {

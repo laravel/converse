@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\HandlerTurn;
 use Laravel\Converse\Enums\MessageStatus;
@@ -16,10 +17,13 @@ use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Routing\EventRouter;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
 beforeEach(function (): void {
@@ -189,7 +193,15 @@ it('keeps agent conversations out of the handler transcript', function (): void 
 it('starts the run before the error when a handler fails before it ran', function (): void {
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    $turn = new HandlerTurn(Converse::registered('helper'), new Message(webThread(bot: 'helper'), 'hi', new User('7'), new DateTimeImmutable, isDirectMessage: true), 'run-1');
+    $turn = new HandlerTurn(
+        Converse::registered('helper'),
+        new Message(webThread(bot: 'helper'), 'hi', new User('7'), new DateTimeImmutable, isDirectMessage: true),
+        'run-1',
+        app(RunWriters::class),
+        app(ThreadContext::class),
+        app(EventRouter::class),
+        app(ConversationStore::class),
+    );
 
     expect(collect($turn->failed(new RuntimeException('Nope.')))->pluck('type')->all())->toBe(['RUN_STARTED', 'RUN_ERROR']);
 });

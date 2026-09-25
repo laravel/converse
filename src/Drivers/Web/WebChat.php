@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Web;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
@@ -114,6 +115,7 @@ class WebChat
     {
         $threads = collect($this->conversations->agentConversations($bot->name(), $channel))
             ->keys()
+            ->merge(Arr::wrap($this->currentHandlerThreadId($bot, $channel)))
             ->map(fn (int|string $id): Thread => $channel->withThread((string) $id))
             ->all();
 

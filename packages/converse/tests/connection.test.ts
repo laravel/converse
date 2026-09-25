@@ -4,9 +4,9 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { connectionsFor } from '../src/connection'
+import { connectionsFor, transportFor } from '../src/connection'
 import { ChatRequestError, toRequestError } from '../src/errors'
-import type { ChatSource } from '../src/types'
+import type { ChatConnection, ChatSource } from '../src/types'
 import { FakeFailure, csrf, frame, isFailure, request, sessionResponse, type FakeReader } from './streamDoubles'
 
 function payload(overrides: Partial<ChatSource> = {}): ChatSource {
@@ -122,14 +122,25 @@ describe('a refused turn', () => {
     })
   })
 
-  it('carries the approvals a 409 says are still pending', () => {
+  it('carries the approvals an approval mismatch says are still pending', () => {
     const approvals = [{ id: 'call-1', tool: 'send_email', arguments: { to: 'a@b.com' } }]
 
-    const error = toRequestError({ status: 409, body: JSON.stringify({ message: 'Stale.', approvals }) })
+    const error = toRequestError({
+      status: 409,
+      body: JSON.stringify({ message: 'Stale.', code: 'approval_mismatch', approvals }),
+    })
 
     expect(error).toBeInstanceOf(ChatRequestError)
+    expect(error.code).toBe('approval_mismatch')
     expect(error.isApprovalMismatch).toBe(true)
     expect(error.approvals).toEqual(approvals)
+  })
+
+  it('is not an approval mismatch for a 409 that names no mismatch', () => {
+    const error = toRequestError({ status: 409, body: JSON.stringify({ message: 'Busy.', runId: null }) })
+
+    expect(error.code).toBeNull()
+    expect(error.isApprovalMismatch).toBe(false)
   })
 
   it('is not an approval mismatch for any other status', () => {
@@ -151,5 +162,87 @@ describe('a refused turn', () => {
     expect(toRequestError({ status: 503, body: JSON.stringify({ errors: {} }) })).toMatchObject({
       message: 'The chat endpoint failed with status 503.',
     })
+  })
+})
+
+describe('the transport a chat is given options for', () => {
+  it('reads the options afresh for every request', async () => {
+    const fetch = vi
+      .fn()
+      .mockImplementation(async () => sessionResponse({ threadId: 'conv-1', runId: 'run-1', cursor: -1 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    let headers = { 'X-Tenant': 'one' }
+    const connection = transportFor(
+      () => payload(),
+      () => ({ headers }),
+    )
+
+    // The stream route is not answered, so each turn stops at its send.
+    await connection(request()).catch(() => {})
+    headers = { 'X-Tenant': 'two' }
+    await connection(request()).catch(() => {})
+
+    const sent = fetch.mock.calls.filter((call) => call[0] === '/chat/assistant').map((call) => call[1].headers)
+
+    expect(sent).toEqual([
+      expect.objectContaining({ 'X-Tenant': 'one' }),
+      expect.objectContaining({ 'X-Tenant': 'two' }),
+    ])
+  })
+
+  it('hands every request to the connection it is currently given', async () => {
+    const first = vi.fn(async () => {})
+    const second = vi.fn(async () => {})
+    let connection: ChatConnection = first
+
+    const transport = transportFor(
+      () => payload(),
+      () => ({ connection }),
+    )
+
+    await transport(request())
+    connection = second
+    await transport(request())
+
+    expect(first).toHaveBeenCalledOnce()
+    expect(second).toHaveBeenCalledOnce()
+    expect(transport.attach).toBeUndefined()
+    expect(transport.cancel).toBeUndefined()
+  })
+
+  it("forwards the given connection's attach and cancel", async () => {
+    const given: ChatConnection = async () => {}
+    const attach = vi.fn(async () => {})
+    const cancel = vi.fn(async () => {})
+
+    given.attach = attach
+    given.cancel = cancel
+
+    const transport = transportFor(
+      () => payload(),
+      () => ({ connection: given }),
+    )
+
+    await transport.attach?.({
+      threadId: 'conv-1',
+      session: null,
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    })
+    await transport.cancel?.({ threadId: 'conv-1', runId: 'run-1' })
+
+    expect(attach).toHaveBeenCalledOnce()
+    expect(cancel).toHaveBeenCalledWith({ threadId: 'conv-1', runId: 'run-1' })
+  })
+
+  it('refuses a connection handed options it will never read, as soon as it is built', () => {
+    expect(() =>
+      transportFor(
+        () => payload(),
+        () => ({ connection: async () => {}, headers: { 'X-Tenant': 'one' } }),
+      ),
+    ).toThrow('A chat given its own [connection] never reads [headers]')
   })
 })

@@ -1,24 +1,23 @@
 import type { AgUiEvent, ChatAttachment, ChatConnection, ChatMessage, ChatQueue, ChatSession } from '@laravel/converse'
-import type { ComputedRef, CSSProperties, MaybeRefOrGetter, Ref } from 'vue'
+import type { ComputedRef, CSSProperties, MaybeRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { UseChatReturn } from './composables/useChat'
 
 /**
  * The options a chat may be created with.
  */
 export type UseChatOptions = {
-  connection?: ChatConnection
   /**
-   * Extra input to send with each turn.
+   * Replaces the transport, read afresh for every request like the three options that build the default one.
    */
-  data?: MaybeRefOrGetter<Record<string, unknown>>
+  connection?: MaybeRef<ChatConnection | undefined> | ComputedRef<ChatConnection | undefined>
   /**
    * The transcript, when it does not come from the payload.
    */
-  history?: MaybeRefOrGetter<ChatMessage[]>
+  history?: MaybeRefOrGetter<ChatMessage[] | undefined>
   /**
    * Files to send with the next turn, already uploaded.
    */
-  attachments?: MaybeRefOrGetter<ChatAttachment[]>
+  attachments?: MaybeRefOrGetter<ChatAttachment[] | undefined>
   /**
    * What to do with a message typed while an answer is streaming.
    */
@@ -26,12 +25,12 @@ export type UseChatOptions = {
   /**
    * Extra headers to send with every request.
    */
-  headers?: Record<string, string>
+  headers?: MaybeRefOrGetter<Record<string, string> | undefined>
   /**
    * Overrides the CSRF token discovery.
    */
-  csrfToken?: string
-  credentials?: RequestCredentials
+  csrfToken?: MaybeRefOrGetter<string | undefined>
+  credentials?: MaybeRefOrGetter<RequestCredentials | undefined>
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
   onError?: (error: Error) => void
@@ -57,7 +56,7 @@ export type ChatComposerBindings = {
    * Bind to an empty element rendered last inside the container.
    */
   spacerStyle: CSSProperties
-  submit: (message?: string, data?: Record<string, unknown>) => void
+  submit: (message?: string) => void
   clear: () => void
 }
 

@@ -6,23 +6,29 @@ namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\AgentUserInteraction\Chat;
+use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
+use Laravel\Converse\Routing\EventRouter;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
 class WebTurnFactory
 {
-    public function __construct(protected ThreadContext $context) {}
-
-    public function runsOnHandler(Bot $bot, Message|Command $event): bool
-    {
-        return $event instanceof Command || ! $bot->isAgentBot();
-    }
+    public function __construct(
+        protected AgentResolver $agents,
+        protected RunWriters $writers,
+        protected ThreadContext $context,
+        protected EventRouter $router,
+        protected ConversationStore $conversations,
+    ) {}
 
     public function make(
         Bot $bot,
@@ -34,8 +40,8 @@ class WebTurnFactory
         ?string $conversationId = null,
         ?string $userMessageId = null,
     ): Turn {
-        if ($this->runsOnHandler($bot, $event)) {
-            return new HandlerTurn($bot, $event, $runId);
+        if ($this->runsOnHandler($bot, $event, $thread, $input)) {
+            return new HandlerTurn($bot, $event, $runId, $this->writers, $this->context, $this->router, $this->conversations);
         }
 
         return new AgentTurn(
@@ -44,13 +50,32 @@ class WebTurnFactory
             thread: $thread,
             runId: $runId,
             participant: $participant,
+            writers: $this->writers,
+            context: $this->context,
             conversationId: $conversationId,
             userMessageId: $userMessageId,
         );
     }
 
+    protected function runsOnHandler(Bot $bot, Message|Command $event, Thread $thread, Chat $input): bool
+    {
+        if ($event instanceof Command || ! $bot->isAgentBot()) {
+            return true;
+        }
+
+        if ($input->decisions() instanceof Decisions) {
+            return false;
+        }
+
+        return $this->router->handlerFor($bot, $event, $thread) !== null;
+    }
+
     protected function agent(Bot $bot, Message|Command $event, Thread $thread): Agent
     {
-        return $this->context->for($thread, fn (): Agent => $bot->resolveAgent(['message' => $event, 'thread' => $thread]));
+        $agent = $this->agents->resolve($bot, $event, $thread);
+
+        AgentResolver::assertRemembersOnWeb($bot->name(), $agent);
+
+        return $agent;
     }
 }

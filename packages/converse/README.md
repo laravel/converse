@@ -47,7 +47,7 @@ const stop = chat.subscribe(() => {
 await chat.send("Hello");
 ```
 
-The state carries the transcript, the status, the session and any pending approvals, and `getState` reuses the last snapshot while nothing it was built from has moved, so it may be handed straight to `useSyncExternalStore` or an equivalent. Alongside `send`, the store exposes `respond`, `approve`, `reject`, `retry`, `attach`, `cancel`, `clearError` and `reset`.
+The state carries the transcript, the status, the session and any pending approvals, and `getState` reuses the last snapshot while nothing it was built from has moved, so it may be handed straight to `useSyncExternalStore` or an equivalent. Alongside `send`, the store exposes `respond`, `approve`, `reject`, `retry`, `attach`, `cancel`, `clearError` and `reset`. An adapter calls `mount` once its component is on the page: it catches up on the run the payload names, and returns the teardown that stops reading it.
 
 ## The Composer
 
@@ -79,11 +79,13 @@ const chat = createChat({
 
 Each turn is sent as a JSON `POST` request to the payload's `endpoint`, which claims a run and answers with where its log starts. The run's events are then read with a `GET` request to the payload's `streamEndpoint` as server-sent events. A dropped connection reconnects from the last event it applied, a reloaded page rejoins the run through `attach`, and `cancel` stops the run on the server.
 
+`transportFor` wraps it for an adapter: it takes a getter for `connection`, `headers`, `csrfToken` and `credentials`, and reads it at the start of every request, so a changed option reaches the next turn.
+
 `resumableConnection` builds the same transport from the payload or from the two routes, and takes the options `connectionFor` does not, such as `cancelUrl` and `idleAttempts`.
 
 ## Markdown
 
-`renderStreamingMarkdown` renders a partial markdown string as it arrives, leaving an unterminated fence or emphasis intact rather than rendering it as literal text.
+`renderStreamingMarkdown` renders a partial markdown string as it arrives. An unterminated fence renders as a code block that is still growing, while unterminated emphasis stays literal asterisks until its closing marker arrives.
 
 ## Anchoring The Transcript
 

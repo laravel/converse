@@ -166,6 +166,8 @@ export type AgUiMessage = {
   // Set on a tool result that failed or was denied.
   error?: string
   metadata?: { denied?: boolean }
+  // An ISO 8601 timestamp, where the server stored one.
+  createdAt?: string | null
 }
 
 /**
@@ -303,10 +305,7 @@ export type ChatDataPart = {
   data: Record<string, unknown>
 }
 
-export type ApprovalDecision =
-  | { action: 'approve' }
-  | { action: 'reject'; result?: string }
-  | { action: 'modify'; arguments: Record<string, string> }
+export type ApprovalDecision = { action: 'approve' } | { action: 'reject' }
 
 /**
  * What the server supports, where an unsupported capability is absent rather than `false`.
@@ -414,8 +413,7 @@ export type ChatConnection = ((request: ChatConnectionRequest) => Promise<void>)
 }
 
 /**
- * What becomes of a message sent while a run is streaming, where `interrupt` abandons the answer on screen
- * without stopping the run on the server.
+ * What becomes of a message sent while the thread is answering, where `interrupt` stops that run first.
  */
 export type ChatQueue = 'queue' | 'drop' | 'interrupt'
 

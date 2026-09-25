@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
@@ -79,7 +81,7 @@ it('refuses a decision the conversation is not paused on', function (array $pend
     decide($interruptId)
         ->assertStatus(409)
         ->assertHeader('Cache-Control', 'no-store, private')
-        ->assertExactJson(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch']);
+        ->assertExactJson(['message' => 'Approval decisions do not match the pending tool calls.', 'code' => 'approval_mismatch', 'approvals' => []]);
 
     expect(Run::query()->count())->toBe(1);
 })->with([
@@ -87,6 +89,43 @@ it('refuses a decision the conversation is not paused on', function (array $pend
     'unknown tool call' => [['tool-1'], 'tool-9'],
     'wildcard only' => [['tool-1'], '*'],
 ]);
+
+it('hands a mismatched decision the approvals still pending', function (): void {
+    askForApproval();
+
+    DB::table('agent_conversation_messages')->insert([
+        'id' => (string) Str::uuid7(),
+        'conversation_id' => DB::table('agent_conversations')->value('id'),
+        'agent' => WebApprovalAgent::class,
+        'role' => 'assistant',
+        'content' => '',
+        'attachments' => '[]',
+        'steps' => json_encode([['content' => '', 'tool_calls' => [[
+            'id' => 'tool-1',
+            'name' => 'deleteDeployment',
+            'arguments' => ['deployment' => 'production'],
+            'approval_reason' => 'Deletes the production deployment.',
+        ]]]]),
+        'usage' => '{}',
+        'meta' => '{}',
+        'status' => 'paused',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    decide('tool-9')
+        ->assertStatus(409)
+        ->assertExactJson([
+            'message' => 'Approval decisions do not match the pending tool calls.',
+            'code' => 'approval_mismatch',
+            'approvals' => [[
+                'id' => 'tool-1',
+                'tool' => 'deleteDeployment',
+                'arguments' => ['deployment' => 'production'],
+                'reason' => 'Deletes the production deployment.',
+            ]],
+        ]);
+});
 
 it('tells a decision sent while the resumed turn still runs to rejoin it', function (): void {
     pausedOn(['tool-1']);

@@ -17,6 +17,8 @@ function chatStore(overrides: Partial<ChatState> = {}) {
       sent.push(message)
       state.streaming = true
       state.busy = true
+
+      return true
     },
     reset,
   } as unknown as ChatStore
@@ -153,29 +155,57 @@ describe('the draft', () => {
   })
 })
 
-describe('per-turn data', () => {
-  /*
-   * The standing `data` is the page's default. A single prompt that needs a
-   * different provider should not have to change it, and then change it back.
-   */
-  it('travels with the turn it was sent on', () => {
-    const sent: [string, unknown][] = []
+describe('a draft the store did not keep', () => {
+  it('hands a draft the store did not keep back to the reader', async () => {
     const chat = {
-      getState: () => ({ streaming: false }) as ChatState,
-      send: async (message: string, data?: Record<string, unknown>) => {
-        sent.push([message, data])
-      },
+      getState: () => ({ busy: true }) as ChatState,
+      send: async () => false,
       reset: () => {},
     } as unknown as ChatStore
 
     const composer = createChatComposer({ chat })
 
-    composer.submit('Think about this', { provider: 'openai' })
-    composer.submit('And this')
+    composer.setDraft('Dropped')
+    composer.submit()
 
-    expect(sent).toEqual([
-      ['Think about this', { provider: 'openai' }],
-      ['And this', undefined],
-    ])
+    expect(composer.getDraft()).toBe('')
+
+    await Promise.resolve()
+
+    expect(composer.getDraft()).toBe('Dropped')
+  })
+
+  it('leaves a draft the reader started meanwhile alone', async () => {
+    const chat = {
+      getState: () => ({ busy: true }) as ChatState,
+      send: async () => false,
+      reset: () => {},
+    } as unknown as ChatStore
+
+    const composer = createChatComposer({ chat })
+
+    composer.setDraft('Dropped')
+    composer.submit()
+    composer.setDraft('Newer')
+
+    await Promise.resolve()
+
+    expect(composer.getDraft()).toBe('Newer')
+  })
+
+  it('never restores a message it was handed rather than typed', async () => {
+    const chat = {
+      getState: () => ({ busy: true }) as ChatState,
+      send: async () => false,
+      reset: () => {},
+    } as unknown as ChatStore
+
+    const composer = createChatComposer({ chat })
+
+    composer.submit('Explicit')
+
+    await Promise.resolve()
+
+    expect(composer.getDraft()).toBe('')
   })
 })
