@@ -315,3 +315,27 @@ describe('the scope', () => {
     held.resolve()
   })
 })
+
+describe('the state it forwards', () => {
+  it('forwards each queued message with the id of its user message', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('First')
+
+    await nextTick()
+    void chat.send('Second')
+
+    expect(chat.queued.value).toEqual([
+      { id: chat.messages.value[chat.messages.value.length - 1].id, content: 'Second' },
+    ])
+
+    held.resolve()
+    await running
+  })
+})

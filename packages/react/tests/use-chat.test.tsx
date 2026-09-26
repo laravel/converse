@@ -364,3 +364,33 @@ describe('unmounting', () => {
     held.resolve()
   })
 })
+
+describe('the state it forwards', () => {
+  it('forwards each queued message with the id of its user message', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+    })
+
+    render(<Harness initial={{ endpoint: '/chat' }} connection={connection} />)
+
+    let running: Promise<boolean> = Promise.resolve(true)
+
+    await act(async () => {
+      running = latest.send('First')
+    })
+
+    await act(async () => {
+      void latest.send('Second')
+    })
+
+    expect(latest.queued).toEqual([{ id: latest.messages[latest.messages.length - 1].id, content: 'Second' }])
+
+    await act(async () => {
+      held.resolve()
+      await running
+    })
+  })
+})

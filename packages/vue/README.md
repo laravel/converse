@@ -96,6 +96,17 @@ Route::get('/chat', fn (Request $request) => Inertia::render('Chat', [
 
 Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams a run's events and rejoins a run already in flight, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
 
+A page rendered with `new` still carries the `new` query parameter, so a reload would start yet another conversation. The page should drop the parameter once it loads, keeping every other parameter and the hash:
+
+```ts
+const url = new URL(window.location.href);
+
+if (url.searchParams.has("new")) {
+  url.searchParams.delete("new");
+  window.history.replaceState(window.history.state, "", url);
+}
+```
+
 The routes run through the middleware of the connection in `config/converse.php`, so you should place the page route behind the same guard. Handler bots registered with `Converse::bot()` work the same way.
 
 You may also use this package with another server that accepts AG-UI input and streams AG-UI events.
@@ -258,7 +269,7 @@ await send("What changed in this release?");
 
 Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
 
-By default, messages sent during a run are queued and sent once the run finishes. The `queued` value holds the waiting messages.
+By default, messages sent during a run are queued and sent once the run finishes. The `queued` value holds the waiting messages, each with the `id` of the user message rendered for it and its `content`, so you may mark those messages as waiting. The queue lives in the browser, so messages still waiting when the page reloads are lost.
 
 ```ts
 useChat(source, { queue: "drop" });

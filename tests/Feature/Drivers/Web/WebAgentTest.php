@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
@@ -151,6 +152,29 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
             '2026-09-25T10:00:01+00:00',
         ])
         ->and(app(WebTranscript::class)->newestUserMessageId(webThread(bot: 'support')))->toBeNull();
+});
+
+it('hands a reload the stored assistant parts in the order they streamed', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    sendWebAgentTurn();
+
+    DB::table('agent_conversation_messages')->where('role', 'assistant')->update(['steps' => json_encode([
+        ['reasoning' => 'Looking the user up.', 'content' => '', 'tool_calls' => [['id' => 'call-1', 'name' => 'ListUsers', 'arguments' => ['limit' => 1], 'result' => 'Taylor']]],
+        ['reasoning' => '', 'content' => 'Hello!', 'tool_calls' => []],
+    ])]);
+
+    $messages = Converse::chat('support')['messages'];
+
+    expect(collect($messages)->map(fn (array $message): array => [$message['role'], $message['parts'] ?? null])->all())->toBe([
+        ['user', null],
+        ['assistant', [
+            ['type' => 'reasoning', 'text' => 'Looking the user up.'],
+            ['type' => 'tool', 'toolCallId' => 'call-1'],
+            ['type' => 'text', 'text' => 'Hello!'],
+        ]],
+        ['tool', null],
+    ]);
 });
 
 it('hands approval decisions to the agent even when a handler takes direct messages', function (): void {

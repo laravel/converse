@@ -168,7 +168,17 @@ export type AgUiMessage = {
   metadata?: { denied?: boolean }
   // An ISO 8601 timestamp, where the server stored one.
   createdAt?: string | null
+  // Converse's own: a stored answer's text, reasoning and tool calls in the order they streamed.
+  parts?: AgUiStoredPart[]
 }
+
+/**
+ * One piece of a stored answer, a tool call naming the entry in `toolCalls` it renders.
+ */
+export type AgUiStoredPart =
+  | { type: 'text'; text: string }
+  | { type: 'reasoning'; text: string }
+  | { type: 'tool'; toolCallId: string }
 
 /**
  * One piece of a message, being either its text or a file it carried.
@@ -416,6 +426,14 @@ export type ChatConnection = ((request: ChatConnectionRequest) => Promise<void>)
  * What becomes of a message sent while the thread is answering, where `interrupt` stops that run first.
  */
 export type ChatQueue = 'queue' | 'drop' | 'interrupt'
+
+/**
+ * A message waiting for the run on the wire, whose id is the user message it rendered as.
+ */
+export type ChatQueuedMessage = {
+  id: string
+  content: string
+}
 
 export type ChatAttachment = {
   id: string

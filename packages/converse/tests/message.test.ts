@@ -703,6 +703,90 @@ describe('a messages snapshot', () => {
 
     expect(message.toolCalls[0]).toMatchObject({ result: 'Saved.', state: 'complete', error: null })
   })
+
+  /*
+   * Laravel AI flattens a stored answer to its text and its calls, which reads as text first. Converse
+   * sends the order the steps streamed in beside it, so a reload renders the call above the answer it led to.
+   */
+  it('renders a stored call above the text that followed it, the way it streamed', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        ...announcing('call-1'),
+        id: 'assistant-1',
+        content: 'Found them.',
+        parts: [
+          { type: 'tool', toolCallId: 'call-1' },
+          { type: 'text', text: 'Found them.' },
+        ],
+      },
+    ])
+
+    const streamed = accumulate(
+      { type: 'STEP_STARTED', stepName: '1' },
+      { type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'SaveNote' },
+      { type: 'TOOL_CALL_END', toolCallId: 'call-1' },
+      { type: 'TOOL_CALL_RESULT', messageId: 'result-1', toolCallId: 'call-1', content: 'ok' },
+      { type: 'STEP_STARTED', stepName: '2' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'text-1', delta: 'Found them.' },
+    ).message
+
+    expect(message.parts.map((part) => part.type)).toEqual(['dynamic-tool', 'text'])
+    expect(message.parts.map((part) => part.type)).toEqual(streamed.parts.map((part) => part.type))
+    expect(message.content).toBe('Found them.')
+  })
+
+  it('renders stored reasoning, a call and the answer in the order they streamed', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        ...announcing('call-1'),
+        id: 'assistant-1',
+        content: 'Saved.',
+        parts: [
+          { type: 'reasoning', text: 'A note to save.' },
+          { type: 'tool', toolCallId: 'call-1' },
+          { type: 'reasoning', text: 'It worked.' },
+          { type: 'text', text: 'Saved.' },
+        ],
+      },
+    ])
+
+    expect(message.parts.map((part) => part.type)).toEqual(['reasoning', 'dynamic-tool', 'reasoning', 'text'])
+    expect(message.reasoning).toBe('A note to save.\n\nIt worked.')
+  })
+
+  it('settles an ordered stored call with the result that follows it', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        ...announcing('call-1'),
+        id: 'assistant-1',
+        content: 'Saved.',
+        parts: [
+          { type: 'tool', toolCallId: 'call-1' },
+          { type: 'text', text: 'Saved.' },
+        ],
+      },
+      { id: 'result-1', role: 'tool', toolCallId: 'call-1', content: 'ok' },
+    ])
+
+    expect(message.toolCalls[0]).toMatchObject({ result: 'ok', state: 'complete' })
+    expect(message.parts[0]).toMatchObject({ type: 'dynamic-tool', state: 'complete', output: 'ok' })
+  })
+
+  it('keeps a stored call its ordered parts never named, and drops a part naming no call', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        ...announcing('call-1'),
+        id: 'assistant-1',
+        content: 'Saved.',
+        parts: [
+          { type: 'tool', toolCallId: 'call-9' },
+          { type: 'text', text: 'Saved.' },
+        ],
+      },
+    ])
+
+    expect(message.parts.map((part) => part.type)).toEqual(['text', 'dynamic-tool'])
+  })
 })
 
 describe('transcriptFrom', () => {

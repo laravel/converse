@@ -21,6 +21,7 @@ use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
+use Laravel\Converse\Tests\Fixtures\NamedWebUser;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\ReactionHandler;
 use Laravel\Converse\ThreadContext;
@@ -90,6 +91,18 @@ it('writes every message the handler sends, in order', function (): void {
     sendToHandler();
 
     expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'One.', '**Two.**']);
+});
+
+it('hands the handler the name the signed in user provides', function (): void {
+    $this->actingAs(new NamedWebUser(['id' => 7]));
+
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Hello, {$message->user()->name()}!");
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    sendToHandler()->assertAccepted();
+
+    expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'Hello, Test User!']);
 });
 
 it('ends a handler that throws with a masked error', function (): void {

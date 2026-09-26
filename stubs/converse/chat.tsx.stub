@@ -1,8 +1,11 @@
 import { Chat, promptAttribute, renderStreamingMarkdown, type ChatPayload } from '@laravel/converse-react';
 
 // "New conversation" arrives as `?new=1`, dropped so a reload lands on that conversation.
-if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('new')) {
-    window.history.replaceState(null, '', window.location.pathname);
+const url = typeof window === 'undefined' ? null : new URL(window.location.href);
+
+if (url?.searchParams.has('new')) {
+    url.searchParams.delete('new');
+    window.history.replaceState(window.history.state, '', url);
 }
 
 export default function ChatPage({ chat }: { chat: ChatPayload }) {

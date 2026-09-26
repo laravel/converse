@@ -3,6 +3,7 @@ import type {
   ApprovalDecision,
   ChatAbilities,
   ChatMessage,
+  ChatQueuedMessage,
   ChatSession,
   ChatSource,
   ChatStatus,
@@ -42,7 +43,7 @@ export type UseChatReturn = {
   errorCode: string | null
   validationErrors: Record<string, string[]>
   pendingApprovals: PendingApproval[]
-  queued: string[]
+  queued: ChatQueuedMessage[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
   send: (message: string) => Promise<boolean>

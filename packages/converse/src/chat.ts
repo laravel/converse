@@ -11,6 +11,7 @@ import type {
   ChatConnection,
   ChatMessage,
   ChatQueue,
+  ChatQueuedMessage,
   ChatRunRef,
   ChatSource,
   ChatSession,
@@ -38,7 +39,7 @@ export type ChatState = {
   errorCode: string | null
   validationErrors: Record<string, string[]>
   pendingApprovals: PendingApproval[]
-  queued: string[]
+  queued: ChatQueuedMessage[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
 }
@@ -85,7 +86,7 @@ export type ChatStore = {
 type QueuedMessage = {
   content: string
   turn: LiveTurn
-  fields: TurnFields & { message: string }
+  fields: Extract<TurnFields, { message: string }>
 }
 
 /**
@@ -123,6 +124,7 @@ type ActiveRun = {
   resolving: Set<string>
   snapshot: boolean
   prompts: Map<string, ChatMessage | null>
+  storedReplies: Set<string>
   session: ChatSession | null
   waiting: (() => void)[]
 }
@@ -252,7 +254,7 @@ export class ChatEngine implements ChatStore {
       errorCode: this.errorCode,
       validationErrors: this.validationErrors,
       pendingApprovals: this.status === 'resuming' ? [] : (pausedMessage(messages)?.approvals ?? []),
-      queued: this.pending.map((entry) => entry.content),
+      queued: this.pending.map((entry) => ({ id: entry.fields.messageId, content: entry.content })),
       can: this.abilities(messages),
       infiniteScrollProps: path === null ? null : { data: path, reverse: true, buffer: SCROLL_BUFFER },
     }
@@ -532,6 +534,7 @@ export class ChatEngine implements ChatStore {
       resolving: new Set(options.resolving ?? []),
       snapshot: false,
       prompts: new Map(),
+      storedReplies: new Set(),
       session: null,
       waiting: [],
     }
@@ -682,7 +685,7 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    if (this.handlePromptFrame(event, active)) {
+    if (this.handlePromptFrame(event, active) || this.isStoredReply(event, active)) {
       return
     }
 
@@ -705,6 +708,10 @@ export class ChatEngine implements ChatStore {
       this.recordRunError(event, active)
 
       return
+    }
+
+    if (active.answer.startsAnotherMessage(event)) {
+      this.startAnotherAnswer(active)
     }
 
     if (this.resolvesPausedCall(event, active.resolving)) {
@@ -755,6 +762,7 @@ export class ChatEngine implements ChatStore {
 
     active.turn.messages = []
     active.prompts.clear()
+    active.storedReplies.clear()
     active.answer = new StreamedMessage(this.localId('assistant'))
 
     this.notify()
@@ -804,6 +812,28 @@ export class ChatEngine implements ChatStore {
   }
 
   /**
+   * Determine if the frame replays a reply the transcript already carries, as a handler stores each send as it goes.
+   */
+  protected isStoredReply(event: AgUiEvent, active: ActiveRun): boolean {
+    if (
+      event.type !== 'TEXT_MESSAGE_START' &&
+      event.type !== 'TEXT_MESSAGE_CONTENT' &&
+      event.type !== 'TEXT_MESSAGE_END'
+    ) {
+      return false
+    }
+
+    if (
+      event.type === 'TEXT_MESSAGE_START' &&
+      this.transcript.stored().some((message) => message.id === event.messageId)
+    ) {
+      active.storedReplies.add(event.messageId)
+    }
+
+    return active.storedReplies.has(event.messageId)
+  }
+
+  /**
    * Record a prompt the log named, rendering it where the transcript does not carry it already.
    */
   protected recordPrompt(messageId: string, active: ActiveRun): void {
@@ -836,6 +866,14 @@ export class ChatEngine implements ChatStore {
 
     active.prompts.set(messageId, updated)
     active.turn.messages = active.turn.messages.map((candidate) => (candidate === message ? updated : candidate))
+  }
+
+  /**
+   * Close the answer on the wire and follow the next one, as a handler sending again stored another message.
+   */
+  protected startAnotherAnswer(active: ActiveRun): void {
+    active.answer.message.status = 'complete'
+    active.answer = new StreamedMessage(this.localId('assistant'))
   }
 
   /**
@@ -1018,7 +1056,7 @@ export class ChatEngine implements ChatStore {
       approve: !blocked && capabilities.approvals === true,
       attach: !blocked && capabilities.attachments === true,
       stream: !blocked && capabilities.streaming !== false,
-      retry: !blocked && (this.retryableRun() !== null || unansweredPrompt(messages) !== null),
+      retry: !this.isBusy() && (this.retryableRun() !== null || unansweredPrompt(messages) !== null),
     }
   }
 

@@ -192,11 +192,39 @@ class WebTranscript
         }
 
         $createdAt = $message->createdAt instanceof CarbonInterface ? ['createdAt' => $message->createdAt->format(DATE_ATOM)] : [];
+        $parts = $message->role === 'assistant' && $message->steps !== [] ? ['parts' => $this->assistantParts($message)] : [];
 
         return array_map(
-            fn (array $clientMessage): array => $clientMessage + $createdAt,
+            fn (array $clientMessage): array => $clientMessage + $createdAt + ($clientMessage['role'] === 'assistant' ? $parts : []),
             AgentUserInteraction::toClientState($this->conversationMessages([$message]))['messages'],
         );
+    }
+
+    /**
+     * @return list<array<string, string>>
+     */
+    protected function assistantParts(StoredMessage $message): array
+    {
+        return array_values(collect($message->steps)
+            ->flatMap(fn (array $step): array => $this->stepParts($step))
+            ->all());
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     * @return list<array<string, string>>
+     */
+    protected function stepParts(array $step): array
+    {
+        $reasoning = is_string($step['reasoning'] ?? null) ? $step['reasoning'] : '';
+        $text = is_string($step['content'] ?? null) ? $step['content'] : '';
+        $toolCalls = is_array($step['tool_calls'] ?? null) ? $step['tool_calls'] : [];
+
+        return [
+            ...(filled($reasoning) ? [['type' => 'reasoning', 'text' => $reasoning]] : []),
+            ...(filled($text) ? [['type' => 'text', 'text' => $text]] : []),
+            ...array_values(array_map(fn (array $toolCall): array => ['type' => 'tool', 'toolCallId' => (string) $toolCall['id']], $toolCalls)),
+        ];
     }
 
     /**

@@ -3,6 +3,7 @@ import type {
   AgUiEvent,
   AgUiInterrupt,
   AgUiMessage,
+  AgUiStoredPart,
   ChatAttachment,
   ChatMessage,
   ChatMessagePart,
@@ -223,14 +224,55 @@ function assistantFromSnapshot(message: AgUiMessage): ChatMessage {
     error: null,
   }))
 
+  const stored = message.parts ?? []
+
+  if (stored.length === 0) {
+    return {
+      ...emptyMessage(message.id, 'assistant'),
+      content,
+      status: 'complete',
+      createdAt: message.createdAt ?? null,
+      toolCalls: calls,
+      parts: [...(content === '' ? [] : [{ type: 'text' as const, text: content }]), ...calls.map(toToolPart)],
+    }
+  }
+
+  const reasoning = stored.flatMap((part) => (part.type === 'reasoning' ? [part.text] : []))
+
   return {
     ...emptyMessage(message.id, 'assistant'),
     content,
+    reasoning: reasoning.join('\n\n'),
     status: 'complete',
     createdAt: message.createdAt ?? null,
     toolCalls: calls,
-    parts: [...(content === '' ? [] : [{ type: 'text' as const, text: content }]), ...calls.map(toToolPart)],
+    parts: orderedParts(stored, calls),
   }
+}
+
+/**
+ * Render a stored answer's parts in the order they streamed, keeping any call they never named at the end.
+ */
+function orderedParts(stored: AgUiStoredPart[], calls: ChatToolCall[]): ChatMessagePart[] {
+  const named = new Set<string>()
+
+  const parts = stored.flatMap((part): ChatMessagePart[] => {
+    if (part.type !== 'tool') {
+      return [{ type: part.type, text: part.text }]
+    }
+
+    const call = calls.find((candidate) => candidate.id === part.toolCallId)
+
+    if (call === undefined) {
+      return []
+    }
+
+    named.add(call.id)
+
+    return [toToolPart(call)]
+  })
+
+  return [...parts, ...calls.filter((call) => !named.has(call.id)).map(toToolPart)]
 }
 
 /**
@@ -406,6 +448,19 @@ export class StreamedMessage {
     }
 
     return this
+  }
+
+  /**
+   * Determine if the event opens another message, which a handler run, having no steps, does each time it sends.
+   */
+  public startsAnotherMessage(event: AgUiEvent): boolean {
+    if (event.type !== 'TEXT_MESSAGE_START' || this.step > 0 || this.textSegments.has(event.messageId)) {
+      return false
+    }
+
+    const segments = [...this.textSegments.values()]
+
+    return segments.some((segment) => segment.text !== '') && segments.every((segment) => segment.closed)
   }
 
   /**

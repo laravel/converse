@@ -1667,7 +1667,7 @@ describe('the queue', () => {
     await settle()
     void chat.send('Second')
 
-    expect(chat.queued).toEqual(['Second'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Second'])
 
     // On screen while it waits: a prompt that vanishes on submit reads as a
     // failed send, whatever the queue is doing behind it.
@@ -1680,7 +1680,31 @@ describe('the queue', () => {
     await running
 
     expect(requests.map(promptIn)).toEqual(['First', 'Second'])
-    expect(chat.queued).toEqual([])
+    expect(chat.queued.map((entry) => entry.content)).toEqual([])
+  })
+
+  it('names each queued message by the user message it rendered as', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('First')
+
+    await settle()
+    void chat.send('Again')
+    void chat.send('Again')
+
+    const waiting = chat.messages.filter((message) => message.role === 'user').slice(1)
+
+    expect(chat.queued).toEqual(waiting.map((message) => ({ id: message.id, content: 'Again' })))
+    expect(new Set(chat.queued.map((entry) => entry.id)).size).toBe(2)
+
+    held.resolve()
+    await running
   })
 
   it('keeps the files a queued message was sent with', async () => {
@@ -1960,7 +1984,7 @@ describe('the queue', () => {
     await running
 
     expect(requests).toHaveLength(1)
-    expect(chat.queued).toEqual(['Second'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Second'])
     expect(chat.status).toBe('error')
   })
 
@@ -2027,7 +2051,7 @@ describe('the queue', () => {
 
     // Queued behind the live run rather than sent over the top of it, and the live run is still on the wire.
     expect(requests).toHaveLength(2)
-    expect(chat.queued).toEqual(['Third'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Third'])
     expect(requests[1].signal.aborted).toBe(false)
 
     live.resolve()
@@ -2086,7 +2110,7 @@ describe('the queue', () => {
     void chat.send('Third')
     await settle()
 
-    expect(chat.queued).toEqual(['Third'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Third'])
 
     live.resolve()
     await settle()
@@ -2153,7 +2177,7 @@ describe('the queue', () => {
     await settle()
 
     expect(requests).toHaveLength(2)
-    expect(chat.queued).toEqual(['Third'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Third'])
     expect(requests[1].signal.aborted).toBe(false)
 
     live.resolve()
@@ -2542,6 +2566,32 @@ describe('retry', () => {
     expect(chat.can.retry).toBe(false)
   })
 
+  it('offers none while a queued prompt waits behind the answer that is arriving', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(async (emit) => {
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-1', delta: 'Half' })
+
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('First')
+
+    await settle()
+    void chat.send('Second')
+
+    expect(chat.streaming).toBe(true)
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Second'])
+    expect(chat.can.retry).toBe(false)
+
+    held.resolve()
+    await running
+
+    expect(chat.can.retry).toBe(false)
+  })
+
   /*
    * What the maintainer hit. The run was stopped, the page was reloaded, and the answer that was on screen
    * was never history: only the prompt comes back. Replaying the log puts the stopped answer back under it,
@@ -2724,13 +2774,13 @@ describe('syncSource', () => {
     await chat.send('And this')
 
     expect(chat.messages).not.toHaveLength(0)
-    expect(chat.queued).toEqual(['And this'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['And this'])
 
     name(payload, 'conv-2')
     chat.syncSource()
 
     expect(chat.messages).toEqual([])
-    expect(chat.queued).toEqual([])
+    expect(chat.queued.map((entry) => entry.content)).toEqual([])
     expect(chat.status).toBe('ready')
     expect(chat.threadId).toBe('conv-2')
   })
@@ -2900,7 +2950,7 @@ describe('a run that reports an error', () => {
     expect(chat.status).toBe('error')
     expect(chat.error).toBe('The provider fell over.')
     expect(chat.errorCode).toBe('provider_failed')
-    expect(chat.queued).toEqual(['Second'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Second'])
     expect(errors.map((error) => error.message)).toEqual(['The provider fell over.'])
     expect(chat.messages[1]).toMatchObject({ status: 'error', error: 'The provider fell over.' })
     expect(chat.messages[1].toolCalls[0].state).toBe('error')
@@ -3010,11 +3060,11 @@ describe('a thread another run is answering', () => {
 
     await chat.send('Mine')
 
-    expect(chat.queued).toEqual(['Mine'])
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Mine'])
     expect(chat.status).not.toBe('ready')
 
     held.resolve()
-    await vi.waitFor(() => expect(chat.queued).toEqual([]))
+    await vi.waitFor(() => expect(chat.queued.map((entry) => entry.content)).toEqual([]))
   })
 
   it('drops the refused turn under drop, and says so', async () => {
@@ -3169,5 +3219,142 @@ describe('a history getter that answers nothing', () => {
     })
 
     expect(chat.messages.map((message) => message.id)).toEqual(['stored-1'])
+  })
+})
+
+/*
+ * A handler bot answers with `send()`, and every send is stored as its own row. The run has no steps, so a
+ * new text message after one that closed is the next send, and the live turn renders it the way a reload will.
+ */
+describe('a handler that sends more than once', () => {
+  function handlerSends(held: Promise<void> = Promise.resolve()): Script {
+    return async (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TEXT_MESSAGE_START', messageId: 'sent-1', role: 'assistant' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'sent-1', delta: 'One.' })
+      emit({ type: 'TEXT_MESSAGE_END', messageId: 'sent-1' })
+      emit({ type: 'TEXT_MESSAGE_START', messageId: 'sent-2', role: 'assistant' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'sent-2', delta: 'Two.' })
+
+      await held
+
+      emit({ type: 'TEXT_MESSAGE_END', messageId: 'sent-2' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    }
+  }
+
+  // By everything but the id, since a live turn keeps local ids until the page's transcript retires it.
+  function shape(messages: ChatMessage[]) {
+    return messages.map((message) => [message.role, message.content, message.status, message.parts])
+  }
+
+  it('renders each send as its own message, the way a reload does', async () => {
+    const { connection, next } = transport()
+
+    next(handlerSends())
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Hello')
+
+    const reloaded = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        messages: [
+          payloadMessage({ id: chat.messages[0].id, role: 'user', content: 'Hello' }),
+          payloadMessage({ id: 'sent-1', content: 'One.' }),
+          payloadMessage({ id: 'sent-2', content: 'Two.' }),
+        ],
+      }),
+    )
+
+    expect(chat.messages).toHaveLength(3)
+    expect(shape(chat.messages)).toEqual(shape(reloaded.messages))
+  })
+
+  it('settles a send once the next one starts arriving', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(handlerSends(held.promise))
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('Hello')
+
+    await settle()
+
+    expect(chat.messages.map((message) => [message.content, message.status])).toEqual([
+      ['Hello', 'complete'],
+      ['One.', 'complete'],
+      ['Two.', 'streaming'],
+    ])
+
+    held.resolve()
+    await running
+
+    expect(chat.messages.map((message) => message.status)).toEqual(['complete', 'complete', 'complete'])
+  })
+
+  it('keeps an agent step that closes several text blocks in one message', async () => {
+    const { connection, next } = transport()
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'STEP_STARTED', stepName: '1' })
+      emit({ type: 'TEXT_MESSAGE_START', messageId: 'block-1', role: 'assistant' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'block-1', delta: 'One.' })
+      emit({ type: 'TEXT_MESSAGE_END', messageId: 'block-1' })
+      emit({ type: 'TEXT_MESSAGE_START', messageId: 'block-2', role: 'assistant' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'block-2', delta: ' Two.' })
+      emit({ type: 'TEXT_MESSAGE_END', messageId: 'block-2' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1', messageId: 'stored-answer' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Hello')
+
+    expect(chat.messages[1].id).toBe('stored-answer')
+    expect(shape(chat.messages.slice(1))).toEqual([
+      ['assistant', 'One. Two.', 'complete', [{ type: 'text', text: 'One. Two.' }]],
+    ])
+  })
+
+  it('rejoins a handler run once, leaving out the sends the page already carries', async () => {
+    const connection = attachable((request) => {
+      emitFrames(request, [
+        { type: 'TEXT_MESSAGE_START', messageId: 'stored-user', role: 'user' },
+        { type: 'TEXT_MESSAGE_CONTENT', messageId: 'stored-user', delta: 'Hello' },
+        { type: 'TEXT_MESSAGE_END', messageId: 'stored-user' },
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' },
+        { type: 'TEXT_MESSAGE_START', messageId: 'sent-1', role: 'assistant' },
+        { type: 'TEXT_MESSAGE_CONTENT', messageId: 'sent-1', delta: 'One.' },
+        { type: 'TEXT_MESSAGE_END', messageId: 'sent-1' },
+        { type: 'TEXT_MESSAGE_START', messageId: 'sent-2', role: 'assistant' },
+        { type: 'TEXT_MESSAGE_CONTENT', messageId: 'sent-2', delta: 'Two.' },
+        { type: 'TEXT_MESSAGE_END', messageId: 'sent-2' },
+        { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' },
+      ])
+    })
+
+    const chat = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        resume: { threadId: 'conv-1', runId: 'run-1' },
+        messages: [
+          payloadMessage({ id: 'stored-user', role: 'user', content: 'Hello' }),
+          payloadMessage({ id: 'sent-1', content: 'One.' }),
+        ],
+      }),
+      { connection },
+    )
+
+    await chat.store.attach()
+
+    expect(chat.messages.map((message) => [message.role, message.content, message.status])).toEqual([
+      ['user', 'Hello', 'complete'],
+      ['assistant', 'One.', 'complete'],
+      ['assistant', 'Two.', 'complete'],
+    ])
   })
 })
