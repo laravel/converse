@@ -28,6 +28,7 @@ use Laravel\Converse\Contracts\HandlesSubscribedMessages;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Routing\HandlerBinding;
 use Laravel\Converse\Scheduling\Schedule;
 
 class Bot
@@ -37,7 +38,7 @@ class Bot
      */
     protected Collection $connections;
 
-    /** @var array<string, array{class-string, string}> */
+    /** @var array<string, HandlerBinding> */
     protected array $slots = [];
 
     /** @var Collection<int, class-string|Closure> */
@@ -129,10 +130,8 @@ class Bot
 
     /**
      * @internal
-     *
-     * @return array{class-string, string}|null
      */
-    public function handlerFor(RoutingSlot|string $slot): ?array
+    public function handlerFor(RoutingSlot|string $slot): ?HandlerBinding
     {
         return $this->slots[$slot instanceof RoutingSlot ? $slot->value : $slot] ?? null;
     }
@@ -160,8 +159,8 @@ class Bot
     /** @internal */
     public function listensTo(Message $message, Thread $thread): bool
     {
-        return $this->handlerFor(Message::class) !== null
-            || $this->handlerFor(RoutingSlot::Fallback) !== null
+        return $this->handlerFor(Message::class) instanceof HandlerBinding
+            || $this->handlerFor(RoutingSlot::Fallback) instanceof HandlerBinding
             || $this->isAddressedBy($message, $thread);
     }
 
@@ -262,7 +261,7 @@ class Bot
                     throw new InvalidBotException("Bot [{$this->name}] has multiple handlers for routing slot [{$slot}].");
                 }
 
-                $this->slots[$slot] = [$handler, $method];
+                $this->slots[$slot] = new HandlerBinding($handler, $method);
             }
         }
     }

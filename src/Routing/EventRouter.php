@@ -65,7 +65,7 @@ class EventRouter
             ? $this->matchMessage($bot, $event, $thread)
             : $bot->handlerFor($event::class);
 
-        if ($handler === null && $bot instanceof AgentBot && $this->shouldRunAgent($bot, $event, $thread)) {
+        if (! $handler instanceof HandlerBinding && $bot instanceof AgentBot && $this->shouldRunAgent($bot, $event, $thread)) {
             if ($event instanceof Message && $event->isMention() && ! $event->isScheduled() && $bot->subscribesToMentions()) {
                 $thread->subscribe();
             }
@@ -81,7 +81,7 @@ class EventRouter
 
         $handler ??= $bot->handlerFor(RoutingSlot::Fallback);
 
-        if ($handler !== null) {
+        if ($handler instanceof HandlerBinding) {
             $this->invoke($bot, $handler, $event);
         }
     }
@@ -93,10 +93,9 @@ class EventRouter
             : Uuid::uuid5(Uuid::NAMESPACE_URL, implode(':', [$event->thread()->encode(), $event->actionId(), $event->eventId()]))->toString();
     }
 
-    /** @param  array{class-string, string}  $handler */
-    protected function invoke(Bot $bot, array $handler, BotEvent $event): void
+    protected function invoke(Bot $bot, HandlerBinding $handler, BotEvent $event): void
     {
-        $this->container->make($handler[0], ['bot' => $bot])->{$handler[1]}($event);
+        $this->container->make($handler->class(), ['bot' => $bot])->{$handler->method()}($event);
     }
 
     protected function resolvesApproval(AgentBot $bot, BotEvent $event, Thread $thread): bool
@@ -117,22 +116,21 @@ class EventRouter
             || ($event instanceof Message && $bot->isAddressedBy($event, $thread));
     }
 
-    /** @return array{class-string, string}|null */
-    protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
+    protected function matchMessage(Bot $bot, Message $message, Thread $thread): ?HandlerBinding
     {
         if ($message->isScheduled()) {
             return null;
         }
 
-        if ($message->isDirectMessage() && ($handler = $bot->handlerFor(RoutingSlot::DirectMessage)) !== null) {
+        if ($message->isDirectMessage() && ($handler = $bot->handlerFor(RoutingSlot::DirectMessage)) instanceof HandlerBinding) {
             return $handler;
         }
 
-        if (($handler = $bot->handlerFor(RoutingSlot::SubscribedMessage)) !== null && $thread->isSubscribed()) {
+        if (($handler = $bot->handlerFor(RoutingSlot::SubscribedMessage)) instanceof HandlerBinding && $thread->isSubscribed()) {
             return $handler;
         }
 
-        if ($message->isMention() && ($handler = $bot->handlerFor(RoutingSlot::Mention)) !== null) {
+        if ($message->isMention() && ($handler = $bot->handlerFor(RoutingSlot::Mention)) instanceof HandlerBinding) {
             return $handler;
         }
 

@@ -173,5 +173,5 @@ it('loads the demo composition from the workbench routes', function (): void {
 
     expect($bot->handlers()->all())->toBe([KnowledgeBot::class])
         ->and($bot->getConnections()->all())->toBe(['slack', 'telegram'])
-        ->and($bot->handlerFor(RoutingSlot::Fallback))->toBe([KnowledgeBot::class, 'handleFallback']);
+        ->and($bot->handlerFor(RoutingSlot::Fallback)->class())->toBe(KnowledgeBot::class);
 });

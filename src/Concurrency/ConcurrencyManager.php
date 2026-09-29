@@ -19,6 +19,7 @@ use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
+use Laravel\Converse\Routing\HandlerBinding;
 use Laravel\Converse\Thread;
 use Throwable;
 
@@ -158,7 +159,7 @@ class ConcurrencyManager
     protected function stages(Bot $bot, Message $message): bool
     {
         return ! $message->user()->isSelf()
-            && ($bot->handlerFor(MessageUpdated::class) !== null || $this->listens($bot, $message));
+            && ($bot->handlerFor(MessageUpdated::class) instanceof HandlerBinding || $this->listens($bot, $message));
     }
 
     protected function settling(Bot $bot, Thread $thread, int $settled): bool
