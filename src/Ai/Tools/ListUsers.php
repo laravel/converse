@@ -29,25 +29,12 @@ class ListUsers implements Tool
 
         return $thread->users()
             ->take(static::MAX_PROFILES)
-            ->map(fn (User $user): array => $this->profile($thread->userInfo($user) ?? $user))
+            ->map(fn (User $user): array => $this->profile($thread->getUser($user) ?? $user))
             ->toJson(JSON_THROW_ON_ERROR);
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function profile(User $user): array
-    {
-        return [
-            'id' => $user->id(),
-            'name' => $user->name(),
-            'username' => $user->username(),
-            'is_bot' => $user->isBot(),
-        ];
     }
 }

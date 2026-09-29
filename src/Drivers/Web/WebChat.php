@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -56,7 +57,7 @@ class WebChat
      */
     protected function capabilities(Bot $bot): array
     {
-        if (! $bot->isAgentBot()) {
+        if (! $bot instanceof AgentBot) {
             return ['streaming' => true];
         }
 
@@ -97,7 +98,7 @@ class WebChat
     {
         $channel = $driver->thread($user, null, $bot->name());
 
-        if (! $bot->isAgentBot()) {
+        if (! $bot instanceof AgentBot) {
             return $this->currentHandlerThreadId($bot, $channel);
         }
 
@@ -106,17 +107,17 @@ class WebChat
 
     protected function currentHandlerThreadId(Bot $bot, Thread $channel): ?string
     {
-        $newest = $this->conversations->messages($channel, $bot->name(), 1)->first();
+        $newest = $this->conversations->messages($channel, 1)->first();
 
         return $newest?->thread()->id();
     }
 
     protected function currentAgentThreadId(Bot $bot, Thread $channel): ?string
     {
-        $threads = collect($this->conversations->agentConversations($bot->name(), $channel))
+        $threads = collect($this->conversations->agentConversations($channel))
             ->keys()
             ->merge(Arr::wrap($this->currentHandlerThreadId($bot, $channel)))
-            ->map(fn (int|string $id): Thread => $channel->withThread((string) $id))
+            ->map(fn (int|string $id): Thread => $channel->withId((string) $id))
             ->all();
 
         return $this->runs->latestThread($threads)?->id();

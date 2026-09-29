@@ -39,22 +39,14 @@ class UploadPolicy
         return $this->maxFiles;
     }
 
-    /**
-     * @return array<int, string>
-     */
-    public function mimeTypes(): array
-    {
-        return $this->mimeTypes;
-    }
-
-    public function disabled(): bool
+    public function isDisabled(): bool
     {
         return $this->maxBytes === 0 || $this->maxFiles === 0 || $this->mimeTypes === [];
     }
 
     public function allows(?string $mimeType): bool
     {
-        if ($this->disabled() || $mimeType === null || $mimeType === '') {
+        if ($this->isDisabled() || $mimeType === null || $mimeType === '') {
             return false;
         }
 

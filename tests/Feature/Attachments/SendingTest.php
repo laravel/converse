@@ -81,8 +81,8 @@ it('falls back to the file name when no caption is given', function (): void {
 
 it('reports the file message capability', function (): void {
     DirectMessageHandler::$callback = function (Message $message): void {
-        expect($message->thread()->supports(Capability::CreateAttachment))->toBeTrue()
-            ->and($message->thread()->supports(Capability::GetAttachment))->toBeTrue();
+        expect($message->thread()->supports(Capability::SendAttachment))->toBeTrue()
+            ->and($message->thread()->supports(Capability::DownloadAttachment))->toBeTrue();
     };
 
     Converse::bot('demo', DirectMessageHandler::class)->connection('fake');
@@ -103,9 +103,9 @@ it('round-trips a staged attachment through the transcript', function (): void {
         path: 'converse/attachments/fake/abc/file.txt',
     )]));
 
-    $store->appendUserMessage('demo', $message);
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
-    $restored = $store->messages($this->thread, 'demo')->first();
+    $restored = $store->messages($this->thread->withBot('demo'))->first();
 
     expect($restored->attachments())->toHaveCount(1)
         ->and($restored->attachments()[0]->id())->toBe('F1')
@@ -123,11 +123,11 @@ it('drops a staged location that no longer matches the configured disk', functio
         path: 'converse/attachments/fake/abc/file.txt',
     )]));
 
-    $store->appendUserMessage('demo', $message);
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     config()->set('converse.attachments.disk', 'somewhere-else');
 
-    $restored = $store->messages($this->thread, 'demo')->first();
+    $restored = $store->messages($this->thread->withBot('demo'))->first();
 
     expect($restored->attachments()[0]->isStored())->toBeFalse()
         ->and($restored->attachments()[0]->name())->toBe('notes.txt');
@@ -139,7 +139,7 @@ it('keeps attachments in step when a message is edited', function (): void {
     $store = app(ConversationStore::class);
     $message = fileMessage(id: 'M3');
 
-    $store->appendUserMessage('demo', $message);
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     $edited = fileMessage(
         id: 'M3',
@@ -155,9 +155,9 @@ it('keeps attachments in step when a message is edited', function (): void {
         )]),
     );
 
-    $store->updateUserMessage('demo', new MessageUpdated($edited, $message));
+    $store->storeUserMessage(new MessageUpdated($edited->withThread($edited->thread()->withBot('demo'))));
 
-    $restored = $store->messages($this->thread, 'demo')->first();
+    $restored = $store->messages($this->thread->withBot('demo'))->first();
 
     expect($restored->text())->toBe('Send me the report please')
         ->and($restored->attachments())->toHaveCount(1)

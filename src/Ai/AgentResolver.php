@@ -14,7 +14,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Middleware\RememberConversation;
 use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Ai\Tools\ToolNameResolver;
-use Laravel\Converse\Bot;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -26,7 +26,7 @@ class AgentResolver
 {
     public function __construct(protected ThreadContext $context) {}
 
-    public function resolve(Bot $bot, Message|Command $event, Thread $thread): Agent
+    public function resolve(AgentBot $bot, Message|Command $event, Thread $thread): Agent
     {
         $agent = $this->context->for($thread, fn (): Agent => $bot->resolveAgent(['message' => $event, 'thread' => $thread]));
 
@@ -74,7 +74,7 @@ class AgentResolver
         return collect($store->paginateConversationMessages($conversationId, 1)->items())->first();
     }
 
-    protected function withConverseTools(Agent $agent, Bot $bot): Agent
+    protected function withConverseTools(Agent $agent, AgentBot $bot): Agent
     {
         if (! method_exists($agent, 'withTools')) {
             return $agent;
@@ -88,7 +88,10 @@ class AgentResolver
                 array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
             );
 
-            $toolset = Container::getInstance()->make(BotRegistrar::class)->registered($name)->toolset();
+            /** @var AgentBot $bot */
+            $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
+
+            $toolset = $bot->toolset();
 
             return [
                 ...$declared,

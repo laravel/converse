@@ -140,7 +140,6 @@ it('ends a queued run with an error once the worker gives up on building its tur
     $runs->claim(webThread(bot: 'helper'), 'run-1', 630);
 
     $job = new RunWebTurn(
-        bot: 'helper',
         thread: webThread(bot: 'helper'),
         runId: 'run-1',
         input: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]],

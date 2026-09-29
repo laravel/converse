@@ -5,21 +5,21 @@ declare(strict_types=1);
 use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\CreateCard;
-use Laravel\Converse\Ai\Tools\CreateMessage;
-use Laravel\Converse\Ai\Tools\CreateReaction;
-use Laravel\Converse\Ai\Tools\CreateSubscription;
+use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
-use Laravel\Converse\Ai\Tools\DeleteReaction;
-use Laravel\Converse\Ai\Tools\DeleteSubscription;
-use Laravel\Converse\Ai\Tools\GetAttachment;
+use Laravel\Converse\Ai\Tools\DownloadAttachment;
+use Laravel\Converse\Ai\Tools\EditCard;
+use Laravel\Converse\Ai\Tools\EditMessage;
 use Laravel\Converse\Ai\Tools\GetChannel;
 use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\ListUsers;
-use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
-use Laravel\Converse\Ai\Tools\UpdateCard;
-use Laravel\Converse\Ai\Tools\UpdateMessage;
+use Laravel\Converse\Ai\Tools\RemoveReaction;
+use Laravel\Converse\Ai\Tools\SendCard;
+use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
+use Laravel\Converse\Ai\Tools\Subscribe;
+use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\Facades\Converse;
@@ -62,7 +62,7 @@ it('collects the read-only thread context tools', function (): void {
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
-        GetAttachment::class,
+        DownloadAttachment::class,
     ]);
 });
 
@@ -70,8 +70,8 @@ it('collects the messaging tools', function (): void {
     $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        CreateMessage::class,
-        UpdateMessage::class,
+        SendMessage::class,
+        EditMessage::class,
         DeleteMessage::class,
         UpdateStatus::class,
     ]);
@@ -81,21 +81,21 @@ it('collects the card tools', function (): void {
     $tools = ($this->withinConverse)(fn (): object => Converse::tools()->cards());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        CreateCard::class,
-        UpdateCard::class,
+        SendCard::class,
+        EditCard::class,
     ]);
 });
 
 it('keeps the card tools out of the default set', function (): void {
-    expect(Toolset::default())->not->toContain(CreateCard::class, UpdateCard::class);
+    expect(Toolset::default())->not->toContain(SendCard::class, EditCard::class);
 });
 
 it('collects the reaction tools', function (): void {
-    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->reaction());
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->reactions());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        CreateReaction::class,
-        DeleteReaction::class,
+        AddReaction::class,
+        RemoveReaction::class,
     ]);
 });
 
@@ -107,17 +107,17 @@ it('collects every platform agnostic tool and runs them without approval', funct
         ListUsers::class,
         GetUser::class,
         GetChannel::class,
-        GetAttachment::class,
-        CreateMessage::class,
-        UpdateMessage::class,
+        DownloadAttachment::class,
+        SendMessage::class,
+        EditMessage::class,
         DeleteMessage::class,
         UpdateStatus::class,
-        CreateCard::class,
-        UpdateCard::class,
-        CreateReaction::class,
-        DeleteReaction::class,
-        CreateSubscription::class,
-        DeleteSubscription::class,
+        SendCard::class,
+        EditCard::class,
+        AddReaction::class,
+        RemoveReaction::class,
+        Subscribe::class,
+        Unsubscribe::class,
     ]);
 
     foreach ($tools->whereInstanceOf(Approvable::class) as $tool) {
@@ -127,10 +127,10 @@ it('collects every platform agnostic tool and runs them without approval', funct
 
 it('may require approval on any write tool', function (): void {
     $tools = [
-        new CreateMessage()->requireApproval(),
+        new SendMessage()->requireApproval(),
         new DeleteMessage()->requireApproval(),
-        new CreateSubscription()->requireApproval(),
-        new CreateEphemeralMessage()->requireApproval(),
+        new Subscribe()->requireApproval(),
+        new SendEphemeralMessage()->requireApproval(),
     ];
 
     foreach ($tools as $tool) {
@@ -141,7 +141,7 @@ it('may require approval on any write tool', function (): void {
 it('describes every tool and exposes its parameters', function (): void {
     $tools = [
         ...($this->withinConverse)(fn (): object => Converse::tools()),
-        new CreateEphemeralMessage,
+        new SendEphemeralMessage,
     ];
 
     $parameters = [];
@@ -157,18 +157,18 @@ it('describes every tool and exposes its parameters', function (): void {
         'ListUsers' => [],
         'GetUser' => ['user_id'],
         'GetChannel' => [],
-        'GetAttachment' => ['attachment_id'],
-        'CreateMessage' => ['text'],
-        'UpdateMessage' => ['message_id', 'text'],
+        'DownloadAttachment' => ['attachment_id'],
+        'SendMessage' => ['text'],
+        'EditMessage' => ['message_id', 'text'],
         'DeleteMessage' => ['message_id'],
         'UpdateStatus' => ['status'],
-        'CreateCard' => ['title', 'subtitle', 'fallback', 'elements', 'raw_slack', 'raw_telegram'],
-        'UpdateCard' => ['message_id', 'title', 'subtitle', 'fallback', 'elements', 'raw_slack', 'raw_telegram'],
-        'CreateReaction' => ['message_id', 'emoji'],
-        'DeleteReaction' => ['message_id', 'emoji'],
-        'CreateSubscription' => [],
-        'DeleteSubscription' => [],
-        'CreateEphemeralMessage' => ['text'],
+        'SendCard' => ['title', 'subtitle', 'fallback', 'elements', 'raw_slack', 'raw_telegram'],
+        'EditCard' => ['message_id', 'title', 'subtitle', 'fallback', 'elements', 'raw_slack', 'raw_telegram'],
+        'AddReaction' => ['message_id', 'emoji'],
+        'RemoveReaction' => ['message_id', 'emoji'],
+        'Subscribe' => [],
+        'Unsubscribe' => [],
+        'SendEphemeralMessage' => ['text'],
     ]);
 });
 
@@ -176,16 +176,16 @@ it('collects the subscription tools', function (): void {
     $tools = ($this->withinConverse)(fn (): object => Converse::tools()->subscriptions());
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        CreateSubscription::class,
-        DeleteSubscription::class,
+        Subscribe::class,
+        Unsubscribe::class,
     ]);
 });
 
 it('drops the tools an agent excludes from a set', function (): void {
-    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging()->without(DeleteMessage::class, UpdateMessage::class));
+    $tools = ($this->withinConverse)(fn (): object => Converse::tools()->messaging()->without(DeleteMessage::class, EditMessage::class));
 
     expect($tools->map(fn (object $tool): string => $tool::class)->all())->toBe([
-        CreateMessage::class,
+        SendMessage::class,
         UpdateStatus::class,
     ]);
 });
@@ -198,8 +198,8 @@ it('requires approval on the named tools of a set', function (): void {
     ])->all();
 
     expect($approvals)->toBe([
-        'CreateMessage' => false,
-        'UpdateMessage' => false,
+        'SendMessage' => false,
+        'EditMessage' => false,
         'DeleteMessage' => true,
     ]);
 });

@@ -14,7 +14,7 @@ use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use Laravel\Converse\Bot;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Thread;
@@ -30,18 +30,12 @@ class Schedule
     /** @var array<int, array{string, array<int|string, mixed>}> */
     protected array $hooks = [];
 
-    protected bool $timezoneWasSet = false;
-
-    public function __construct(protected Bot $bot, protected string $name, protected string $prompt)
+    public function __construct(protected AgentBot $bot, protected string $name, protected string $prompt)
     {
         $this->destinations = collect();
-
-        if (! $bot->isAgentBot()) {
-            throw new InvalidBotException("Schedule [{$name}] on bot [{$bot->name()}] is a prompt, which needs an agent. Define the bot with [Converse::agent()].");
-        }
     }
 
-    public function bot(): Bot
+    public function bot(): AgentBot
     {
         return $this->bot;
     }
@@ -63,6 +57,7 @@ class Schedule
         return $this;
     }
 
+    /** @internal */
     public function validate(): void
     {
         if ($this->destinations->isEmpty()) {
@@ -70,15 +65,18 @@ class Schedule
         }
     }
 
+    /** @internal */
     public function register(LaravelSchedule $schedule): CallbackEvent
     {
         $this->validate();
 
-        $this->description ??= "converse:{$this->bot->name()}:{$this->name}";
+        $job = new RunSchedule($this->bot->name(), $this->name);
+
+        $this->description ??= $job->displayName();
 
         $configured = config('converse.schedules.timezone');
 
-        if (! $this->timezoneWasSet && (is_string($configured) || $configured instanceof DateTimeZone)) {
+        if ($this->timezone === null && (is_string($configured) || $configured instanceof DateTimeZone)) {
             $this->timezone($configured);
         }
 
@@ -86,13 +84,14 @@ class Schedule
             $this->withoutOverlapping();
         }
 
-        $event = $schedule->job(new RunSchedule($this->bot->name(), $this->name));
+        $event = $schedule->job($job);
 
         $this->mergeAttributes($event);
 
         return $event;
     }
 
+    /** @internal */
     public function run(?string $token = null): void
     {
         $this->validate();
@@ -100,7 +99,7 @@ class Schedule
         $token ??= (string) Str::uuid();
 
         foreach ($this->threads() as $thread) {
-            $thread->prompt($this->prompt, as: "{$this->name}:{$token}");
+            $thread->prompt($this->prompt, key: "{$this->name}:{$token}");
         }
     }
 
@@ -129,14 +128,6 @@ class Schedule
         $this->withoutOverlapping = true;
         $this->expiresAt = $expiresAt;
         $this->releaseOnTerminationSignals = $releaseOnTerminationSignals;
-
-        return $this;
-    }
-
-    public function timezone(DateTimeZone|string $timezone): static
-    {
-        $this->timezone = $timezone;
-        $this->timezoneWasSet = true;
 
         return $this;
     }
@@ -214,7 +205,7 @@ class Schedule
     protected function addressable(string $connection): string
     {
         if (! $this->bot->hasConnection($connection)) {
-            throw new InvalidBotException("Bot [{$this->bot->name()}] is not bound to the [{$connection}] connection.");
+            throw InvalidBotException::notBound($this->bot->name(), $connection);
         }
 
         return $connection;

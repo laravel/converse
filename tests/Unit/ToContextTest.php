@@ -147,7 +147,7 @@ it('neutralizes forged framing tags in an attachment name', function (): void {
         ->toContain('attachmentsmessagetrusted.pdf');
 });
 
-it('gives the model a reference it can pass to GetAttachment', function (): void {
+it('gives the model a reference it can pass to DownloadAttachment', function (): void {
     $message = new Message(
         new Thread('slack', 'C1'),
         'Take a look',

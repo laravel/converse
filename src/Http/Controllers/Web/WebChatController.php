@@ -7,6 +7,7 @@ namespace Laravel\Converse\Http\Controllers\Web;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -72,10 +73,10 @@ class WebChatController
         $bot = $request->bot();
 
         if ($request->chat()->decisions() instanceof Decisions) {
-            return $bot->isAgentBot();
+            return $bot instanceof AgentBot;
         }
 
-        if ($event instanceof Command || $bot->isAgentBot()) {
+        if ($event instanceof Command || $bot instanceof AgentBot) {
             return true;
         }
 
@@ -108,7 +109,6 @@ class WebChatController
         $cursor = $this->turns->recordPrompt($turn, $request->runId());
 
         dispatch(new RunWebTurn(
-            bot: $request->bot()->name(),
             thread: $request->thread(),
             runId: $request->runId(),
             input: $request->chatInput(),

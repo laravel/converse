@@ -79,7 +79,7 @@ it('records the prompt in a new conversation before the turn runs', function ():
         ->and($prompt->conversation_id)->toBe($conversation->id)
         ->and($conversation->participant_id)->toBe(7)
         ->and($conversation->title)->toBe('Hi there')
-        ->and(app(ConversationStore::class)->agentConversation('support', $this->thread))->toBe($conversation->id)
+        ->and(app(ConversationStore::class)->agentConversation($this->thread))->toBe($conversation->id)
         ->and(DB::table('agent_conversation_messages')->where('role', 'assistant')->count())->toBe(0)
         ->and($events)->toBe([
             ['type' => 'TEXT_MESSAGE_START', 'messageId' => $prompt->id, 'role' => 'user'],

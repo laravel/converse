@@ -12,17 +12,17 @@ use Laravel\Converse\Approval;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
-use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Enums\Emoji;
@@ -34,7 +34,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetUsers, SupportsUpdateMessages, SupportsUpdateStatuses
+class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetUsers, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     use RendersApprovalCards {
         requestApproval as renderApprovalCard;
@@ -81,7 +81,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     /**
      * @var Collection<int, array{thread: Thread, status: ThreadStatus|string|null}>
      */
-    protected Collection $typings;
+    protected Collection $statuses;
 
     /** @var Collection<int, array{thread: Thread, approval: Approval}> */
     protected Collection $approvals;
@@ -105,7 +105,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->attachments = collect();
         $this->reactions = collect();
         $this->removedReactions = collect();
-        $this->typings = collect();
+        $this->statuses = collect();
         $this->approvals = collect();
         $this->decisions = collect();
     }
@@ -125,7 +125,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return true;
     }
 
-    public function withUserInfo(User ...$users): static
+    public function withUsers(User ...$users): static
     {
         foreach ($users as $user) {
             $this->userInfo->put($user->id(), $user);
@@ -172,7 +172,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $this->sent->push(['thread' => $thread, 'content' => $content]);
 
@@ -186,7 +186,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this;
     }
 
-    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $contents = $this->downloads[(string) $attachment->id()] ?? 'fake-attachment-contents';
 
@@ -197,7 +197,7 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $contents;
     }
 
-    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $this->attachments->push([
             'thread' => $thread,
@@ -208,22 +208,23 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return new SentMessage($thread, 'fake-'.++$this->nextId);
     }
 
-    public function createDirectMessage(string $recipient): Thread
+    public function openDirectMessage(string $recipient): Thread
     {
         return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient), directMessage: true);
     }
 
+    /** @internal */
     public function recordDirectMessage(Thread $thread, string $recipient): void
     {
         $this->directMessageRecipients[$thread->encode()] = $recipient;
     }
 
-    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function sendEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
-        return $this->createMessage($thread, $content);
+        return $this->sendMessage($thread, $content);
     }
 
-    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
+    public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         $this->edited->push(['thread' => $thread, 'message_id' => $messageId, 'content' => $content]);
 
@@ -235,19 +236,19 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         $this->deleted->push(['thread' => $thread, 'message_id' => $messageId]);
     }
 
-    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->reactions->push(['thread' => $thread, 'message_id' => $messageId, 'emoji' => Emoji::unicode($emoji)]);
     }
 
-    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
         $this->removedReactions->push(['thread' => $thread, 'message_id' => $messageId, 'emoji' => Emoji::unicode($emoji)]);
     }
 
     public function updateStatus(Thread $thread, ThreadStatus|string|null $status = null): void
     {
-        $this->typings->push(['thread' => $thread, 'status' => $status]);
+        $this->statuses->push(['thread' => $thread, 'status' => $status]);
     }
 
     public function requestApproval(Thread $thread, Approval $approval): SentMessage
@@ -267,9 +268,9 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         return $this->renderDecisionCard($thread, $request, $decisions);
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
-        return '<@'.($user instanceof User ? $user->id() : $user).'>';
+        return Markdown::make('<@'.($user instanceof User ? $user->id() : $user).'>');
     }
 
     /**
@@ -321,9 +322,9 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
     /**
      * @return Collection<int, array{thread: Thread, status: ThreadStatus|string|null}>
      */
-    public function typings(): Collection
+    public function statuses(): Collection
     {
-        return $this->typings;
+        return $this->statuses;
     }
 
     /** @return Collection<int, array{thread: Thread, approval: Approval}> */
@@ -360,9 +361,60 @@ class ConverseFake implements Driver, SupportsCreateAttachments, SupportsCreateD
         );
     }
 
+    /**
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
+     */
+    public function assertNotSent(Closure|string|null $expected = null): void
+    {
+        Assert::assertFalse(
+            $this->matches($this->sent, 'content', $expected),
+            'An unexpected message was sent.',
+        );
+    }
+
     public function assertNothingSent(): void
     {
         Assert::assertSame([], $this->sent->all(), 'Messages were unexpectedly sent.');
+    }
+
+    public function assertSentCount(int $count): void
+    {
+        Assert::assertCount($count, $this->sent, "Expected [{$count}] messages to be sent, but [{$this->sent->count()}] were sent.");
+    }
+
+    /**
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
+     */
+    public function assertEdited(Closure|string|null $expected = null): void
+    {
+        Assert::assertTrue(
+            $this->matches($this->edited, 'content', $expected),
+            'An expected message was not edited.',
+        );
+    }
+
+    public function assertDeleted(?string $messageId = null): void
+    {
+        Assert::assertTrue(
+            $this->deleted->contains(fn (array $record): bool => $messageId === null || $record['message_id'] === $messageId),
+            'An expected message was not deleted.',
+        );
+    }
+
+    public function assertReactionAdded(Emoji|string|null $emoji = null): void
+    {
+        Assert::assertTrue(
+            $this->reactions->contains(fn (array $record): bool => $emoji === null || $record['emoji'] === Emoji::unicode($emoji)),
+            'An expected reaction was not added.',
+        );
+    }
+
+    public function assertReactionRemoved(Emoji|string|null $emoji = null): void
+    {
+        Assert::assertTrue(
+            $this->removedReactions->contains(fn (array $record): bool => $emoji === null || $record['emoji'] === Emoji::unicode($emoji)),
+            'An expected reaction was not removed.',
+        );
     }
 
     /**

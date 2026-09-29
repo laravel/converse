@@ -18,7 +18,7 @@ use Laravel\Converse\User;
 it('opens a direct message thread for a platform user', function (): void {
     $fake = Converse::fake();
 
-    $thread = Converse::sendDirectMessage('telegram', new User('12345', name: 'Jane'));
+    $thread = Converse::directMessage('telegram', new User('12345', name: 'Jane'));
 
     expect($thread->connection())->toBe('telegram')
         ->and($thread->isDirectMessage())->toBeTrue()
@@ -35,7 +35,7 @@ it('opens a direct message thread for a platform user', function (): void {
 it('creates a user for string recipients', function (): void {
     Converse::fake();
 
-    $thread = Converse::sendDirectMessage('telegram', '12345');
+    $thread = Converse::directMessage('telegram', '12345');
 
     expect($thread->user()?->id())->toBe('12345');
 });
@@ -63,14 +63,14 @@ it('rejects direct messages on unsupported connections', function (): void {
 
     Converse::extend('unsupported', fn ($app, array $config): UnsupportedDirectMessageDriver => new UnsupportedDirectMessageDriver($config));
 
-    Converse::sendDirectMessage('unsupported', 'user-1');
+    Converse::directMessage('unsupported', 'user-1');
 })->throws(UnsupportedCapabilityException::class, 'The [unsupported] connection does not support direct messages.');
 
 it('rejects direct messages on connections not bound to the bot', function (): void {
     Converse::fake();
     Converse::bot('support')->connection('slack');
 
-    Converse::sendDirectMessage('telegram', '12345', 'support');
+    Converse::directMessage('telegram', '12345', 'support');
 })->throws(InvalidBotException::class, 'Bot [support] is not bound to the [telegram] connection.');
 
 class UnsupportedDirectMessageDriver extends Driver
@@ -85,7 +85,7 @@ class UnsupportedDirectMessageDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($thread, '1');
     }

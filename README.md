@@ -54,11 +54,11 @@
 
 ## Introduction
 
-Laravel Converse provides an expressive, unified API for building chat bots on Slack and Telegram. Converse normalizes each platform's webhooks into a small set of bot events, routes those events to your own handler classes, and gives you a single `Thread` object for replying, reacting, editing, and more — regardless of which platform the conversation lives on.
+Laravel Converse provides an expressive, unified API for building chat bots on Slack and Telegram. Converse normalizes each platform's webhooks into a small set of bot events, routes those events to your own handler classes, and gives you a single `Thread` object for replying, reacting, editing, and more, regardless of the platform the conversation is on.
 
 Converse also integrates with [Laravel AI](https://github.com/laravel/ai), allowing you to attach an AI agent to a bot in a single line. Converse manages the agent's conversation memory, streams platform typing indicators while the agent works, exposes thread-aware tools to the agent, and asks the user for approval before the agent runs sensitive tools.
 
-Every bot may also be run [straight from your terminal](#talking-from-the-terminal), so you can talk to it while you build it without registering a webhook. Additional platforms may be added via Socialite-style [custom drivers](#custom-drivers).
+You may also run every bot [from your terminal](#talking-from-the-terminal), which allows you to talk to it during development without registering a webhook. Additional platforms may be added via Socialite-style [custom drivers](#custom-drivers).
 
 ## Installation
 
@@ -130,7 +130,7 @@ Every chat platform your bots use is configured as a "connection" in the `connec
 
 ### Slack
 
-Converse receives Slack events through a Slack application you create in your own workspace. The fastest way to create one is from an application manifest, which fills in every scope and event Converse needs.
+Converse receives Slack events through a Slack application you create in your own workspace. You may create this application from a manifest, which includes every scope and event Converse needs.
 
 First, head to [api.slack.com/apps](https://api.slack.com/apps), click **Create New App**, choose **From a manifest**, and select the workspace the bot should live in. Then, paste the manifest below, replacing `support` with your bot's name and each URL with your own [webhook URL](#webhooks):
 
@@ -143,7 +143,7 @@ features:
     always_online: true
   slash_commands:
     - command: /support
-      url: https://your-app.test/converse/support/slack
+      url: https://your-app.laravel.cloud/converse/support/slack
       description: Talk to the support bot
       usage_hint: help
       should_escape: false
@@ -172,7 +172,7 @@ oauth_config:
   pkce_enabled: false
 settings:
   event_subscriptions:
-    request_url: https://your-app.test/converse/support/slack
+    request_url: https://your-app.laravel.cloud/converse/support/slack
     bot_events:
       - app_mention
       - message.channels
@@ -183,16 +183,16 @@ settings:
       - reaction_removed
   interactivity:
     is_enabled: true
-    request_url: https://your-app.test/converse/support/slack
+    request_url: https://your-app.laravel.cloud/converse/support/slack
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
   is_mcp_enabled: false
 ```
 
-Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. During local development, you may expose your application using [Expose](https://expose.dev), [ngrok](https://ngrok.com), or `php artisan serve` behind a tunnel of your choice.
+Every URL in the manifest is the same Converse webhook URL: slash commands, events, and card button clicks all arrive on it. Slack verifies the URL by sending a challenge request the moment the application is created, so your application must already be reachable at that URL. Deploy it first: [Laravel Cloud](https://cloud.laravel.com) gives each environment a free `laravel.cloud` domain, or you may attach a domain you own.
 
-Next, from your Slack application's **Install App** page, install the application into your workspace and copy the "Bot User OAuth Token" — it begins with `xoxb-` — into the `SLACK_BOT_TOKEN` environment variable. Then, from the **Basic Information** page, copy the "Signing Secret" into the `SLACK_WEBHOOK_SECRET` environment variable. Slack signs every webhook with that secret and Converse rejects any request that does not match it:
+Next, from your Slack application's **Install App** page, install the application into your workspace and copy the "Bot User OAuth Token", which begins with `xoxb-`, into the `SLACK_BOT_TOKEN` environment variable. Then, from the **Basic Information** page, copy the "Signing Secret" into the `SLACK_WEBHOOK_SECRET` environment variable. Slack signs every webhook with that secret and Converse rejects any request that does not match it:
 
 ```ini
 SLACK_BOT_TOKEN=xoxb-your-bot-token
@@ -256,7 +256,7 @@ Converse registers a single webhook route for every bot and connection pair:
 
 For example, a bot named `support` on the `telegram` connection receives its webhooks at `{APP_URL}/converse/support/telegram`, where `APP_URL` is the value from your application's environment. You should register this URL with each platform: as the "Request URL" of your Slack application's event subscriptions and interactivity settings, or via Telegram's `setWebhook` API.
 
-Webhook requests are verified and acknowledged immediately; the real work happens in a queued `HandleInboundEvent` job. You may choose the queue connection and queue name used for that work via the `queue` options in your `converse` configuration file. Nothing inbound is discarded — a message arriving while the bot is busy on the same thread is collected into the next turn.
+Webhook requests are verified and acknowledged immediately; the real work happens in a queued `HandleInboundEvent` job. You may choose the queue connection and queue name used for that work via the `queue` options in your `converse` configuration file. Converse does not discard inbound messages. A message that arrives while the bot is working on the same thread is added to the next turn.
 
 ## Defining Bots
 
@@ -308,18 +308,17 @@ A handler opts into events by implementing one or more contracts from the `Larav
 | `HandlesSubscribedMessages` | `handleSubscribedMessage` | Messages in [subscribed threads](#subscriptions) |
 | `HandlesMessages` | `handleMessage` | Any message not matched above |
 | `HandlesMessageUpdates` | `handleMessageUpdate` | Edited messages |
-| `HandlesMessageDeletions` | `handleMessageDeleted` | Deleted messages |
+| `HandlesMessageDeletions` | `handleMessageDeletion` | Deleted messages |
 | `HandlesCommands` | `handleCommand` | Slash commands |
 | `HandlesActions` | `handleAction` | Button clicks and other interactions |
 | `HandlesReactions` | `handleReaction` | Emoji reactions |
-| `HandlesEvents` | `handle` | Every event without a dedicated handler |
-| `HandlesFallback` | `handleFallback` | Events nothing else handled |
+| `HandlesFallback` | `handleFallback` | Every event without a dedicated handler |
 
 ### Message Routing
 
 An incoming message is routed to the first matching handler: direct messages reach `handleDirectMessage`, messages in subscribed threads reach `handleSubscribedMessage`, mentions reach `handleMention`, and everything else falls through to `handleMessage`. Messages sent by the bot itself are ignored.
 
-Events with no matching handler are given to `handle` when the handler implements `HandlesEvents`, and finally to `handleFallback`.
+Events with no matching handler are given to `handleFallback` when the handler implements `HandlesFallback`.
 
 ### Subscriptions
 
@@ -349,7 +348,7 @@ public function handleSubscribedMessage(Message $message): void
 }
 ```
 
-The messages the turn covers other than the driving one are also available on its `others` property.
+The `others` method returns the messages of the turn other than the driving message.
 
 You may also delay processing to collect rapid-fire messages into a single turn using the `debounce` method, which accepts a number of seconds:
 
@@ -422,7 +421,7 @@ php artisan converse:list
 
 ## Talking From the Terminal
 
-Every bot may be run from your terminal, without Slack, Telegram, or a tunnel. To start a conversation, run the `converse:chat` Artisan command:
+Every bot may be run from your terminal, without Slack, Telegram, or a deployment. To start a conversation, run the `converse:chat` Artisan command:
 
 ```shell
 php artisan converse:chat support
@@ -554,21 +553,25 @@ $thread->sendEphemeral('Only you can see this.');
 
 ### Reactions and Typing Indicators
 
-You may react to a sent message using the `react` method on its `SentMessage` instance, which accepts a case of the `Emoji` enum or a raw emoji string. The `Emoji` enum translates each emoji into the format the platform expects:
+You may add a reaction to a sent message using the `addReaction` method on its `SentMessage` instance, which accepts a case of the `Emoji` enum or a raw emoji string. The `Emoji` enum translates each emoji into the format the platform expects:
 
 ```php
 use Laravel\Converse\Enums\Emoji;
 
-$sent->react(Emoji::Rocket);
+$sent->addReaction(Emoji::Rocket);
 $sent->removeReaction(Emoji::Rocket);
 ```
 
-The `typing` method shows the platform's typing indicator while your bot prepares a reply, and `stopTyping` clears it again:
+Telegram lets a bot hold only one reaction on each message. Adding a reaction there replaces the bot's previous one, and removing a reaction clears the bot's reaction whichever emoji you pass.
+
+The `updateStatus` method shows the platform's typing indicator while your bot prepares a reply, and `clearStatus` clears it again. You may also pass a short status describing the current step, which Slack and the terminal display:
 
 ```php
-$thread->typing();
+$thread->updateStatus();
 
-$thread->stopTyping();
+$thread->updateStatus('Searching the docs...');
+
+$thread->clearStatus();
 ```
 
 ### Thread Meta
@@ -598,7 +601,7 @@ The `users` method returns the human participants of the thread, and the `attach
 
 ### Channels
 
-A channel is simply a `Thread` with no thread set. The `forChannel` method returns the parent channel of a thread, allowing you to post at the channel root, read channel metadata, and keep channel-level meta isolated from thread meta:
+A channel is a `Thread` with no thread set. The `forChannel` method returns the parent channel of a thread, allowing you to post at the channel root, read channel metadata, and keep channel-level meta isolated from thread meta:
 
 ```php
 $channel = $thread->forChannel();
@@ -619,11 +622,11 @@ $channel->isDirectMessage();
 
 ### Direct Messages
 
-To open a direct message conversation with a user, invoke the `sendDirectMessage` method on the bot. It returns a `Thread` for the direct message conversation:
+To open a direct message conversation with a user, invoke the `directMessage` method on the bot. It returns a `Thread` for the direct message conversation:
 
 ```php
 Converse::bot('support')
-    ->sendDirectMessage('slack', $userId)
+    ->directMessage('slack', $userId)
     ->send('Your export is ready.');
 ```
 
@@ -634,22 +637,24 @@ Not every platform supports every feature. Invoking an unsupported feature throw
 ```php
 use Laravel\Converse\Enums\Capability;
 
-if ($thread->supports(Capability::UpdateMessage)) {
+if ($thread->supports(Capability::EditMessage)) {
     $sent->edit('Updated.');
 }
 ```
 
 ### Mentioning Users
 
-The `mention` method renders a user mention in the platform's syntax, ready to embed in message text:
+The `mention` method returns a `Markdown` fragment holding a user mention in the platform's syntax. When you embed it in a longer message, you should send that message as `Markdown` too:
 
 ```php
-$thread->send('Reviewed by '.$thread->mention($message->user()));
+use Laravel\Converse\Markdown;
+
+$thread->send(Markdown::make('Reviewed by '.$thread->mention($message->user())));
 ```
 
 ## Cards
 
-Cards are portable, structured messages. You compose a card once and each driver renders it natively — Slack receives Block Kit, Telegram receives formatted text with an inline keyboard:
+Cards are portable, structured messages. You define a card once, and each driver renders it in the format of its platform. Slack receives Block Kit, and Telegram receives formatted text with an inline keyboard:
 
 ```php
 use Laravel\Converse\Cards\Actions;
@@ -677,7 +682,7 @@ $thread->send(
 );
 ```
 
-The `fallback` method defines the plain text used for notifications and on surfaces that cannot render the card.
+The `withFallback` method defines the plain text used for notifications and on surfaces that cannot render the card.
 
 ### Card Elements
 
@@ -710,7 +715,7 @@ Button::make('approve-refund')
 
 ### Action Callbacks
 
-Instead of handling a button inside your bot, you may deliver the click to an external HTTP endpoint using the `callbackUrl` method. Converse dispatches a queued job that POSTs the action payload to the given URL:
+Instead of handling a button inside your bot, you may deliver the click to an external HTTP endpoint using the `withCallbackUrl` method. Converse dispatches a queued job that POSTs the action payload to the given URL:
 
 ```php
 Button::make('approve-refund')
@@ -722,7 +727,7 @@ A button may open a URL or deliver a callback, but not both.
 
 ### Raw Platform Payloads
 
-When a platform offers functionality the portable card elements do not cover, the `raw` method attaches a platform-native payload for a single driver. Every other platform renders the portable card:
+When a platform offers functionality the portable card elements do not cover, the `withRaw` method attaches a platform-native payload for a single platform. Every other platform renders the portable card:
 
 ```php
 Card::make('Release notes')
@@ -736,7 +741,7 @@ Card::make('Release notes')
 
 ### Receiving Attachments
 
-Files arriving on a message are downloaded once and staged on a filesystem disk before any handler runs. The message's `attachments` property contains an `Attachment` value object for each staged file:
+Files arriving on a message are downloaded once and staged on a filesystem disk before any handler runs. The message's `attachments` method returns an `Attachment` value object for each staged file:
 
 ```php
 foreach ($message->attachments() as $attachment) {
@@ -748,7 +753,7 @@ foreach ($message->attachments() as $attachment) {
 }
 ```
 
-The staging disk, size limits, and MIME type allow-list are configured under the `attachments` key of your `converse` configuration file. Keep the staging disk private — these are files your users uploaded. Files outside the allow-list or over the size limit are not staged; they appear on the message's `unavailable` property instead so your bot can tell the user why.
+The staging disk, size limits, and MIME type allow-list are configured under the `attachments` key of your `converse` configuration file. The staging disk should be private, since it holds files that your users uploaded. Files outside the allow-list or over the size limit are not staged. Instead, the message's `unavailableAttachments` method returns them, so your bot can tell the user why.
 
 ### Sending Attachments
 
@@ -804,7 +809,7 @@ Converse::agent('support', fn (Message $message) => $message->isDirectMessage()
 
 ### Overriding Agent Behavior
 
-By default, the agent handles every event the bot receives. You may take over any specific behavior by registering an ordinary [handler class](#creating-handlers) alongside the agent using the `withHandler` method. Each [contract](#handler-contracts) the handler implements overrides that one behavior, while everything else still reaches the agent:
+By default, the agent handles every event the bot receives. You may take over any specific behavior by registering an ordinary [handler class](#creating-handlers) alongside the agent using the `handler` method. Each [contract](#handler-contracts) the handler implements overrides that one behavior, while everything else still reaches the agent:
 
 ```php
 use App\Ai\Agents\SupportAgent;
@@ -812,7 +817,7 @@ use App\Bots\SupportBot;
 use Laravel\Converse\Facades\Converse;
 
 Converse::agent('support', SupportAgent::class)
-    ->withHandler(SupportBot::class)
+    ->handler(SupportBot::class)
     ->connection('slack');
 ```
 
@@ -851,15 +856,15 @@ When the agent uses Laravel AI's `RemembersConversations` trait, Converse links 
 Agent-driven bots automatically expose a default set of thread-aware tools to the agent: reading message history, looking up users and channels, fetching attachments, adding reactions, and managing subscriptions. You may remove tools from the default set using the `withoutTools` method:
 
 ```php
-use Laravel\Converse\Ai\Tools\CreateSubscription;
-use Laravel\Converse\Ai\Tools\DeleteSubscription;
+use Laravel\Converse\Ai\Tools\Subscribe;
+use Laravel\Converse\Ai\Tools\Unsubscribe;
 
 Converse::agent('support', SupportAgent::class)
     ->connection('slack')
-    ->withoutTools([CreateSubscription::class, DeleteSubscription::class]);
+    ->withoutTools([Subscribe::class, Unsubscribe::class]);
 ```
 
-Any agent — including one attached to a different bot framework entirely — may pull Converse tools into its own `tools` method via the `Converse::tools` method. The toolset may be narrowed to a category, and tools resolve to nothing when no thread is in scope:
+Any agent, including an agent that is not registered as a Converse bot, may add Converse tools to its `tools` method using the `Converse::tools` method. The toolset may be narrowed to a category, and tools resolve to nothing when no thread is in scope:
 
 ```php
 use Laravel\Converse\Facades\Converse;
@@ -868,7 +873,7 @@ public function tools(): iterable
 {
     return [
         ...Converse::tools()->threadContext(),
-        ...Converse::tools()->reaction(),
+        ...Converse::tools()->reactions(),
     ];
 }
 ```
@@ -886,7 +891,7 @@ public function tools(): iterable
 }
 ```
 
-The `CreateCard` tool posts a card to the active thread and `UpdateCard` replaces a message the bot already posted, so a progress message may become a table or a set of buttons once the work is done. The agent describes the card as a title, an optional subtitle and fallback, and a flat list of elements — `text`, `image`, `fields`, `table`, `divider`, and `actions` holding buttons, link buttons, selects, and radio selects. Each element and control maps onto the [card elements](#card-elements) above, and every validation rule those elements enforce is reported back to the agent so it can correct the card instead of failing the turn.
+The `SendCard` tool posts a card to the active thread and `EditCard` replaces a message the bot already posted, so a progress message may become a table or a set of buttons once the work is done. The agent describes the card as a title, an optional subtitle and fallback, and a flat list of elements: `text`, `image`, `fields`, `table`, `divider`, and `actions`, which holds buttons, link buttons, selects, and radio selects. Each element and control maps onto the [card elements](#card-elements) above, and every validation rule those elements enforce is reported back to the agent so it can correct the card instead of failing the turn.
 
 An agent may also hand a platform its native payload through the `raw_slack` and `raw_telegram` parameters, which accept the same JSON you would pass to the card's [`withRaw`](#raw-platform-payloads) method. Because these payloads bypass the portable elements, you may want to gate the tools behind an [approval](#tool-approvals):
 
@@ -911,18 +916,18 @@ Clicks reach the agent only when nothing else claims them: an [action callback](
 When the agent requests a tool marked as requiring approval, Converse pauses the run and sends the user a card with **Approve** and **Reject** buttons. The decision resumes the agent's conversation exactly where it stopped. You may mark tools as requiring approval using the toolset's `requireApproval` method within your agent's `tools` method:
 
 ```php
-use Laravel\Converse\Ai\Tools\CreateMessage;
+use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Facades\Converse;
 
 public function tools(): iterable
 {
-    return Converse::tools()->messaging()->requireApproval(CreateMessage::class);
+    return Converse::tools()->messaging()->requireApproval(SendMessage::class);
 }
 ```
 
 Tool approval requires an agent with durable conversation memory. Pending approvals expire after the `approval_ttl` configured in your `converse` configuration file.
 
-The card names every tool the agent wants to run, along with the arguments it would receive and the reason approval was required, so the decision is an informed one.
+The card lists each tool the agent wants to run, the arguments the tool would receive, and the reason that approval is required.
 
 Each driver decides how an approval is presented. Slack, Telegram, and the terminal render that card and edit it with the decision, using the `RendersApprovalCards` trait. The base `Laravel\Converse\Drivers\Driver` presents nothing at all, so a platform without interactive messages may hand the pending approval to your application as structured data. A custom driver may adopt the trait, or override the `requestApproval` and `resolveApproval` methods to present the approval its own way:
 
@@ -987,7 +992,7 @@ Converse::incoming('support', new Action(
 ));
 ```
 
-A platform with no controls at all needs none of this. While an approval is pending, a plain message answering it — `yes`, `ok`, `approve`, `no`, `cancel`, `reject`, and similar one-word replies — resolves the approval instead of reaching the agent, provided it comes from the user the approval was addressed to. Anything else is delivered to the agent as an ordinary turn, so the user may ask what a tool would do before deciding.
+A platform with no controls at all needs none of this. While an approval is pending, a one-word reply such as `yes`, `ok`, `approve`, `no`, `cancel`, or `reject` resolves the approval instead of reaching the agent, provided that it comes from the user the approval was addressed to. Anything else is delivered to the agent as an ordinary turn, so the user may ask what a tool would do before deciding.
 
 Handlers may request approvals of their own through the thread's `requestApproval` and `resolveApproval` methods:
 
@@ -1001,7 +1006,7 @@ $thread->resolveApproval($request, $approval->decisions(approved: true));
 
 ### Steering
 
-If a user sends another message while the agent is still responding, the in-flight run is interrupted and a new turn begins with the newest message. The superseded messages are not lost — they reach the agent through the new turn's context.
+If a user sends another message while the agent is still responding, the in-flight run is interrupted and a new turn begins with the newest message. The earlier messages are not lost. The agent receives them in the context of the new turn.
 
 ### Scheduled Turns
 
@@ -1026,7 +1031,7 @@ A schedule takes the agent's own name by default, so the one above is named `sup
 ->schedule('Summarize yesterday and flag anything unusual.', 'digest')
 ```
 
-The `in` method accepts a canonical channel identifier, a `#channel` name, or an `@username`, and may be called once per destination — every destination receives its own agent turn. Names resolve through the platform once and the answer is cached for a day. An `@username` destination opens a direct message with that person:
+The `in` method accepts a canonical channel identifier, a `#channel` name, or an `@username`, and may be called once per destination. Each destination receives its own agent turn. Names resolve through the platform once and the answer is cached for a day. An `@username` destination opens a direct message with that person:
 
 ```php
 ->schedule('Nudge for a status update.', 'nudge')
@@ -1035,9 +1040,9 @@ The `in` method accepts a canonical channel identifier, a `#channel` name, or an
     ->in('slack', '@nuno')
 ```
 
-On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat id — Telegram only reveals a chat id once the bot has seen the chat, at which point it is stored on the `converse_threads` table.
+On Telegram, a public group resolves from its `#name`, while private groups and direct messages must be addressed by chat ID. Telegram reveals a chat ID only after the bot has seen the chat, and Converse then stores it in the `converse_threads` table.
 
-Two commands help while developing: `converse:schedules` lists every registered schedule with its destinations and next due date, and `converse:schedule {bot} {name}` fires one immediately.
+Two commands help while developing: `converse:schedule:list` lists every registered schedule with its destinations and next due date, and `converse:schedule:run {bot} {name}` fires one immediately.
 
 ## Custom Drivers
 
@@ -1060,7 +1065,7 @@ Then, reference the driver from a connection in your `converse` configuration fi
 ],
 ```
 
-A driver implements only the capabilities its platform offers by adding interfaces from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsUpdateMessages` or `SupportsCreateReactions`. The [`supports`](#capabilities) method and the agent toolset respect these interfaces automatically.
+A driver implements only the capabilities its platform offers by adding interfaces from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. The [`supports`](#capabilities) method and the agent toolset respect these interfaces automatically.
 
 ## Testing
 
@@ -1092,9 +1097,15 @@ The fake provides several convenient assertion methods:
 ```php
 $fake->assertSent('Deployment complete.');
 $fake->assertSent(fn ($content, $thread) => $thread->channel()->id() === 'C0123456789');
+$fake->assertNotSent('Deployment failed.');
 $fake->assertNothingSent();
+$fake->assertSentCount(2);
+$fake->assertEdited('Deployment complete.');
+$fake->assertDeleted('1700000000.000100');
+$fake->assertReactionAdded(Emoji::Rocket);
+$fake->assertReactionRemoved(Emoji::Eyes);
 $fake->assertAttachmentSent('export.csv');
 $fake->assertDirectMessageSent('slack', 'U0000001', 'Your export is ready.');
 ```
 
-Sent messages, edits, deletions, reactions, and typing indicator calls are also available for direct inspection via the fake's public `sent`, `edited`, `deleted`, `reactions`, and `typings` properties.
+Sent messages, edits, deletions, reactions, and typing indicator calls are also available for direct inspection via the fake's `sent`, `edited`, `deleted`, `reactions`, `removedReactions`, and `statuses` methods.

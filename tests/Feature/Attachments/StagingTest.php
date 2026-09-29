@@ -5,12 +5,12 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\AttachmentException;
@@ -53,7 +53,7 @@ beforeEach(function (): void {
     config()->set('converse.attachments.max_files', 2);
 
     $this->fake = Converse::fake();
-    $this->action = app(CreateInboundAttachmentsAction::class);
+    $this->action = app(StageInboundAttachmentsAction::class);
 });
 
 it('stages an allowed attachment onto the configured disk', function (): void {
@@ -103,9 +103,9 @@ it('keeps a dropped attachment visible to the agent with the reason it cannot be
     $message = $this->action->handle($this->fake, $message);
 
     expect($message->attachments())->toBeEmpty()
-        ->and($message->unavailable())->toHaveCount(1)
-        ->and($message->unavailable()[0]->unavailable())->toBe('this bot cannot read audio files')
-        ->and($message->unavailable()[0]->isStored())->toBeFalse()
+        ->and($message->unavailableAttachments())->toHaveCount(1)
+        ->and($message->unavailableAttachments()[0]->unavailable())->toBe('this bot cannot read audio files')
+        ->and($message->unavailableAttachments()[0]->isStored())->toBeFalse()
         ->and($message->toContext())->toContain('unavailable="this bot cannot read audio files"');
 });
 
@@ -114,7 +114,7 @@ it('reports an oversized attachment as too large', function (): void {
 
     $message = $this->action->handle($this->fake, $message);
 
-    expect($message->unavailable()[0]->unavailable())->toBe('the file is too large');
+    expect($message->unavailableAttachments()[0]->unavailable())->toBe('the file is too large');
 });
 
 it('drops an attachment whose bytes are not what the platform declared', function (): void {
@@ -226,7 +226,7 @@ it('discards attachments a driver cannot download', function (): void {
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
@@ -236,7 +236,7 @@ it('discards attachments a driver cannot download', function (): void {
 
     $message = $this->action->handle($driver, $message);
 
-    expect($driver)->not->toBeInstanceOf(SupportsGetAttachments::class)
+    expect($driver)->not->toBeInstanceOf(SupportsDownloadAttachments::class)
         ->and($message->attachments())->toBeEmpty();
 });
 
@@ -249,7 +249,7 @@ it('stays quiet about a file the sender got wrong', function (string $mimeType, 
 
     $message = $this->action->handle($this->fake, $message);
 
-    expect($message->unavailable()[0]->unavailable())->toBe($summary);
+    expect($message->unavailableAttachments()[0]->unavailable())->toBe($summary);
 
     Exceptions::assertNothingReported();
 })->with([
@@ -270,7 +270,7 @@ it('reports a failure that is not the sender fault', function (): void {
 
     $message = $this->action->handle($this->fake, $message);
 
-    expect($message->unavailable()[0]->unavailable())->toBe('it could not be read');
+    expect($message->unavailableAttachments()[0]->unavailable())->toBe('it could not be read');
 
     Exceptions::assertReported(AttachmentException::class);
 });
@@ -331,7 +331,8 @@ it('re-checks a reused staged copy against the current allow-list', function ():
     $second = stagedMessage(inbound('F1', 'image/png'));
     $second = $this->action->handle($this->fake, $second);
 
-    expect($second->attachments())->toBeEmpty();
+    expect($second->attachments())->toBeEmpty()
+        ->and($second->unavailableAttachments()[0]->unavailable())->toBe('this bot cannot read image files');
 });
 
 it('re-checks a reused staged copy against the current size limit', function (): void {
@@ -345,13 +346,14 @@ it('re-checks a reused staged copy against the current size limit', function ():
     $second = stagedMessage(inbound('F1', 'text/plain'));
     $second = $this->action->handle($this->fake, $second);
 
-    expect($second->attachments())->toBeEmpty();
+    expect($second->attachments())->toBeEmpty()
+        ->and($second->unavailableAttachments()[0]->unavailable())->toBe('the file is too large');
 });
 
 it('never lets a single download outlast the staging budget', function (): void {
     config()->set('converse.attachments.timeout', 30);
 
-    $driver = new class(['name' => 'slow']) extends BaseDriver implements SupportsGetAttachments
+    $driver = new class(['name' => 'slow']) extends BaseDriver implements SupportsDownloadAttachments
     {
         public int $timeout = 0;
 
@@ -365,12 +367,12 @@ it('never lets a single download outlast the staging budget', function (): void 
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
 
-        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             $this->timeout = $timeout;
 
@@ -390,7 +392,7 @@ it('never lets a single download outlast the staging budget', function (): void 
 it('reports a download the driver could not finish', function (): void {
     Exceptions::fake();
 
-    $driver = new class(['name' => 'broken']) extends BaseDriver implements SupportsGetAttachments
+    $driver = new class(['name' => 'broken']) extends BaseDriver implements SupportsDownloadAttachments
     {
         public function verify(Request $request): bool
         {
@@ -402,12 +404,12 @@ it('reports a download the driver could not finish', function (): void {
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
 
-        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             throw new RuntimeException('the attachment host hung up');
         }
@@ -418,7 +420,7 @@ it('reports a download the driver could not finish', function (): void {
     $message = $this->action->handle($driver, $message);
 
     expect($message->attachments())->toBeEmpty()
-        ->and($message->unavailable()[0]->unavailable())->toBe('it could not be read');
+        ->and($message->unavailableAttachments()[0]->unavailable())->toBe('it could not be read');
 
     Exceptions::assertReported(RuntimeException::class);
 });
@@ -426,7 +428,7 @@ it('reports a download the driver could not finish', function (): void {
 it('stays quiet about a driver that hands back more bytes than the limit', function (): void {
     Exceptions::fake();
 
-    $driver = new class(['name' => 'generous']) extends BaseDriver implements SupportsGetAttachments
+    $driver = new class(['name' => 'generous']) extends BaseDriver implements SupportsDownloadAttachments
     {
         public function verify(Request $request): bool
         {
@@ -438,12 +440,12 @@ it('stays quiet about a driver that hands back more bytes than the limit', funct
             return [];
         }
 
-        public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+        public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
         {
             return new SentMessage($thread, 'x');
         }
 
-        public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+        public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
         {
             return str_repeat('a', $maxBytes + 1);
         }
@@ -454,7 +456,7 @@ it('stays quiet about a driver that hands back more bytes than the limit', funct
     $message = $this->action->handle($driver, $message);
 
     expect($message->attachments())->toBeEmpty()
-        ->and($message->unavailable()[0]->unavailable())->toBe('the file is too large')
+        ->and($message->unavailableAttachments()[0]->unavailable())->toBe('the file is too large')
         ->and(Storage::disk('attachments')->allFiles())->toBeEmpty();
 
     Exceptions::assertNothingReported();

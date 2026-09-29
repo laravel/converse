@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Ai\Tools\CreateSubscription;
-use Laravel\Converse\Ai\Tools\DeleteReaction;
-use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
+use Laravel\Converse\Ai\Tools\RemoveReaction;
+use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
+use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
@@ -37,37 +37,37 @@ it('gives the agent the default toolset without declaring it', function (): void
     ($this->mention)();
 
     expect(ToolAgent::$resolved)->toBe([
-        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
-        'CreateReaction', 'DeleteReaction',
-        'CreateSubscription', 'DeleteSubscription',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
+        'AddReaction', 'RemoveReaction',
+        'Subscribe', 'Unsubscribe',
     ]);
 });
 
 it('keeps the tools the agent declares and injects each converse tool once', function (): void {
-    ToolAgent::$declared = [CreateEphemeralMessage::class, DeleteReaction::class];
+    ToolAgent::$declared = [SendEphemeralMessage::class, RemoveReaction::class];
 
     Converse::agent('support', ToolAgent::class)->connection('telegram');
 
     ($this->mention)();
 
     expect(ToolAgent::$resolved)->toBe([
-        'CreateEphemeralMessage', 'DeleteReaction',
-        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
-        'CreateReaction',
-        'CreateSubscription', 'DeleteSubscription',
+        'SendEphemeralMessage', 'RemoveReaction',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
+        'AddReaction',
+        'Subscribe', 'Unsubscribe',
     ]);
 });
 
 it('drops the injected tools the bot excludes', function (): void {
     Converse::agent('support', ToolAgent::class)
-        ->withoutTools([DeleteReaction::class, CreateSubscription::class])
+        ->withoutTools([RemoveReaction::class, Subscribe::class])
         ->connection('telegram');
 
     ($this->mention)();
 
     expect(ToolAgent::$resolved)->toBe([
-        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
-        'CreateReaction', 'DeleteSubscription',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
+        'AddReaction', 'Unsubscribe',
     ]);
 });
 
@@ -80,9 +80,9 @@ it('injects a converse tool only once when the agent declares one under the same
 
     expect(ToolAgent::$resolved)->toBe([
         'ListMessages',
-        'ListUsers', 'GetUser', 'GetChannel', 'GetAttachment',
-        'CreateReaction', 'DeleteReaction',
-        'CreateSubscription', 'DeleteSubscription',
+        'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
+        'AddReaction', 'RemoveReaction',
+        'Subscribe', 'Unsubscribe',
     ]);
 });
 
@@ -93,10 +93,6 @@ it('keeps the agent serializable after injecting the tools', function (): void {
 
     expect(fn (): string => serialize(ToolAgent::$ran))->not->toThrow(Exception::class);
 });
-
-it('rejects excluding tools from a bot that has no agent', function (): void {
-    Converse::bot('demo', MessageHandler::class)->withoutTools(DeleteReaction::class);
-})->throws(InvalidBotException::class, 'has no agent');
 
 it('rejects excluding something that is not a laravel AI tool', function (): void {
     Converse::agent('support', ToolAgent::class)->withoutTools(MessageHandler::class);

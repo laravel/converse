@@ -74,7 +74,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
         return route("converse.{$this->connection()}.stream", ['bot' => $bot->name(), 'thread' => ':thread'], false);
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $events = Container::getInstance()->make(RunWriters::class)->for($thread)
             ?? throw new DriverException("Connection [{$this->connection()}] only answers inside a browser turn.");

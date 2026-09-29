@@ -146,7 +146,6 @@ it('normalizes the Chat SDK Slack message update fixture', function (): void {
         ->and($event->message()->eventId())->toBe('Ev0004')
         ->and($event->message()->editedAt()?->getTimestamp())->toBe(1700000060)
         ->and($event->thread()->id())->toBe('1700000000.000100')
-        ->and($event->messageId())->toBe('1700000000.000300')
         ->and($event->eventId())->toBe('Ev0004');
 });
 

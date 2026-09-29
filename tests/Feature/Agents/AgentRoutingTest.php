@@ -41,7 +41,7 @@ it('prefers a catch-all message handler over the agent', function (): void {
         $handled = true;
     };
 
-    Converse::agent('support', SupportAgent::class)->withHandler(MessageHandler::class)
+    Converse::agent('support', SupportAgent::class)->handler(MessageHandler::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(
@@ -63,7 +63,7 @@ it('prefers explicit handlers over the agent', function (): void {
         $handled = true;
     };
 
-    Converse::agent('support', SupportAgent::class)->withHandler(DirectMessageHandler::class)
+    Converse::agent('support', SupportAgent::class)->handler(DirectMessageHandler::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(
@@ -85,7 +85,7 @@ it('runs the fallback only when the agent does not handle the message', function
         $handled = true;
     };
 
-    Converse::agent('support', SupportAgent::class)->withHandler(FallbackHandler::class)
+    Converse::agent('support', SupportAgent::class)->handler(FallbackHandler::class)
         ->connection('telegram');
 
     Converse::incoming('support', new Message(new Thread('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
@@ -139,7 +139,7 @@ it('runs the agent on mentions without subscribing the thread when opted out', f
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 
-    expect(app(ConversationStore::class)->isSubscribed($thread, 'support'))->toBeFalse();
+    expect(app(ConversationStore::class)->isSubscribed($thread->withBot('support')))->toBeFalse();
 
     Converse::incoming('support', new Message($thread, 'follow up', new User('U1'), new DateTimeImmutable));
 
@@ -153,7 +153,7 @@ it('subscribes mentioned threads by default', function (): void {
 
     Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 
-    expect(app(ConversationStore::class)->isSubscribed($thread, 'support'))->toBeTrue();
+    expect(app(ConversationStore::class)->isSubscribed($thread->withBot('support')))->toBeTrue();
 });
 
 it('drops plain channel messages by default', function (): void {
@@ -190,7 +190,7 @@ it('routes subscribed follow-ups by default', function (): void {
 });
 
 it('handles reactions manually through a handler class', function (): void {
-    Converse::agent('support', SupportAgent::class)->withHandler(ReactionHandler::class)->connection('telegram');
+    Converse::agent('support', SupportAgent::class)->handler(ReactionHandler::class)->connection('telegram');
 
     Converse::incoming('support', new Reaction(new Thread('telegram', 'C1', 'T1'), '👍', new User('U1')));
 
@@ -210,8 +210,8 @@ it('updates the typing status while running', function (): void {
         isDirectMessage: true,
     ));
 
-    expect($this->converse->typings())->not->toBeEmpty()
-        ->and($this->converse->typings()[0]['status'])->toBeNull();
+    expect($this->converse->statuses())->not->toBeEmpty()
+        ->and($this->converse->statuses()[0]['status'])->toBeNull();
 });
 
 it('clears the typing status once the run is over', function (): void {
@@ -225,7 +225,7 @@ it('clears the typing status once the run is over', function (): void {
         isDirectMessage: true,
     ));
 
-    expect($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+    expect($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('clears the typing status when the run throws', function (): void {
@@ -238,5 +238,5 @@ it('clears the typing status when the run throws', function (): void {
         new DateTimeImmutable,
         isDirectMessage: true,
     )))->toThrow(RuntimeException::class, 'provider unavailable')
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });

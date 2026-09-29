@@ -94,18 +94,18 @@ class HandlerTurn implements Turn
 
     protected function storeMessage(Message $message): void
     {
-        if (! $this->conversations->appendUserMessage($this->bot->name(), $message)) {
+        if (! $this->conversations->queueUserMessage($message)) {
             throw DuplicateMessageException::forMessage($message->id());
         }
 
-        $this->conversations->pendingMessages($this->bot->name(), $message->thread())
+        $this->conversations->pendingMessages($message->thread())
             ->filter(fn (Message $pending): bool => $pending->id() === $message->id())
-            ->each(fn (Message $pending) => $this->conversations->completeUserMessage($this->bot->name(), $pending));
+            ->each(fn (Message $pending) => $this->conversations->completeUserMessage($pending));
     }
 
     protected function storeCommand(Command $command): void
     {
-        if (! $this->conversations->storeCommand($this->bot->name(), $command)) {
+        if (! $this->conversations->storeCommand($command)) {
             throw DuplicateMessageException::forMessage($command->eventId());
         }
     }

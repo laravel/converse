@@ -6,13 +6,8 @@ namespace Laravel\Converse\Contracts\Drivers;
 
 use Illuminate\Http\Request;
 use Laravel\Converse\Approval;
-use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\BotEvents\Command;
-use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageDeleted;
-use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -28,11 +23,11 @@ interface Driver
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command>
+     * @return iterable<int, BotEvent>
      */
     public function events(array $payload): iterable;
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage;
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage;
 
     public function requestApproval(Thread $thread, Approval $approval): SentMessage;
 
@@ -41,5 +36,5 @@ interface Driver
      */
     public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage;
 
-    public function mention(User|string $user): string;
+    public function mention(User|string $user): Markdown;
 }

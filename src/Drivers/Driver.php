@@ -10,11 +10,11 @@ use Illuminate\Container\Container;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Laravel\Converse\Approval;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
+use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
-use Laravel\Converse\SentMessage;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
@@ -22,6 +22,8 @@ use Throwable;
 
 abstract class Driver implements DriverContract
 {
+    use RendersApprovalCards;
+
     protected const int DOWNLOAD_CHUNK_BYTES = 8192;
 
     protected ?CurlHandler $handler = null;
@@ -41,22 +43,9 @@ abstract class Driver implements DriverContract
         return (string) ($this->config['driver'] ?? $this->connection());
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
-        return $this->userId($user);
-    }
-
-    public function requestApproval(Thread $thread, Approval $approval): SentMessage
-    {
-        return new SentMessage($thread, 'approval-'.$approval->token());
-    }
-
-    /**
-     * @param  array<string, bool>  $decisions
-     */
-    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
-    {
-        return $request;
+        return Markdown::make($this->userId($user));
     }
 
     /**

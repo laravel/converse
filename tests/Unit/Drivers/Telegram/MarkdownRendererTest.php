@@ -28,3 +28,8 @@ it('cannot be made to duplicate code spans with a forged placeholder', function 
     expect(MarkdownRenderer::render("`code` \x1D0\x1D"))
         ->toBe('`code` 0');
 });
+
+it('renders code nested inside bold text and link labels', function (): void {
+    expect(MarkdownRenderer::render('**use `code` here** and [a `b`](https://example.com)'))
+        ->toBe('*use `code` here* and [a `b`](https://example.com)');
+});

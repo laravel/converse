@@ -159,4 +159,15 @@ class Button implements ActionElement
             throw new InvalidCardException("Unsupported portable card action style [{$this->style}].");
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  ActionRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(ActionRenderer $renderer): mixed
+    {
+        return $renderer->renderButton($this);
+    }
 }

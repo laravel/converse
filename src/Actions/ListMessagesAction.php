@@ -48,6 +48,6 @@ class ListMessagesAction extends Action
      */
     protected function stored(Thread $thread, int $limit, ?string $cursor): LazyCollection
     {
-        return $this->conversations->messages($thread, $thread->bot(), $limit, $cursor);
+        return $this->conversations->messages($thread, $limit, $cursor);
     }
 }

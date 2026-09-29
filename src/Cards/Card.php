@@ -87,10 +87,10 @@ class Card
     }
 
     /** @param  array<string, mixed>  $payload */
-    public function withRaw(string $driver, array $payload): static
+    public function withRaw(string $platform, array $payload): static
     {
         $card = clone $this;
-        $card->raw = [...$this->raw, $driver => $payload];
+        $card->raw = [...$this->raw, $platform => $payload];
 
         return $card;
     }

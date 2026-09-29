@@ -22,8 +22,8 @@ class DeliverActionCallback implements ShouldQueue
 
     public function __construct(protected string $url, protected Action $action, protected string $deliveryId)
     {
-        $this->onConnection(config('converse.callbacks.queue.connection', config('converse.queue.connection')));
-        $this->onQueue(config('converse.callbacks.queue.name', config('converse.queue.name')));
+        $this->onConnection(config('converse.callbacks.queue.connection') ?? config('converse.queue.connection'));
+        $this->onQueue(config('converse.callbacks.queue.name') ?? config('converse.queue.name'));
     }
 
     public function url(): string

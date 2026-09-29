@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Actions;
 
+use Closure;
+use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 
 abstract class Action
 {
@@ -19,13 +26,10 @@ abstract class Action
      * @param  class-string<TDriver>  $contract
      * @return TDriver
      */
-    protected function driverFor(Thread $thread, string $contract, Capability ...$capabilities): Driver
+    protected function driverFor(Thread $thread, string $contract): Driver
     {
-        if (! $thread->driver() instanceof $contract) {
-            throw $this->unsupported($thread, ...$capabilities);
-        }
-
-        return $thread->driver();
+        return $this->optionalDriverFor($thread, $contract)
+            ?? throw UnsupportedCapabilityException::for($thread->connection(), Capability::tryFromContract($contract) ?? $contract);
     }
 
     /**
@@ -39,13 +43,27 @@ abstract class Action
         return $thread->driver() instanceof $contract ? $thread->driver() : null;
     }
 
-    protected function unsupported(Thread $thread, Capability ...$capabilities): UnsupportedCapabilityException
+    /**
+     * @param  Closure(): SentMessage  $send
+     * @param  Collection<int, Attachment>  $attachments
+     */
+    protected function deliver(Thread $thread, Closure $send, string $text, Collection $attachments = new Collection): SentMessage
     {
-        return new UnsupportedCapabilityException(sprintf(
-            'The [%s] connection does not support %s.',
-            $thread->connection(),
-            collect($capabilities)->map->label()->implode(' or '),
-        ));
+        $sent = $this->send($thread, $send);
+
+        Container::getInstance()->make(ConversationStore::class)->storeBotMessage($sent, $text, $attachments);
+
+        return $sent;
+    }
+
+    /**
+     * @param  Closure(): SentMessage  $send
+     */
+    protected function send(Thread $thread, Closure $send): SentMessage
+    {
+        $sent = Container::getInstance()->make(ThreadContext::class)->for($thread, $send);
+
+        return $sent->withThread($sent->thread()->withBot($thread->bot()));
     }
 
     protected function textFor(Card|Markdown|string $content): string

@@ -43,4 +43,15 @@ class Fields implements CardElement
 
         $this->children->each->validate();
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  CardRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(CardRenderer $renderer): mixed
+    {
+        return $renderer->renderFields($this);
+    }
 }

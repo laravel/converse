@@ -40,7 +40,7 @@ class UnreachableChannelDriver extends Driver implements SupportsGetChannels
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($thread, 'M1');
     }

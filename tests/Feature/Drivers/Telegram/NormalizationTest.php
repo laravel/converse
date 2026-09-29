@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
@@ -117,13 +119,16 @@ it('normalizes a callback query into an action and answers it', function (): voi
         && $request['callback_query_id'] === '4382bfdwdsb323b2d9');
 });
 
-it('dispatches callback actions when Telegram acknowledgement fails', function (): void {
+it('reports a failed acknowledgement and still dispatches the callback action', function (): void {
+    Exceptions::fake();
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => false, 'description' => 'callback query is too old'], 400)]);
 
     [$event] = iterator_to_array($this->driver->events(payload('telegram/callback_query')));
 
     expect($event)->toBeInstanceOf(Action::class)
         ->and($event->actionId())->toBe('approve-refund');
+
+    Exceptions::assertReported(DriverRequestException::class);
 });
 
 it('normalizes edited messages', function (): void {

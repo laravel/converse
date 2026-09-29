@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('joins the fallback text of its visible children', function (): void {
     $section = Section::make(Text::make('Please review this order.'), Divider::make())
-        ->add(CardLink::make('Invoice', 'https://example.com/invoices/1'));
+        ->add(Link::make('Invoice', 'https://example.com/invoices/1'));
 
     expect($section->fallbackText())->toBe("Please review this order.\nInvoice: https://example.com/invoices/1");
 });

@@ -16,7 +16,7 @@ class WebhookController
 
     public function __invoke(Request $request, string $bot, string $connection): Response
     {
-        abort_unless($this->registrar->has($bot) && $this->registrar->registered($bot)->hasConnection($connection), 404);
+        abort_unless($this->registrar->has($bot) && $this->registrar->get($bot)->hasConnection($connection), 404);
 
         $driver = $this->registrar->connection($connection);
 

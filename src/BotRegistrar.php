@@ -9,15 +9,10 @@ use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\Toolset;
-use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\BotEvents\Command;
-use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageDeleted;
-use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\Driver;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
 use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\Capability;
@@ -51,8 +46,8 @@ class BotRegistrar
             return $this->bots[$name] = new Bot($name, ...$handlers);
         }
 
-        if ($handlers !== [] && array_values($handlers) !== $bot->registered()->all()) {
-            throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
+        if ($handlers !== [] && array_values($handlers) !== $bot->handlers()->all()) {
+            throw InvalidBotException::alreadyRegistered($name);
         }
 
         return $bot;
@@ -61,16 +56,16 @@ class BotRegistrar
     /**
      * @param  class-string<Agent>|Closure  $agent
      */
-    public function agent(string $name, string|Closure $agent): Bot
+    public function agent(string $name, string|Closure $agent): AgentBot
     {
         $bot = $this->bots->get($name);
 
         if (! $bot instanceof Bot) {
-            return $this->bots[$name] = Bot::agent($name, $agent);
+            return $this->bots[$name] = new AgentBot($name, $agent);
         }
 
-        if ($agent !== $bot->registered()->first()) {
-            throw new InvalidBotException("Bot [{$name}] has already been registered with a different handler.");
+        if (! $bot instanceof AgentBot || $agent !== $bot->agentResolver()) {
+            throw InvalidBotException::alreadyRegistered($name);
         }
 
         return $bot;
@@ -81,7 +76,7 @@ class BotRegistrar
      */
     public function chat(string $bot, bool $new = false, ?string $connection = null): array
     {
-        return Container::getInstance()->make(WebChat::class)->payload($this->registered($bot), $new, $connection);
+        return Container::getInstance()->make(WebChat::class)->payload($this->get($bot), $new, $connection);
     }
 
     public function has(string $name): bool
@@ -89,7 +84,7 @@ class BotRegistrar
         return $this->bots->has($name);
     }
 
-    public function registered(string $name): Bot
+    public function get(string $name): Bot
     {
         return $this->bots[$name] ?? throw new BotNotRegisteredException("Bot [{$name}] is not registered.");
     }
@@ -112,22 +107,15 @@ class BotRegistrar
         return $this->fake ?? $this->manager->instance($name);
     }
 
-    public function connectionFor(string $bot, string $name): Driver
-    {
-        $this->assertBound($bot, $name);
-
-        return $this->connection($name);
-    }
-
     public function webConnection(string $bot, ?string $connection = null): WebDriver
     {
-        $name = $connection ?? $this->registered($bot)->connectionNames()->first(WebDriver::isWebConnection(...));
+        $name = $connection ?? $this->get($bot)->connectionsWithTerminal()->first(WebDriver::isWebConnection(...));
 
         if ($name === null) {
             throw new InvalidBotException("Bot [{$bot}] has no web connection.");
         }
 
-        $this->assertBound($bot, $name);
+        $this->get($bot)->ensureHasConnection($name);
 
         $driver = $this->manager->instance($name);
 
@@ -138,18 +126,13 @@ class BotRegistrar
         return $driver;
     }
 
-    public function assertBound(string $bot, string $connection): void
-    {
-        if (! $this->registered($bot)->hasConnection($connection)) {
-            throw new InvalidBotException("Bot [{$bot}] is not bound to the [{$connection}] connection.");
-        }
-    }
-
     public function driverFor(?string $bot, string $connection): Driver
     {
-        return $bot === null
-            ? $this->connection($connection)
-            : $this->connectionFor($bot, $connection);
+        if ($bot !== null) {
+            $this->get($bot)->ensureHasConnection($connection);
+        }
+
+        return $this->connection($connection);
     }
 
     public function extend(string $driver, Closure $callback): void
@@ -162,20 +145,16 @@ class BotRegistrar
         return $this->fake ??= new ConverseFake;
     }
 
-    public function sendDirectMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
+    public function directMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
     {
         $driver = $this->driverFor($bot, $connection);
 
-        if (! $driver instanceof SupportsCreateDirectMessages) {
-            throw new UnsupportedCapabilityException(sprintf(
-                'The [%s] connection does not support %s.',
-                $connection,
-                Capability::CreateDirectMessage->label(),
-            ));
+        if (! $driver instanceof SupportsOpenDirectMessages) {
+            throw UnsupportedCapabilityException::for($connection, Capability::OpenDirectMessage);
         }
 
         $user = $recipient instanceof User ? $recipient : new User($recipient);
-        $resolved = $driver->createDirectMessage($user->id());
+        $resolved = $driver->openDirectMessage($user->id());
         $thread = new Thread($connection, $resolved->channel()->id(), $resolved->id(), $user, directMessage: true, bot: $bot);
 
         if ($driver instanceof ConverseFake) {
@@ -185,10 +164,12 @@ class BotRegistrar
         return $thread;
     }
 
-    public function incoming(string $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): void
+    public function incoming(string $bot, BotEvent $event): void
     {
-        $this->assertBound($bot, $event->thread()->connection());
+        $registered = $this->get($bot);
 
-        Container::getInstance()->make(ConcurrencyManager::class)->dispatch($this->registered($bot), $event);
+        $registered->ensureHasConnection($event->thread()->connection());
+
+        Container::getInstance()->make(ConcurrencyManager::class)->dispatch($registered, $event);
     }
 }

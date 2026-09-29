@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Scheduling\Schedule;
@@ -30,9 +31,9 @@ class BotListCommand extends Command
             ['Bot', 'Kind', 'Handlers', 'Connections', 'Debounce', 'Schedules'],
             $bots->map(fn (Bot $bot): array => [
                 $bot->name(),
-                $bot->isAgentBot() ? 'agent' : 'handler',
+                $bot instanceof AgentBot ? 'agent' : 'handler',
                 $this->handlers($bot),
-                $bot->connections()->implode(', '),
+                $bot->connectionsWithTerminal()->implode(', '),
                 $bot->debounceSeconds().'s',
                 $this->schedules($bot),
             ])->values()->all(),
@@ -43,7 +44,7 @@ class BotListCommand extends Command
 
     protected function handlers(Bot $bot): string
     {
-        $handlers = $bot->registered()
+        $handlers = $bot->handlers()
             ->map(fn (string|Closure $handler): string => $handler instanceof Closure ? 'Closure' : $handler)
             ->implode(', ');
 

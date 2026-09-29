@@ -45,11 +45,6 @@ class MessageUpdated implements BotEvent
         return $this->message->isDirectMessage();
     }
 
-    public function messageId(): ?string
-    {
-        return $this->message->id();
-    }
-
     public function eventId(): ?string
     {
         return $this->message->eventId();

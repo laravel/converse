@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
-use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
@@ -56,7 +56,7 @@ function inboundFile(string $id = 'F1', string $channel = 'C1'): Message
         )]),
     );
 
-    $message = app(CreateInboundAttachmentsAction::class)->handle(test()->fake, $message);
+    $message = app(StageInboundAttachmentsAction::class)->handle(test()->fake, $message);
 
     return $message;
 }

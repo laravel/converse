@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
@@ -56,6 +57,37 @@ it('asserts nothing was sent', function (): void {
     Converse::incoming('support', directMessage('world'));
 
     expect(fn () => $this->fake->assertNothingSent())->toThrow(AssertionFailedError::class);
+});
+
+it('asserts a message was not sent and counts sends', function (): void {
+    Converse::incoming('support', directMessage('world'));
+
+    $this->fake->assertNotSent('Goodbye');
+    $this->fake->assertSentCount(2);
+
+    expect(fn () => $this->fake->assertNotSent('Hello world'))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertSentCount(1))->toThrow(AssertionFailedError::class);
+});
+
+it('asserts edits, deletions, and reactions', function (): void {
+    $thread = new Thread('telegram', 'C9');
+
+    $thread->edit('M1', 'Updated');
+    $thread->delete('M2');
+    $thread->addReaction('M1', Emoji::ThumbsUp);
+    $thread->removeReaction('M1', Emoji::Eyes);
+
+    $this->fake->assertEdited('Updated');
+    $this->fake->assertDeleted('M2');
+    $this->fake->assertDeleted();
+    $this->fake->assertReactionAdded(Emoji::ThumbsUp);
+    $this->fake->assertReactionAdded();
+    $this->fake->assertReactionRemoved(Emoji::Eyes);
+
+    expect(fn () => $this->fake->assertEdited('Original'))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertDeleted('M1'))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertReactionAdded(Emoji::Rocket))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertReactionRemoved(Emoji::ThumbsUp))->toThrow(AssertionFailedError::class);
 });
 
 it('posts into a thread without an inbound event', function (): void {

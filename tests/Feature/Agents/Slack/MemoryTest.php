@@ -78,7 +78,7 @@ it('retries a failed reply delivery without replaying the AI turn', function ():
     [$mention] = iterator_to_array(Converse::connection('slack')->events(payload('slack/app_mention')));
 
     expect(fn () => Converse::incoming('failing-send', $mention))->toThrow(RuntimeException::class, 'Slack send failed.')
-        ->and(app(ConversationStore::class)->agentConversation('failing-send', $mention->thread()))->toBe('conversation-one');
+        ->and(app(ConversationStore::class)->agentConversation($mention->thread()->withBot('failing-send')))->toBe('conversation-one');
 
     Converse::incoming('failing-send', $mention);
 

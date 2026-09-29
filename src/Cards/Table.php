@@ -110,4 +110,15 @@ class Table implements CardElement
             throw new InvalidCardException('Portable table captions must not be empty and page size must be positive.');
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  CardRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(CardRenderer $renderer): mixed
+    {
+        return $renderer->renderTable($this);
+    }
 }

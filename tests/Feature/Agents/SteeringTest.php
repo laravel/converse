@@ -153,6 +153,6 @@ it('answers a burst of rapid messages once', function (): void {
     expect($this->converse->sent())->toHaveCount(1)
         ->and(SteerAgent::$prompts)->toHaveCount(8)
         ->and(end(SteerAgent::$prompts))->toMatch('/'.implode('.*', array_map(fn (int $number): string => "<content>\n{$number}\n<\/content>", range(1, 8))).'/s')
-        ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Processed)->count())->toBe(8)
+        ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Completed)->count())->toBe(8)
         ->and(MessageModel::query()->where('role', 'user')->where('status', MessageStatus::Pending)->count())->toBe(0);
 });

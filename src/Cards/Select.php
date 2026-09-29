@@ -95,4 +95,15 @@ class Select implements ActionElement
             throw new InvalidCardException('A portable select ID must not be empty and may not contain [|].');
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  ActionRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(ActionRenderer $renderer): mixed
+    {
+        return $renderer->renderSelect($this);
+    }
 }

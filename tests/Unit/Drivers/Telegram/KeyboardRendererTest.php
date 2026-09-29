@@ -5,17 +5,19 @@ declare(strict_types=1);
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Cards\CardLink;
 use Laravel\Converse\Cards\Divider;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\Link;
 use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Telegram\KeyboardRenderer;
+use Laravel\Converse\Drivers\Telegram\RichMessageRenderer;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('falls selects back to normalized callbacks', function (): void {
@@ -38,14 +40,14 @@ it('renders tables as HTML in rich messages', function (): void {
         ->withCaption('Invoices')
         ->withPageSize(10));
 
-    expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])
+    expect(RichMessageRenderer::render($card)['rich_message']['html'])
         ->toContain('<table bordered>', '<th>Name</th>', '<td>Alice</td>');
 });
 
 it('preserves nested section ordering and links', function (): void {
     $card = Card::make('Invoice')->withChildren(Section::make(
         Text::make('Invoice is ready.'),
-        CardLink::make('View invoice', 'https://example.com/invoices/123'),
+        Link::make('View invoice', 'https://example.com/invoices/123'),
         Actions::make(LinkButton::make('Open invoice', 'https://example.com/invoices/123')),
     ));
 
@@ -56,7 +58,7 @@ it('preserves nested section ordering and links', function (): void {
 it('renders image elements in rich cards', function (): void {
     $card = Card::make()->withChildren(Image::make('https://example.com/photo.jpg', 'A photo'));
 
-    expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])
+    expect(RichMessageRenderer::render($card)['rich_message']['html'])
         ->toBe('<figure><img src="https://example.com/photo.jpg"/><figcaption>A photo</figcaption></figure>');
 });
 
@@ -120,7 +122,7 @@ it('protects code spans from inline emphasis', function (string $text, string $e
 it('protects code spans in rich messages', function (): void {
     $card = Card::make()->withChildren(Text::make('Run `a **b**` now'));
 
-    expect(KeyboardRenderer::renderRich($card)['rich_message']['html'])->toBe('<p>Run <code>a **b**</code> now</p>');
+    expect(RichMessageRenderer::render($card)['rich_message']['html'])->toBe('<p>Run <code>a **b**</code> now</p>');
 });
 
 it('protects code spans in field values', function (): void {
@@ -145,4 +147,22 @@ it('cannot be made to duplicate code spans with a forged placeholder', function 
     $card = Card::make()->withChildren(Text::make("`code` \x1D0\x1D"));
 
     expect(KeyboardRenderer::render($card)['text'])->toBe('<code>code</code> 0');
+});
+
+it('renders the subtitle and dividers as rich message tags', function (): void {
+    $card = Card::make('Deploy')->withSubtitle('Production')->withChildren(Divider::make());
+
+    expect(RichMessageRenderer::render($card)['rich_message']['html'])->toBe('<h1>Deploy</h1><footer>Production</footer><hr/>');
+});
+
+it('renders an image as its alt text and radio options as callbacks in plain messages', function (): void {
+    $card = Card::make()->withChildren(
+        Image::make('https://example.com/photo.jpg', 'A photo'),
+        Actions::make(RadioSelect::make('size')->option('Large', 'lg')),
+    );
+
+    expect(KeyboardRenderer::render($card))->toMatchArray([
+        'text' => 'A photo',
+        'reply_markup' => ['inline_keyboard' => [[['text' => 'Large', 'callback_data' => 'size|lg']]]],
+    ]);
 });

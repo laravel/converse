@@ -22,7 +22,7 @@ trait InteractsWithWebChat
 
         abort_unless($registrar->has($bot), 404);
 
-        $registered = $registrar->registered($bot);
+        $registered = $registrar->get($bot);
 
         abort_unless($registered->hasConnection($this->connectionName()), 404);
 
@@ -31,7 +31,7 @@ trait InteractsWithWebChat
 
     public function bot(): Bot
     {
-        return $this->container->make(BotRegistrar::class)->registered((string) $this->route('bot'));
+        return $this->container->make(BotRegistrar::class)->get((string) $this->route('bot'));
     }
 
     public function connectionName(): string

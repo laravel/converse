@@ -28,10 +28,10 @@ it('ignores media type parameters', function (): void {
 });
 
 it('treats an empty allow-list, a zero size, and a zero count as disabled', function (): void {
-    expect(new UploadPolicy(1000, 5, [])->disabled())->toBeTrue()
-        ->and(new UploadPolicy(0, 5, ['*'])->disabled())->toBeTrue()
-        ->and(new UploadPolicy(1000, 0, ['*'])->disabled())->toBeTrue()
-        ->and(new UploadPolicy(1000, 5, ['*'])->disabled())->toBeFalse();
+    expect(new UploadPolicy(1000, 5, [])->isDisabled())->toBeTrue()
+        ->and(new UploadPolicy(0, 5, ['*'])->isDisabled())->toBeTrue()
+        ->and(new UploadPolicy(1000, 0, ['*'])->isDisabled())->toBeTrue()
+        ->and(new UploadPolicy(1000, 5, ['*'])->isDisabled())->toBeFalse();
 });
 
 it('permits sizes up to the maximum', function (): void {
@@ -60,5 +60,6 @@ it('reads its defaults from the configuration', function (): void {
 
     expect($policy->maxBytes())->toBe(42)
         ->and($policy->maxFiles())->toBe(3)
-        ->and($policy->mimeTypes())->toBe(['text/plain']);
+        ->and($policy->allows('text/plain'))->toBeTrue()
+        ->and($policy->allows('image/png'))->toBeFalse();
 });

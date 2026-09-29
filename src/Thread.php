@@ -9,23 +9,23 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use JsonSerializable;
-use Laravel\Converse\Actions\CreateAttachmentAction;
-use Laravel\Converse\Actions\CreateEphemeralMessageAction;
-use Laravel\Converse\Actions\CreateIncomingMessageAction;
-use Laravel\Converse\Actions\CreateMessageAction;
-use Laravel\Converse\Actions\CreateReactionAction;
-use Laravel\Converse\Actions\CreateSubscriptionAction;
+use Laravel\Converse\Actions\AddReactionAction;
 use Laravel\Converse\Actions\DeleteMessageAction;
-use Laravel\Converse\Actions\DeleteReactionAction;
-use Laravel\Converse\Actions\DeleteSubscriptionAction;
+use Laravel\Converse\Actions\EditMessageAction;
 use Laravel\Converse\Actions\GetChannelAction;
 use Laravel\Converse\Actions\GetUserAction;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Actions\ListMessagesAction;
 use Laravel\Converse\Actions\ListUsersAction;
+use Laravel\Converse\Actions\PromptAction;
+use Laravel\Converse\Actions\RemoveReactionAction;
 use Laravel\Converse\Actions\RequestApprovalAction;
 use Laravel\Converse\Actions\ResolveApprovalAction;
-use Laravel\Converse\Actions\UpdateMessageAction;
+use Laravel\Converse\Actions\SendAttachmentAction;
+use Laravel\Converse\Actions\SendEphemeralMessageAction;
+use Laravel\Converse\Actions\SendMessageAction;
+use Laravel\Converse\Actions\SubscribeAction;
+use Laravel\Converse\Actions\UnsubscribeAction;
 use Laravel\Converse\Actions\UpdateStatusAction;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
@@ -126,29 +126,39 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function forChannel(): static
     {
-        return $this->withThread(null);
+        return $this->withId(null);
     }
 
-    public function withThread(?string $thread): static
+    public function withId(?string $id): static
     {
-        return new static($this->connection, $this->channel, $thread, $this->user, $this->directMessage, $this->bot);
+        $copy = clone $this;
+        $copy->id = $id;
+
+        return $copy;
     }
 
     public function withUser(User|string|null $user): static
     {
-        return new static(
-            $this->connection,
-            $this->channel,
-            $this->id,
-            is_string($user) ? new User($user) : $user,
-            $this->directMessage,
-            $this->bot,
-        );
+        $copy = clone $this;
+        $copy->user = is_string($user) ? new User($user) : $user;
+
+        return $copy;
     }
 
-    public function forBot(?string $bot, ?User $user = null, bool $directMessage = false): static
+    public function withBot(?string $bot): static
     {
-        return new static($this->connection, $this->channel, $this->id, $user, $directMessage, $bot);
+        $copy = clone $this;
+        $copy->bot = $bot;
+
+        return $copy;
+    }
+
+    public function withDirectMessage(bool $directMessage = true): static
+    {
+        $copy = clone $this;
+        $copy->directMessage = $directMessage;
+
+        return $copy;
     }
 
     public function driver(): Driver
@@ -168,24 +178,24 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function send(Card|Markdown|string $content): SentMessage
     {
-        return Container::getInstance()->make(CreateMessageAction::class)->handle($this, $content);
+        return Container::getInstance()->make(SendMessageAction::class)->handle($this, $content);
     }
 
-    public function prompt(string $prompt, ?string $as = null): void
+    public function prompt(string $prompt, ?string $key = null): void
     {
-        Container::getInstance()->make(CreateIncomingMessageAction::class)->handle($this, $prompt, $as);
+        Container::getInstance()->make(PromptAction::class)->handle($this, $prompt, $key);
     }
 
     public function sendAttachment(Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
-        return Container::getInstance()->make(CreateAttachmentAction::class)->handle($this, $attachment, $caption);
+        return Container::getInstance()->make(SendAttachmentAction::class)->handle($this, $attachment, $caption);
     }
 
     public function sendEphemeral(Card|Markdown|string $content, User|string|null $to = null): SentMessage
     {
         $thread = $to === null ? $this : $this->withUser($to);
 
-        return Container::getInstance()->make(CreateEphemeralMessageAction::class)->handle($thread, $content);
+        return Container::getInstance()->make(SendEphemeralMessageAction::class)->handle($thread, $content);
     }
 
     public function requestApproval(Approval $approval): SentMessage
@@ -203,12 +213,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function hasSent(string $messageId): bool
     {
-        return $this->conversations()->isBotMessage($this, $messageId, $this->bot);
+        return $this->conversations()->hasSent($this, $messageId);
     }
 
     public function edit(string $messageId, Card|Markdown|string $content): SentMessage
     {
-        return Container::getInstance()->make(UpdateMessageAction::class)->handle($this, $messageId, $content);
+        return Container::getInstance()->make(EditMessageAction::class)->handle($this, $messageId, $content);
     }
 
     public function delete(string $messageId): void
@@ -216,57 +226,57 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         Container::getInstance()->make(DeleteMessageAction::class)->handle($this, $messageId);
     }
 
-    public function react(string $messageId, Emoji|string $emoji): void
+    public function addReaction(string $messageId, Emoji|string $emoji): void
     {
-        Container::getInstance()->make(CreateReactionAction::class)->handle($this, $messageId, $emoji);
+        Container::getInstance()->make(AddReactionAction::class)->handle($this, $messageId, $emoji);
     }
 
     public function removeReaction(string $messageId, Emoji|string $emoji): void
     {
-        Container::getInstance()->make(DeleteReactionAction::class)->handle($this, $messageId, $emoji);
+        Container::getInstance()->make(RemoveReactionAction::class)->handle($this, $messageId, $emoji);
     }
 
     public function subscribe(): void
     {
-        Container::getInstance()->make(CreateSubscriptionAction::class)->handle($this);
+        Container::getInstance()->make(SubscribeAction::class)->handle($this);
     }
 
     public function unsubscribe(): void
     {
-        Container::getInstance()->make(DeleteSubscriptionAction::class)->handle($this);
+        Container::getInstance()->make(UnsubscribeAction::class)->handle($this);
     }
 
     public function isSubscribed(): bool
     {
-        return $this->conversations()->isSubscribed($this, $this->bot);
+        return $this->conversations()->isSubscribed($this);
     }
 
-    public function startedByBot(): bool
+    public function wasStartedByBot(): bool
     {
-        return $this->bot !== null && $this->conversations()->startedThread($this->bot, $this);
+        return $this->conversations()->wasStartedByBot($this);
     }
 
     public function meta(?string $name = null, mixed $default = null): mixed
     {
-        return Arr::get($this->conversations()->meta($this, $this->bot), $name, $default);
+        return Arr::get($this->conversations()->meta($this), $name, $default);
     }
 
     public function putMeta(string $name, mixed $value): void
     {
-        $this->conversations()->putMeta($this, $name, $value, $this->bot);
+        $this->conversations()->putMeta($this, $name, $value);
     }
 
     public function forgetMeta(string $name): void
     {
-        $this->conversations()->forgetMeta($this, $name, $this->bot);
+        $this->conversations()->forgetMeta($this, $name);
     }
 
-    public function typing(ThreadStatus|string|null $status = null): void
+    public function updateStatus(ThreadStatus|string|null $status = null): void
     {
         Container::getInstance()->make(UpdateStatusAction::class)->handle($this, $status);
     }
 
-    public function stopTyping(): void
+    public function clearStatus(): void
     {
         Container::getInstance()->make(UpdateStatusAction::class)->handle($this, ThreadStatus::Idle);
     }
@@ -295,12 +305,12 @@ class Thread implements Arrayable, JsonSerializable, Stringable
         return Container::getInstance()->make(ListUsersAction::class)->handle($this);
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
         return $this->driver()->mention($user);
     }
 
-    public function userInfo(User|string $user): ?User
+    public function getUser(User|string $user): ?User
     {
         return Container::getInstance()->make(GetUserAction::class)->handle($this, $user);
     }

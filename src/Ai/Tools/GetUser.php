@@ -32,7 +32,7 @@ class GetUser implements Tool
 
         if ($id !== '') {
             if (! $thread->supports(Capability::GetUser)) {
-                return 'The active platform does not support looking up user profiles.';
+                return $this->unsupported(Capability::GetUser);
             }
 
             $user = $this->participant($thread, $id);
@@ -41,7 +41,7 @@ class GetUser implements Tool
                 return "User [{$id}] has not been seen in the active thread. Use [ListUsers] to see who is here.";
             }
 
-            return $this->profile($thread->userInfo($user) ?? $user);
+            return json_encode($this->profile($thread->getUser($user) ?? $user), JSON_THROW_ON_ERROR);
         }
 
         $user = $thread->user();
@@ -50,7 +50,7 @@ class GetUser implements Tool
             return 'The active thread has no known sender.';
         }
 
-        return $this->profile($thread->userInfo($user) ?? $user);
+        return json_encode($this->profile($thread->getUser($user) ?? $user), JSON_THROW_ON_ERROR);
     }
 
     public function schema(JsonSchema $schema): array
@@ -67,15 +67,5 @@ class GetUser implements Tool
         }
 
         return $thread->users()->first(fn (User $user): bool => $user->id() === $id);
-    }
-
-    protected function profile(User $user): string
-    {
-        return json_encode([
-            'id' => $user->id(),
-            'name' => $user->name(),
-            'username' => $user->username(),
-            'is_bot' => $user->isBot(),
-        ], JSON_THROW_ON_ERROR);
     }
 }

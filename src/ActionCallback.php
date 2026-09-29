@@ -47,10 +47,10 @@ class ActionCallback
         return $this->once;
     }
 
-    public function matches(Action $action, ?string $bot = null): bool
+    public function matches(Action $action): bool
     {
         return $this->channel->encode() === $action->thread()->forChannel()->encode()
             && $this->actionId === $action->actionId()
-            && ($this->bot === null || $this->bot === $bot);
+            && ($this->bot === null || $this->bot === $action->thread()->bot());
     }
 }

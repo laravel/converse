@@ -28,7 +28,6 @@ class RunWebTurn implements ShouldQueue
      * @param  array<string, mixed>  $input
      */
     public function __construct(
-        protected string $bot,
         protected Thread $thread,
         protected string $runId,
         protected array $input,
@@ -49,7 +48,7 @@ class RunWebTurn implements ShouldQueue
 
         $turn = $this->turn($registrar, $factory);
 
-        $options = $registrar->webConnection($this->bot, $this->thread->connection())->options();
+        $options = $registrar->webConnection($this->bot(), $this->thread->connection())->options();
 
         $turns->run($turn, $this->runId, $options->expirySeconds(), $options->idleTimeoutSeconds());
     }
@@ -59,10 +58,15 @@ class RunWebTurn implements ShouldQueue
         Container::getInstance()->make(TurnRunner::class)->abandon($this->runId);
     }
 
+    protected function bot(): string
+    {
+        return (string) $this->thread->bot();
+    }
+
     protected function turn(BotRegistrar $registrar, WebTurnFactory $factory): Turn
     {
-        $bot = $registrar->registered($this->bot);
-        $driver = $registrar->webConnection($this->bot, $this->thread->connection());
+        $bot = $registrar->get($this->bot());
+        $driver = $registrar->webConnection($this->bot(), $this->thread->connection());
         $chat = AgentUserInteraction::chat($this->input);
 
         return $factory->make(

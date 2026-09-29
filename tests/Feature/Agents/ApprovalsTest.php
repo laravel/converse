@@ -15,6 +15,7 @@ use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\AgentRunner;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Actions;
@@ -62,7 +63,7 @@ it('requests approval and resumes it for the original user', function (): void {
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U1'),
         value: $actions->children()[0]->value(),
     ));
@@ -92,7 +93,7 @@ it('acknowledges a rejection that the agent leaves unexplained', function (): vo
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
-        actionId: AgentRunner::REJECT_ACTION,
+        actionId: Approval::REJECT_ACTION,
         user: new User('U1'),
         value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
     ));
@@ -100,7 +101,7 @@ it('acknowledges a rejection that the agent leaves unexplained', function (): vo
     $this->converse->assertSent(AgentRunner::REJECTED);
 
     expect($this->converse->edited()[0]['content']->title())->toBe('Rejected tool request')
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 class SilentApprovalAgent extends ApprovalAgent
@@ -128,7 +129,7 @@ it('leaves a rejection unacknowledged when the agent asks for another tool', fun
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
-        actionId: AgentRunner::REJECT_ACTION,
+        actionId: Approval::REJECT_ACTION,
         user: new User('U1'),
         value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
     ));
@@ -158,7 +159,7 @@ it('leaves a rejection unacknowledged when the agent explains it', function (): 
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
-        actionId: AgentRunner::REJECT_ACTION,
+        actionId: Approval::REJECT_ACTION,
         user: new User('U1'),
         value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
     ));
@@ -166,7 +167,7 @@ it('leaves a rejection unacknowledged when the agent explains it', function (): 
     $this->converse->assertSent('Deployment deleted.');
 
     expect($this->converse->sent())->toHaveCount(2)
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('refuses an approval resumed by another user', function (): void {
@@ -184,7 +185,7 @@ it('refuses an approval resumed by another user', function (): void {
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U2'),
         value: $card->children()[1]->children()[0]->value(),
     ));
@@ -197,13 +198,13 @@ it('refuses an approval resumed by another user', function (): void {
 it('lets anyone answer an approval that a schedule started', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Clean up the old deployments.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Clean up the old deployments.');
 
     $card = $this->converse->sent()[0]['content'];
 
     Converse::incoming('support', new Action(
         thread: new Thread('slack', 'C1'),
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U9'),
         value: $card->children()[1]->children()[0]->value(),
     ));
@@ -223,7 +224,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
 
     $approval = new Action(
         thread: $thread,
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U1'),
         value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
         eventId: 'A1',
@@ -231,7 +232,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
 
     expect(fn () => Converse::incoming('support', $approval))
         ->toThrow(RuntimeException::class, 'provider unavailable')
-        ->and($this->converse->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+        ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 
     $failing = false;
 
@@ -266,7 +267,7 @@ it('refuses to resume an approval for an agent that cannot remember the conversa
 
     Converse::incoming('support', new Action(
         thread: $thread,
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U1'),
         value: $this->converse->sent()[0]['content']->children()[1]->children()[0]->value(),
     ));
@@ -311,15 +312,15 @@ it('delivers a registered callback ahead of agent approval handling', function (
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
     $thread = new Thread('telegram', 'C1', 'T1');
-    $card = app(ThreadContext::class)->for($thread->forBot('support'), fn (): Card => app(CallbackRegistry::class)->register(
+    $card = app(ThreadContext::class)->for($thread->withBot('support'), fn (): Card => app(CallbackRegistry::class)->prepare(
         Card::make('Deploy')->withChildren(Actions::make(
-            Button::make(AgentRunner::APPROVE_ACTION)->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
+            Button::make(Approval::APPROVE_ACTION)->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
         )),
     ));
 
     Converse::incoming('support', new Action(
         thread: $thread,
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U1'),
         value: $card->children()[0]->children()[0]->value(),
     ));

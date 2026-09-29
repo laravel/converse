@@ -12,6 +12,10 @@ class UpdateStatusAction extends Action
 {
     public function handle(Thread $thread, ThreadStatus|string|null $status = null): void
     {
+        if (is_string($status) && blank($status)) {
+            $status = ThreadStatus::Idle;
+        }
+
         rescue(function () use ($thread, $status): void {
             $this->optionalDriverFor($thread, SupportsUpdateStatuses::class)
                 ?->updateStatus($thread, $status);

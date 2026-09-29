@@ -12,7 +12,7 @@ use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Scheduling\Schedule;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 
-#[Signature('converse:schedule {bot : The bot the schedule belongs to} {name : The schedule name}')]
+#[Signature('converse:schedule:run {bot : The bot the schedule belongs to} {name : The schedule name}')]
 #[Description('Fire one bot schedule now through the queue')]
 class ScheduleRunCommand extends Command
 {

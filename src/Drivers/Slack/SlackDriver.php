@@ -24,22 +24,22 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateAttachments;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateDirectMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateEphemeralMessages;
+use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
-use Laravel\Converse\Contracts\Drivers\SupportsCreateReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsDeleteReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
-use Laravel\Converse\Contracts\Drivers\SupportsGetAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsGetChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
-use Laravel\Converse\Contracts\Drivers\SupportsUpdateMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
+use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
+use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
-use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
@@ -53,10 +53,8 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsCreateDirectMessages, SupportsCreateEphemeralMessages, SupportsCreateInlineResponses, SupportsCreateReactions, SupportsDeleteMessages, SupportsDeleteReactions, SupportsFindChannels, SupportsFindUsers, SupportsGetAttachments, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsUpdateMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
-    use RendersApprovalCards;
-
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
         'message_replied',
@@ -128,7 +126,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     /**
      * @param  array<string, mixed>  $payload
-     * @return iterable<int, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command>
+     * @return iterable<int, BotEvent>
      */
     public function events(array $payload): iterable
     {
@@ -228,10 +226,9 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $channel = (string) ($event['channel'] ?? '');
         $threadTs = $message['thread_ts'] ?? $message['ts'] ?? null;
         $thread = new Thread($this->connection(), $channel, $threadTs);
-        $directMessage = ($event['channel_type'] ?? null) === 'im';
 
         return new MessageUpdated(
-            $this->normalizeMessage($message, $thread, $eventId, isDirectMessage: $directMessage, authorizedUserId: isset($message['user']) ? $botUserId : ''),
+            $this->normalizeMessage($message, $thread, $eventId, isDirectMessage: $this->isDirectMessage($event), authorizedUserId: isset($message['user']) ? $botUserId : ''),
         );
     }
 
@@ -244,7 +241,6 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         $channel = (string) ($event['channel'] ?? '');
         $threadTs = $previous['thread_ts'] ?? $previous['ts'] ?? $message['thread_ts'] ?? $message['ts'] ?? ($messageId !== '' ? $messageId : null);
         $thread = new Thread($this->connection(), $channel, $threadTs);
-        $directMessage = ($event['channel_type'] ?? null) === 'im';
         $userId = (string) ($previous['user'] ?? '');
 
         return new MessageDeleted(
@@ -254,7 +250,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             deletedAt: $this->timestamp((string) ($event['event_ts'] ?? $event['ts'] ?? '')),
             eventId: $eventId,
             raw: $event,
-            isDirectMessage: $directMessage,
+            isDirectMessage: $this->isDirectMessage($event),
         );
     }
 
@@ -272,9 +268,15 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             $thread,
             $eventId,
             $isMention,
-            ($event['channel_type'] ?? null) === 'im',
+            $this->isDirectMessage($event),
             isset($event['user']) ? $botUserId : '',
         );
+    }
+
+    /** @param  array<string, mixed>  $event */
+    protected function isDirectMessage(array $event): bool
+    {
+        return ($event['channel_type'] ?? null) === 'im';
     }
 
     /**
@@ -327,7 +329,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             ->values();
     }
 
-    public function getAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+    public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
     {
         $url = (string) $attachment->url();
 
@@ -344,7 +346,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return $this->read($response, $maxBytes);
     }
 
-    public function createAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
+    public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
     {
         $contents = $attachment->contents();
         $name = $attachment->label();
@@ -483,7 +485,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         );
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $result = $this->api('chat.postMessage', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->id(),
@@ -492,7 +494,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['ts'] ?? ''), $result);
     }
 
-    public function createDirectMessage(string $recipient): Thread
+    public function openDirectMessage(string $recipient): Thread
     {
         $result = $this->api('conversations.open', ['users' => $recipient]);
         $channel = (string) data_get($result, 'channel.id', '');
@@ -504,7 +506,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new Thread($this->connection(), $channel, directMessage: true);
     }
 
-    public function createEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
+    public function sendEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
     {
         $result = $this->api('chat.postEphemeral', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->id(),
@@ -514,7 +516,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         return new SentMessage($thread, (string) ($result['message_ts'] ?? ''), $result);
     }
 
-    public function updateMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
+    public function editMessage(Thread $thread, string $messageId, Card|Markdown|string $content): SentMessage
     {
         $payload = $this->payload($thread, $content);
 
@@ -554,18 +556,19 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         ]);
     }
 
-    public function createReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function addReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->api('reactions.add', [
-            'channel' => $thread->channel()->id(),
-            'timestamp' => $messageId,
-            'name' => Emoji::shortcode($emoji),
-        ]);
+        $this->react('reactions.add', $thread, $messageId, $emoji);
     }
 
-    public function deleteReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
+    public function removeReaction(Thread $thread, string $messageId, Emoji|string $emoji): void
     {
-        $this->api('reactions.remove', [
+        $this->react('reactions.remove', $thread, $messageId, $emoji);
+    }
+
+    protected function react(string $method, Thread $thread, string $messageId, Emoji|string $emoji): void
+    {
+        $this->api($method, [
             'channel' => $thread->channel()->id(),
             'timestamp' => $messageId,
             'name' => Emoji::shortcode($emoji),
@@ -594,35 +597,46 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
      */
     protected function historyPages(Thread $thread, ?string $latest, int $limit): Generator
     {
-        $method = $thread->id() !== null ? 'conversations.replies' : 'conversations.history';
-        $remaining = $limit;
+        $messages = $this->paginate($thread->id() !== null ? 'conversations.replies' : 'conversations.history', [
+            'channel' => $thread->channel()->id(),
+            'ts' => $thread->id(),
+            'latest' => $latest,
+        ], 'messages', $limit);
+
+        foreach ($messages as $message) {
+            yield $this->normalizeMessage($message, $thread);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $parameters
+     * @return Generator<int, array<string, mixed>>
+     */
+    protected function paginate(string $method, array $parameters, string $key, int $limit = PHP_INT_MAX): Generator
+    {
         $cursor = null;
         $seen = [];
 
-        while ($remaining > 0) {
+        do {
             $result = $this->api($method, Arr::whereNotNull([
-                'channel' => $thread->channel()->id(),
-                'ts' => $thread->id(),
-                'latest' => $latest,
-                'limit' => min($remaining, static::PER_PAGE),
+                ...$parameters,
+                'limit' => min($limit, static::PER_PAGE),
                 'cursor' => $cursor,
             ]), asForm: true);
 
-            foreach ((array) ($result['messages'] ?? []) as $message) {
-                if (is_array($message)) {
-                    $remaining--;
+            foreach ((array) ($result[$key] ?? []) as $item) {
+                if (is_array($item)) {
+                    yield $item;
 
-                    yield $this->normalizeMessage($message, $thread);
+                    if (--$limit === 0) {
+                        return;
+                    }
                 }
             }
 
             $seen[$cursor ?? ''] = true;
             $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
-
-            if ($cursor === '' || isset($seen[$cursor])) {
-                return;
-            }
-        }
+        } while ($cursor !== '' && ! isset($seen[$cursor]));
     }
 
     /**
@@ -735,26 +749,13 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
 
     protected function channelNamed(string $name, string $types): ?Thread
     {
-        $cursor = '';
-        $seen = [];
+        $channels = $this->paginate('conversations.list', ['exclude_archived' => true, 'types' => $types], 'channels');
 
-        do {
-            $result = $this->api('conversations.list', Arr::whereNotNull([
-                'exclude_archived' => true,
-                'limit' => static::PER_PAGE,
-                'types' => $types,
-                'cursor' => $cursor === '' ? null : $cursor,
-            ]), asForm: true);
-
-            foreach ((array) ($result['channels'] ?? []) as $channel) {
-                if (is_array($channel) && ($channel['name'] ?? null) === $name && ($channel['id'] ?? '') !== '') {
-                    return new Thread($this->connection(), (string) $channel['id']);
-                }
+        foreach ($channels as $channel) {
+            if (($channel['name'] ?? null) === $name && ($channel['id'] ?? '') !== '') {
+                return new Thread($this->connection(), (string) $channel['id']);
             }
-
-            $seen[$cursor] = true;
-            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
-        } while ($cursor !== '' && ! isset($seen[$cursor]));
+        }
 
         return null;
     }
@@ -762,33 +763,21 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
     public function findUser(string $username): ?User
     {
         $username = ltrim($username, '@');
-        $cursor = '';
-        $seen = [];
         $displayNamed = [];
 
-        do {
-            $result = $this->api('users.list', Arr::whereNotNull([
-                'limit' => static::PER_PAGE,
-                'cursor' => $cursor === '' ? null : $cursor,
-            ]), asForm: true);
-
-            foreach ((array) ($result['members'] ?? []) as $member) {
-                if (! is_array($member) || ($member['id'] ?? '') === '' || ($member['deleted'] ?? false) === true) {
-                    continue;
-                }
-
-                if (($member['name'] ?? null) === $username) {
-                    return $this->member($member);
-                }
-
-                if (data_get($member, 'profile.display_name') === $username) {
-                    $displayNamed[] = $member;
-                }
+        foreach ($this->paginate('users.list', [], 'members') as $member) {
+            if (($member['id'] ?? '') === '' || ($member['deleted'] ?? false) === true) {
+                continue;
             }
 
-            $seen[$cursor] = true;
-            $cursor = (string) data_get($result, 'response_metadata.next_cursor', '');
-        } while ($cursor !== '' && ! isset($seen[$cursor]));
+            if (($member['name'] ?? null) === $username) {
+                return $this->member($member);
+            }
+
+            if (data_get($member, 'profile.display_name') === $username) {
+                $displayNamed[] = $member;
+            }
+        }
 
         return count($displayNamed) === 1 ? $this->member($displayNamed[0]) : null;
     }
@@ -806,9 +795,9 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
         );
     }
 
-    public function mention(User|string $user): string
+    public function mention(User|string $user): Markdown
     {
-        return '<@'.$this->userId($user).'>';
+        return Markdown::make('<@'.$this->userId($user).'>');
     }
 
     public function getUser(string $id): ?User
@@ -831,14 +820,7 @@ class SlackDriver extends Driver implements SupportsCreateAttachments, SupportsC
             return null;
         }
 
-        $profile = (array) ($user['profile'] ?? []);
-
-        $resolved = new User(
-            id: (string) ($user['id'] ?? $id),
-            name: ($profile['display_name'] ?? '') !== '' ? $profile['display_name'] : ($user['real_name'] ?? null),
-            username: $user['name'] ?? null,
-            isBot: (bool) ($user['is_bot'] ?? false),
-        );
+        $resolved = $this->member([...$user, 'id' => $user['id'] ?? $id]);
 
         $store->put($key, $resolved->toArray(), 3600);
 

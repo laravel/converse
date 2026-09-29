@@ -60,7 +60,7 @@ it('persists inbound messages', function (): void {
         ->and($row->getAttribute('external_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('external_user')['id'])->toBe('U1')
-        ->and($row->status)->toBe(MessageStatus::Processed)
+        ->and($row->status)->toBe(MessageStatus::Completed)
         ->and($row->thread->getAttribute('bot'))->toBe('demo')
         ->and($row->thread->getAttribute('updated_at'))->not->toBeNull();
 });
@@ -85,7 +85,7 @@ it('reprocesses an edited message and resets its row', function (): void {
     expect($this->handled)->toBe(['Hello', 'Hello!'])
         ->and($row->getAttribute('text'))->toBe('Hello!')
         ->and($row->getAttribute('external_edited_at'))->not->toBeNull()
-        ->and($row->status)->toBe(MessageStatus::Processed);
+        ->and($row->status)->toBe(MessageStatus::Completed);
 });
 
 it('processes messages after the cache is flushed away', function (): void {
@@ -106,7 +106,7 @@ it('recovers a queued turn after the cache is flushed away', function (): void {
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 2);
 
-    new ProcessPendingMessages('demo', $this->thread)->handle(app(ConcurrencyManager::class));
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle(app(ConcurrencyManager::class));
 
     expect($this->handled)->toBe(['Second'])
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
@@ -116,9 +116,9 @@ it('leaves a message pending when an edit lands mid-processing', function (): vo
     $store = app(ConversationStore::class);
     $message = new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, id: '10');
 
-    $store->appendUserMessage('demo', $message);
-    $store->appendUserMessage('demo', new Message($this->thread, 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
-    $store->completeUserMessage('demo', $message);
+    $store->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
+    $store->queueUserMessage(new Message($this->thread->withBot('demo'), 'Hello!', $this->user, new DateTimeImmutable, id: '10', editedAt: new DateTimeImmutable));
+    $store->completeUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     expect(MessageModel::query()->sole()->status)->toBe(MessageStatus::Pending);
 });
@@ -130,7 +130,7 @@ it('records commands in the transcript', function (): void {
 
     expect($row->getAttribute('text'))->toBe('/start hello')
         ->and($row->getAttribute('role'))->toBe('user')
-        ->and($row->status)->toBe(MessageStatus::Processed);
+        ->and($row->status)->toBe(MessageStatus::Completed);
 });
 
 it('applies message updates and deletes to the transcript', function (): void {
@@ -169,12 +169,12 @@ it('records outbound messages', function (): void {
     expect($row->getAttribute('role'))->toBe('bot')
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('external_user')['is_self'])->toBeTrue()
-        ->and($row->status)->toBe(MessageStatus::Processed)
+        ->and($row->status)->toBe(MessageStatus::Completed)
         ->and($row->thread->type)->toBe(ThreadType::Channel);
 });
 
 it('classifies outbound direct-message threads', function (): void {
-    Converse::bot('demo')->sendDirectMessage('fake', $this->user)->send('Your export is ready.');
+    Converse::bot('demo')->directMessage('fake', $this->user)->send('Your export is ready.');
 
     expect(MessageModel::query()->sole()->thread->type)->toBe(ThreadType::DirectMessage);
 });
@@ -317,7 +317,7 @@ it('handles a redelivered edit once but reprocesses a genuine later edit', funct
 it('restores direct message mentions from the transcript without losing either flag', function (): void {
     Converse::incoming('demo', new Message($this->thread, 'hey @bot', $this->user, new DateTimeImmutable, isMention: true, isDirectMessage: true, id: '10'));
 
-    $restored = app(ConversationStore::class)->messages($this->thread, 'demo')->sole();
+    $restored = app(ConversationStore::class)->messages($this->thread->withBot('demo'))->sole();
 
     expect($restored->isMention())->toBeTrue()
         ->and($restored->isDirectMessage())->toBeTrue()
@@ -354,7 +354,7 @@ it('rejects expired approvals at consumption time', function (): void {
     $approvals->put('secret', $continuation, 3600);
     $this->travel(2)->hours();
 
-    expect($approvals->consume('secret', 'demo', $this->thread, 'U1'))->toBeNull();
+    expect($approvals->consume('secret', $this->thread->withBot('demo'), 'U1'))->toBeNull();
 });
 
 it('resolves the database conversation store and honors a swapped binding', function (): void {

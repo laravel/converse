@@ -11,6 +11,7 @@ use Laravel\Ai\Files\File;
 use Laravel\Ai\Files\Image;
 use Laravel\Ai\Files\Video;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Enums\AttachmentType;
 
@@ -26,7 +27,7 @@ class AgentAttachments
             ->flatMap(fn (Message $message): Collection => $message->attachments())
             ->filter(fn (Attachment $attachment): bool => $attachment->isStored())
             ->reverse()
-            ->take(max(0, (int) config('converse.attachments.max_files')))
+            ->take(UploadPolicy::fromConfig()->maxFiles())
             ->reverse()
             ->map(static::file(...))
             ->values();

@@ -15,32 +15,31 @@ it('reports the capabilities of every platform driver', function (Driver $driver
     )))->toBe($expected);
 })->with([
     'slack' => [new SlackDriver(['name' => 'slack']), [
-        'create-attachment',
-        'create-direct-message',
-        'create-ephemeral-message',
-        'create-inline-response',
-        'create-reaction',
+        'add-reaction',
         'delete-message',
-        'delete-reaction',
+        'download-attachment',
+        'edit-message',
         'find-channel',
         'find-user',
-        'get-attachment',
         'get-channel',
         'get-user',
         'list-messages',
-        'update-message',
+        'open-direct-message',
+        'remove-reaction',
+        'send-attachment',
+        'send-ephemeral-message',
         'update-status',
     ]],
     'telegram' => [new TelegramDriver(['name' => 'telegram']), [
-        'create-attachment',
-        'create-direct-message',
-        'create-reaction',
+        'add-reaction',
         'delete-message',
-        'delete-reaction',
+        'download-attachment',
+        'edit-message',
         'find-channel',
-        'get-attachment',
         'get-channel',
-        'update-message',
+        'open-direct-message',
+        'remove-reaction',
+        'send-attachment',
         'update-status',
     ]],
 ]);
@@ -58,9 +57,10 @@ it('names every driver contract after the capability it backs', function (Capabi
         ->and($capability->supportedBy(Mockery::mock(Driver::class)))->toBeFalse();
 })->with(fn (): array => array_map(fn (Capability $capability): array => [$capability], Capability::cases()));
 
-it('backs every driver contract with a capability', function (): void {
+it('backs every user-facing driver contract with a capability', function (): void {
     $contracts = collect(glob(__DIR__.'/../../../src/Contracts/Drivers/Supports*.php'))
         ->map(fn (string $path): string => basename($path, '.php'))
+        ->reject(fn (string $contract): bool => $contract === 'SupportsCreateInlineResponses')
         ->sort()
         ->values()
         ->all();
@@ -72,4 +72,12 @@ it('backs every driver contract with a capability', function (): void {
         ->all();
 
     expect($contracts)->toBe($expected);
+});
+
+it('resolves every capability from the contract that backs it', function (Capability $capability): void {
+    expect(Capability::tryFromContract($capability->contract()))->toBe($capability);
+})->with(fn (): array => array_map(fn (Capability $capability): array => [$capability], Capability::cases()));
+
+it('resolves no capability from a contract that backs none', function (): void {
+    expect(Capability::tryFromContract(Driver::class))->toBeNull();
 });

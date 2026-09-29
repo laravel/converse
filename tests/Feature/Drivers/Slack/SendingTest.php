@@ -25,7 +25,7 @@ beforeEach(function (): void {
 it('posts messages into the thread', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
-    $sent = $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), 'Hello');
+    $sent = $this->driver->sendMessage(new Thread('slack', 'C123', '1700.0'), 'Hello');
 
     expect($sent->id())->toBe('1700.1')
         ->and($sent->raw())->toBe(['ok' => true, 'ts' => '1700.1'])
@@ -40,7 +40,7 @@ it('posts messages into the thread', function (): void {
 it('opens a direct message thread', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => ['id' => 'D123']])]);
 
-    $thread = Converse::sendDirectMessage('slack', new User('U123'));
+    $thread = Converse::directMessage('slack', new User('U123'));
 
     expect($thread->channel()->id())->toBe('D123')
         ->and($thread->id())->toBeNull()
@@ -53,13 +53,13 @@ it('opens a direct message thread', function (): void {
 it('types a driver opened direct message thread as a direct message', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => ['id' => 'D123']])]);
 
-    expect($this->driver->createDirectMessage('U123')->isDirectMessage())->toBeTrue();
+    expect($this->driver->openDirectMessage('U123')->isDirectMessage())->toBeTrue();
 });
 
 it('posts cards as Block Kit with a fallback text', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
 
-    $this->driver->createMessage(
+    $this->driver->sendMessage(
         new Thread('slack', 'C123'),
         Card::make('Hi')->withChildren(Actions::make(Button::make('go')->withLabel('Go'))),
     );
@@ -75,12 +75,12 @@ it('does not let raw Slack cards override transport routing', function (): void 
         'blocks' => [['type' => 'divider']],
     ]);
 
-    $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), $card);
+    $this->driver->sendMessage(new Thread('slack', 'C123', '1700.0'), $card);
 
     Http::assertSent(fn ($request): bool => $request['channel'] === 'C123'
         && $request['thread_ts'] === '1700.0');
 
-    $this->driver->createMessage(new Thread('slack', 'C123'), $card);
+    $this->driver->sendMessage(new Thread('slack', 'C123'), $card);
 
     Http::assertSent(fn ($request): bool => $request['channel'] === 'C123'
         && ! isset($request['thread_ts']));
@@ -89,7 +89,7 @@ it('does not let raw Slack cards override transport routing', function (): void 
 it('reacts with Slack shortcodes', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->createReaction(new Thread('slack', 'C123'), '1700.0', Emoji::Party);
+    $this->driver->addReaction(new Thread('slack', 'C123'), '1700.0', Emoji::Party);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'reactions.add')
         && $request['timestamp'] === '1700.0'
@@ -101,7 +101,7 @@ it('deletes messages and removes Slack reactions', function (): void {
     $message = new SentMessage(new Thread('slack', 'C123'), '1700.0');
 
     $this->driver->deleteMessage($message->thread(), $message->id());
-    $this->driver->deleteReaction($message->thread(), $message->id(), Emoji::Party);
+    $this->driver->removeReaction($message->thread(), $message->id(), Emoji::Party);
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.delete')
         && $request['channel'] === 'C123'
@@ -142,19 +142,19 @@ it('does not set an assistant status without a thread', function (): void {
 it('throws when Slack reports an API error', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
 
-    $this->driver->createMessage(new Thread('slack', 'nope'), 'Hello');
+    $this->driver->sendMessage(new Thread('slack', 'nope'), 'Hello');
 })->throws(DriverException::class, 'channel_not_found');
 
 it('throws when Slack opens a direct message without a channel', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => []])]);
 
-    $this->driver->createDirectMessage('U123');
+    $this->driver->openDirectMessage('U123');
 })->throws(DriverException::class, 'Unable to resolve a Slack direct message channel.');
 
 it('keeps user mentions in plain text messages while escaping markup', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
-    $this->driver->createMessage(new Thread('slack', 'C123', '1700.0'), 'Reviewed by <@U123> <!here>');
+    $this->driver->sendMessage(new Thread('slack', 'C123', '1700.0'), 'Reviewed by <@U123> <!here>');
 
     Http::assertSent(fn ($request): bool => $request['text'] === 'Reviewed by <@U123> &lt;!here&gt;');
 });
@@ -164,7 +164,7 @@ it('replaces existing blocks when editing a message into Markdown', function ():
 
     $thread = new Thread('slack', 'C123', '1700.0');
 
-    $this->driver->updateMessage($thread, '1700.1', Markdown::make('**Done** <@U123>'));
+    $this->driver->editMessage($thread, '1700.1', Markdown::make('**Done** <@U123>'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update')
         && $request['channel'] === 'C123'
@@ -179,8 +179,8 @@ it('replaces existing blocks when editing a message into plain text or a card', 
 
     $thread = new Thread('slack', 'C123', '1700.0');
 
-    $this->driver->updateMessage($thread, '1700.1', 'Plain');
-    $this->driver->updateMessage($thread, '1700.1', Card::make('Card'));
+    $this->driver->editMessage($thread, '1700.1', 'Plain');
+    $this->driver->editMessage($thread, '1700.1', Card::make('Card'));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update') && $request['text'] === 'Plain' && ! isset($request['blocks']));
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.update') && $request['text'] === 'Card' && $request['blocks'][0]['type'] === 'header');

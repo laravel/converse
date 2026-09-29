@@ -16,62 +16,64 @@ use Laravel\Converse\Thread;
 
 interface ConversationStore
 {
-    public function subscribe(Thread $thread, ?string $bot = null): void;
+    public function subscribe(Thread $thread): void;
 
-    public function unsubscribe(Thread $thread, ?string $bot = null): void;
+    public function unsubscribe(Thread $thread): void;
 
-    public function isSubscribed(Thread $thread, ?string $bot = null): bool;
+    public function isSubscribed(Thread $thread): bool;
 
-    public function startedThread(string $bot, Thread $thread): bool;
+    public function wasStartedByBot(Thread $thread): bool;
 
     /**
      * @return array<string, mixed>
      */
-    public function meta(Thread $thread, ?string $bot = null): array;
+    public function meta(Thread $thread): array;
 
-    public function putMeta(Thread $thread, string $name, mixed $value, ?string $bot = null): void;
+    public function putMeta(Thread $thread, string $name, mixed $value): void;
 
-    public function forgetMeta(Thread $thread, string $name, ?string $bot = null): void;
+    public function forgetMeta(Thread $thread, string $name): void;
 
-    public function agentConversation(string $bot, Thread $thread): ?string;
+    public function agentConversation(Thread $thread): ?string;
 
-    public function putAgentConversation(string $bot, Thread $thread, string $conversationId): void;
+    public function putAgentConversation(Thread $thread, string $conversationId): void;
 
     /**
      * @return array<string, string>
      */
-    public function agentConversations(string $bot, Thread $channel): array;
+    public function agentConversations(Thread $channel): array;
 
-    public function appendUserMessage(string $bot, Message $message): bool;
+    public function queueUserMessage(Message $message): bool;
 
-    public function storeCommand(string $bot, Command $command): bool;
+    public function storeCommand(Command $command): bool;
 
     /**
      * @param  Collection<int, Attachment>  $attachments
      */
-    public function storeBotMessage(?string $bot, SentMessage $sent, string $text, Collection $attachments = new Collection): void;
+    public function storeBotMessage(SentMessage $sent, string $text, Collection $attachments = new Collection): void;
 
-    public function updateBotMessage(?string $bot, Thread $thread, string $messageId, string $text): void;
+    public function updateBotMessage(Thread $thread, string $messageId, string $text): void;
 
-    public function deleteBotMessage(?string $bot, Thread $thread, string $messageId): void;
+    public function deleteBotMessage(Thread $thread, string $messageId): void;
 
-    public function isBotMessage(Thread $thread, string $messageId, ?string $bot = null): bool;
+    public function hasSent(Thread $thread, string $messageId): bool;
 
-    public function updateUserMessage(string $bot, MessageUpdated $event, bool $create = true): void;
+    public function updateUserMessage(MessageUpdated $event): bool;
 
-    public function deleteUserMessage(string $bot, MessageDeleted $event): void;
+    public function storeUserMessage(MessageUpdated $event): void;
+
+    public function deleteUserMessage(MessageDeleted $event): void;
 
     /**
      * @return Collection<int, Message>
      */
-    public function pendingMessages(string $bot, Thread $thread): Collection;
+    public function pendingMessages(Thread $thread): Collection;
 
-    public function hasPendingMessages(string $bot, Thread $thread): bool;
+    public function hasPendingMessages(Thread $thread): bool;
 
-    public function completeUserMessage(string $bot, Message $message): void;
+    public function completeUserMessage(Message $message): void;
 
     /**
      * @return LazyCollection<int, Message>
      */
-    public function messages(Thread $thread, ?string $bot = null, ?int $limit = null, ?string $cursor = null): LazyCollection;
+    public function messages(Thread $thread, ?int $limit = null, ?string $cursor = null): LazyCollection;
 }

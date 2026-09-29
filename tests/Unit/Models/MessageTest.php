@@ -39,9 +39,9 @@ function inboundMessage(Thread $thread, array $attachments = [], array $unavaila
 
 function storedEvent(Message $message, string $bot = 'demo'): Message
 {
-    app(ConversationStore::class)->appendUserMessage($bot, $message);
+    app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot($bot)));
 
-    return MessageModel::query()->sole()->toOriginal();
+    return MessageModel::query()->sole()->toEvent();
 }
 
 it('rebuilds the whole message api from its row', function (): void {
@@ -103,7 +103,7 @@ it('reads staged attachment bytes back through the rebuilt message', function ()
     $restored = storedEvent(inboundMessage($this->thread, [$staged], [$missing]));
 
     expect($restored->attachments())->toEqual(collect([$staged]))
-        ->and($restored->unavailable())->toEqual(collect([$missing]))
+        ->and($restored->unavailableAttachments())->toEqual(collect([$missing]))
         ->and($restored->attachments()[0]->contents())->toBe('staged bytes')
         ->and($restored->attachments()[0]->size())->toBe($staged->size());
 });
@@ -126,22 +126,22 @@ it('drops only the turn context the platform owns', function (): void {
 it('rebuilds a message row without lazy loading its thread', function (): void {
     $message = inboundMessage($this->thread);
 
-    app(ConversationStore::class)->appendUserMessage('demo', $message);
+    app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 
     Model::preventLazyLoading();
 
     try {
-        expect(eventApi(MessageModel::query()->sole()->toOriginal()))->toBe(eventApi($message->withStorageId(1)));
+        expect(eventApi(MessageModel::query()->sole()->toEvent()))->toBe(eventApi($message->withStorageId(1)));
     } finally {
         Model::preventLazyLoading(false);
     }
 });
 
 it('fails when the row points at a thread that does not exist', function (): void {
-    app(ConversationStore::class)->appendUserMessage('demo', inboundMessage($this->thread));
+    app(ConversationStore::class)->queueUserMessage(inboundMessage($this->thread));
 
     $row = MessageModel::query()->sole();
     $row->thread_id = ThreadModel::query()->max('id') + 1;
 
-    expect(fn (): Message => $row->toOriginal())->toThrow(ShouldNotHappenException::class);
+    expect(fn (): Message => $row->toEvent())->toThrow(ShouldNotHappenException::class);
 });

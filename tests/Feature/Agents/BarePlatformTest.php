@@ -3,13 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
-use Laravel\Converse\Ai\AgentRunner;
+use Illuminate\Support\Facades\Event;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Events\ApprovalRequested;
+use Laravel\Converse\Events\ApprovalResolved;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -26,18 +28,22 @@ beforeEach(function (): void {
 });
 
 it('confirms a tool decision with a new message when the platform cannot edit', function (): void {
+    Event::fake([ApprovalRequested::class, ApprovalResolved::class]);
+
     Converse::agent('support', ApprovalAgent::class)->connection('bare');
 
     Converse::incoming('support', new Message($this->thread, 'clean up the deployments', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
 
     $card = BareAgentDriver::$sent[0];
 
+    Event::assertDispatched(ApprovalRequested::class, fn (ApprovalRequested $event): bool => $event->thread()->connection() === 'bare' && $event->request()->id() === 'M1');
+
     expect($card)->toBeInstanceOf(Card::class)
-        ->and(Converse::registered('support')->thread('bare', 'C1', 'T1')->supports(Capability::UpdateMessage))->toBeFalse();
+        ->and(Converse::get('support')->thread('bare', 'C1', 'T1')->supports(Capability::EditMessage))->toBeFalse();
 
     Converse::incoming('support', new Action(
         thread: $this->thread,
-        actionId: AgentRunner::APPROVE_ACTION,
+        actionId: Approval::APPROVE_ACTION,
         user: new User('U1'),
         value: $card->children()[1]->children()[0]->value(),
     ));
@@ -46,12 +52,12 @@ it('confirms a tool decision with a new message when the platform cannot edit', 
         ->and((string) BareAgentDriver::$sent[1])->toContain('Deployment deleted.')
         ->and(BareAgentDriver::$sent[2])->toBeInstanceOf(Card::class)
         ->and(BareAgentDriver::$sent[2]->title())->toBe('Approved tool request');
+
+    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->thread()->connection() === 'bare' && $event->request()->id() === 'M1' && $event->isApproved());
 });
 
 class BareAgentDriver extends Driver
 {
-    use RendersApprovalCards;
-
     /** @var array<int, Card|Markdown|string> */
     public static array $sent = [];
 
@@ -66,7 +72,7 @@ class BareAgentDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         static::$sent[] = $content;
 

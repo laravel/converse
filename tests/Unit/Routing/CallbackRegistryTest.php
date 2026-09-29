@@ -9,6 +9,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Facades\Converse;
@@ -46,7 +47,7 @@ function renderApprovalForBot(string $bot, ?Card $card = null): string
     Converse::bot($bot)->connection('slack');
 
     $payload = app(ThreadContext::class)->for(
-        threadId()->forBot($bot),
+        threadId()->withBot($bot),
         fn (): array => BlockKitRenderer::render($card ?? approvalCard()),
     );
 
@@ -129,8 +130,8 @@ it('does not resolve a token registered by another bot', function (): void {
 
     $registry = app(CallbackRegistry::class);
 
-    expect($registry->resolve(click($token), 'sales'))->toBeNull()
-        ->and($registry->resolve(click($token), 'support')?->value())->toBe('order-123');
+    expect($registry->resolve(click($token, thread: threadId()->withBot('sales'))))->toBeNull()
+        ->and($registry->resolve(click($token, thread: threadId()->withBot('support')))?->value())->toBe('order-123');
 });
 
 it('issues a fresh token when another bot renders the same card', function (): void {
@@ -145,7 +146,7 @@ it('issues a fresh token when another bot renders the same card', function (): v
 it('resolves a token registered outside of a bot for any bot', function (): void {
     $token = renderApproval();
 
-    expect(app(CallbackRegistry::class)->resolve(click($token), 'support')?->value())->toBe('order-123');
+    expect(app(CallbackRegistry::class)->resolve(click($token, thread: threadId()->withBot('support')))?->value())->toBe('order-123');
 });
 
 it('consumes a single use token once it has been resolved', function (): void {
@@ -179,7 +180,7 @@ it('discards a cached callback that can no longer be unserialized', function ():
         }
     };
 
-    $registry = new CallbackRegistry($factory, app(ThreadContext::class));
+    $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
 
     expect($registry->resolve(click('__cb:stale-token')))->toBeNull();
 });
@@ -205,9 +206,9 @@ it('does not resolve a single use callback the cache no longer held', function (
         }
     };
 
-    $registry = new CallbackRegistry($factory, app(ThreadContext::class));
+    $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
 
-    $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->register(
+    $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->prepare(
         Card::make('Approval')->withChildren(Actions::make(
             Button::make('approve')->withValue('order-123')->withCallbackUrl('https://hooks.example.com/approval')->once(),
         )),

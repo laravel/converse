@@ -59,7 +59,7 @@ class ListMessages implements Tool
      */
     protected function page(iterable $messages, int $limit, ?string $cursor): string
     {
-        $page = LazyCollection::make($messages)->take($limit + 1)->values()->all();
+        $page = LazyCollection::make($messages)->values()->all();
 
         if ($page === [] && $cursor !== null) {
             return 'No messages are older than that before_message_id. Either the history has no more messages, or that id did not come from a previous result.';

@@ -7,7 +7,7 @@ namespace Laravel\Converse\Cards;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
-class Field implements CardElement
+class Field
 {
     public function __construct(protected string $label, protected string $value)
     {

@@ -196,7 +196,7 @@ it("remembers the conversation on the signed in user's thread", function (): voi
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('hello'));
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('again'));
 
-    $conversationId = app(ConversationStore::class)->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1'));
+    $conversationId = app(ConversationStore::class)->agentConversation(webThread(7));
     $conversation = DB::table('agent_conversations')->sole();
 
     expect($conversationId)->toBe($conversation->id)
@@ -216,9 +216,9 @@ it("gives a guessed conversation id its own conversation, never the owner's", fu
 
     $store = app(ConversationStore::class);
 
-    expect($store->agentConversation('support', new Thread('web', GenericUser::class.':8', 'thread-1')))
+    expect($store->agentConversation(webThread(8)))
         ->not->toBeNull()
-        ->not->toBe($store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1')))
+        ->not->toBe($store->agentConversation(webThread(7)))
         ->and(DB::table('agent_conversations')->pluck('participant_id')->sort()->values()->all())->toBe([7, 8]);
 });
 
@@ -281,8 +281,8 @@ it('refuses to continue a conversation stored for someone else', function (): vo
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn('secret'));
 
     $store = app(ConversationStore::class);
-    $owned = $store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1'));
-    $store->putAgentConversation('support', new Thread('web', GenericUser::class.':8', 'thread-1'), (string) $owned);
+    $owned = $store->agentConversation(webThread(7));
+    $store->putAgentConversation(webThread(8), (string) $owned);
 
     $this->actingAs(new GenericUser(['id' => 8]))->post('/converse/support/web', webTurn('show me'))->assertForbidden();
 
@@ -386,7 +386,7 @@ it('releases the thread when the prompt cannot be recorded', function (): void {
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
     $store = app(ConversationStore::class);
-    $store->putAgentConversation('support', webThread(8), (string) $store->agentConversation('support', new Thread('web', GenericUser::class.':7', 'thread-1')));
+    $store->putAgentConversation(webThread(8), (string) $store->agentConversation(webThread(7)));
 
     $this->actingAs(new GenericUser(['id' => 8]))->post('/converse/support/web', webTurn())->assertForbidden();
 

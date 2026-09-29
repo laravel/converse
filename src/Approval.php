@@ -56,12 +56,12 @@ class Approval implements Arrayable, JsonSerializable
      */
     public function decisions(bool $approved): array
     {
-        return $this->tools
-            ->mapWithKeys(fn (ApprovalTool $tool): array => [$tool->id() => $approved])
-            ->all();
+        return array_fill_keys($this->tools->map->id()->all(), $approved);
     }
 
     /**
+     * @internal
+     *
      * @param  array<string, bool>  $decisions
      */
     public static function decisionSummary(array $decisions): string
@@ -76,6 +76,8 @@ class Approval implements Arrayable, JsonSerializable
     }
 
     /**
+     * @internal
+     *
      * @param  array<string, bool>  $decisions
      */
     public static function wasApproved(array $decisions): bool
@@ -83,6 +85,7 @@ class Approval implements Arrayable, JsonSerializable
         return $decisions !== [] && ! in_array(false, $decisions, true);
     }
 
+    /** @internal */
     public static function decisionFromReply(string $reply): ?bool
     {
         $reply = Str::lower(trim($reply, " \t\n\r\0\x0B.!"));

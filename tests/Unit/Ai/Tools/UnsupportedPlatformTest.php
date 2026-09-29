@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request as HttpRequest;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Ai\Tools\CreateReaction;
+use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
-use Laravel\Converse\Ai\Tools\DeleteReaction;
-use Laravel\Converse\Ai\Tools\GetAttachment;
+use Laravel\Converse\Ai\Tools\DownloadAttachment;
+use Laravel\Converse\Ai\Tools\EditCard;
+use Laravel\Converse\Ai\Tools\EditMessage;
 use Laravel\Converse\Ai\Tools\GetUser;
-use Laravel\Converse\Ai\Tools\Slack\CreateEphemeralMessage;
-use Laravel\Converse\Ai\Tools\UpdateCard;
-use Laravel\Converse\Ai\Tools\UpdateMessage;
+use Laravel\Converse\Ai\Tools\RemoveReaction;
+use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
@@ -29,15 +29,15 @@ it('reports unsupported platform capabilities instead of throwing', function (st
         expect(new $tool()->handle(new Request($arguments)))->toBe($expected);
     });
 })->with([
-    [DeleteMessage::class, ['message_id' => 'M1'], 'The active platform does not support deleting messages.'],
-    [UpdateMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The active platform does not support editing messages.'],
-    [UpdateCard::class, ['message_id' => 'M1', 'elements' => [['type' => 'text', 'text' => 'Updated']]], 'The active platform does not support editing messages.'],
-    [CreateReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
-    [DeleteReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The active platform does not support reactions.'],
-    [GetUser::class, ['user_id' => 'U1'], 'The active platform does not support looking up user profiles.'],
-    [GetAttachment::class, ['attachment_id' => 'F1'], 'The active platform does not support attachments.'],
-    [UpdateStatus::class, ['status' => 'Working'], 'The active platform does not support typing indicators.'],
-    [CreateEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] platform does not support ephemeral messages.'],
+    [DeleteMessage::class, ['message_id' => 'M1'], 'The [bare] connection does not support deleting messages.'],
+    [EditMessage::class, ['message_id' => 'M1', 'text' => 'Updated'], 'The [bare] connection does not support editing messages.'],
+    [EditCard::class, ['message_id' => 'M1', 'elements' => [['type' => 'text', 'text' => 'Updated']]], 'The [bare] connection does not support editing messages.'],
+    [AddReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support adding reactions.'],
+    [RemoveReaction::class, ['message_id' => 'M1', 'emoji' => 'thumbsup'], 'The [bare] connection does not support removing reactions.'],
+    [GetUser::class, ['user_id' => 'U1'], 'The [bare] connection does not support user lookups.'],
+    [DownloadAttachment::class, ['attachment_id' => 'F1'], 'The [bare] connection does not support receiving attachments.'],
+    [UpdateStatus::class, ['status' => 'Working'], 'The [bare] connection does not support typing indicators.'],
+    [SendEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] connection does not support ephemeral messages.'],
 ]);
 
 class BareToolDriver extends Driver
@@ -53,7 +53,7 @@ class BareToolDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($thread, 'M1');
     }

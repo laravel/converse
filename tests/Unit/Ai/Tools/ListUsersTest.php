@@ -11,7 +11,7 @@ use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
 it('lists the non-bot users of the active thread and completes nameless profiles from the platform', function (): void {
-    Converse::fake()->withUserInfo(new User('U3', 'Sam Smith', 'samsmith'));
+    Converse::fake()->withUsers(new User('U3', 'Sam Smith', 'samsmith'));
     Converse::bot('demo')->connection('fake');
     $thread = new Thread('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');

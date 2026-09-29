@@ -67,6 +67,15 @@ it('configures callback jobs for retries and a dedicated queue', function (): vo
         ->and($job->deliveryId())->toBe('delivery');
 });
 
+it('falls back to the converse queue when the callback queue is null', function (): void {
+    config()->set('converse.callbacks.queue', ['connection' => null, 'name' => null]);
+    config()->set('converse.queue', ['connection' => 'sqs', 'name' => 'bots']);
+    $job = new DeliverActionCallback('https://example.com', new Action(new Thread('slack', 'C1'), 'go', new User('U1')), 'delivery');
+
+    expect($job->connection)->toBe('sqs')
+        ->and($job->queue)->toBe('bots');
+});
+
 it('keeps callback jobs queueable', function (): void {
     Bus::fake();
     $action = new Action(new Thread('slack', 'C1'), 'go', new User('U1'));
@@ -85,7 +94,7 @@ it('reuses one delivery id when a failed action is routed again', function (): v
         Actions::make(Button::make('go')->withCallbackUrl('https://203.0.113.10/deploy')),
     );
 
-    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register($card));
+    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->prepare($card));
 
     $value = $card->children()[0]->children()[0]->value();
     $click = fn (string $id): Action => new Action(
@@ -144,7 +153,7 @@ it('gives an action the platform cannot identify a fresh delivery id per click',
         Actions::make(Button::make('go')->withCallbackUrl('https://hooks.example.com/deploy')),
     );
 
-    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->register($card));
+    $card = app(ThreadContext::class)->for($thread, fn (): Card => app(CallbackRegistry::class)->prepare($card));
 
     Converse::bot('demo', FallbackHandler::class)->connection('telegram');
 

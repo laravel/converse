@@ -30,7 +30,7 @@ beforeEach(function (): void {
 it('runs an agent turn for a thread prompted outside of an inbound event', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Summarize yesterday.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Summarize yesterday.');
 
     $this->fake->assertSent('Here is the digest.');
 
@@ -42,23 +42,23 @@ it('runs an agent turn for a thread prompted outside of an inbound event', funct
 it('stores a scheduled turn as its own message type and reconstructs it', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Summarize yesterday.', as: 'digest');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Summarize yesterday.', key: 'digest');
 
     $row = MessageModel::query()->where('role', 'user')->sole();
 
     expect($row->type)->toBe(MessageType::Scheduled)
         ->and($row->external_id)->toBe('schedule:support:digest')
         ->and($row->external_user)->toBe(new User('')->toArray())
-        ->and($row->toOriginal()->isScheduled())->toBeTrue();
+        ->and($row->toEvent()->isScheduled())->toBeTrue();
 });
 
 it('drops a repeated ask carrying the same label', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    $thread = Converse::registered('support')->thread('slack', 'C1');
+    $thread = Converse::get('support')->thread('slack', 'C1');
 
-    $thread->prompt('Summarize yesterday.', as: 'digest');
-    $thread->prompt('Summarize yesterday.', as: 'digest');
+    $thread->prompt('Summarize yesterday.', key: 'digest');
+    $thread->prompt('Summarize yesterday.', key: 'digest');
 
     expect($this->fake->sent())->toHaveCount(1)
         ->and(MessageModel::query()->where('role', 'user')->count())->toBe(1);
@@ -67,7 +67,7 @@ it('drops a repeated ask carrying the same label', function (): void {
 it('keeps every unlabelled ask', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    $thread = Converse::registered('support')->thread('slack', 'C1');
+    $thread = Converse::get('support')->thread('slack', 'C1');
 
     $thread->prompt('Summarize yesterday.');
     $thread->prompt('Summarize yesterday.');
@@ -80,11 +80,11 @@ it('suppresses delivery when the agent reports nothing', function (): void {
 
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Report only when there are alerts.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Report only when there are alerts.');
 
     $this->fake->assertNothingSent();
 
-    expect($this->fake->typings()->last()['status'])->toBe(ThreadStatus::Idle);
+    expect($this->fake->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
 
 it('delivers a scheduled report that merely quotes the silence marker', function (): void {
@@ -92,7 +92,7 @@ it('delivers a scheduled report that merely quotes the silence marker', function
 
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Report only when there are alerts.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Report only when there are alerts.');
 
     $this->fake->assertSent(ScheduleAgent::$reply);
 });
@@ -102,7 +102,7 @@ it('suppresses delivery when the silence marker is padded with whitespace', func
 
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Report only when there are alerts.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Report only when there are alerts.');
 
     $this->fake->assertNothingSent();
 });
@@ -124,7 +124,7 @@ it('refuses to prompt a thread that is not bound to a bot', function (): void {
 it('refuses to prompt a bot that has no agent', function (): void {
     Converse::bot('demo', MessageHandler::class)->connection('slack');
 
-    Converse::registered('demo')->thread('slack', 'C1')->prompt('Sweep the incidents.');
+    Converse::get('demo')->thread('slack', 'C1')->prompt('Sweep the incidents.');
 })->throws('Bot [demo] has no agent, so it cannot be prompted. Define the bot with [Converse::agent()].');
 
 it('lets a person outrank a scheduled prompt in the same batch', function (): void {
@@ -132,16 +132,16 @@ it('lets a person outrank a scheduled prompt in the same batch', function (): vo
 
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    $bot = Converse::registered('support');
+    $bot = Converse::get('support');
     $manager = app(ConcurrencyManager::class);
 
-    $manager->enqueue($bot, new Message($this->thread, 'Post the standup prompt.', new User(''), new DateTimeImmutable, isScheduled: true, id: 'schedule:support:standup:now'));
-    $manager->enqueue($bot, new Message($this->thread, 'What is the status?', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    $manager->dispatch($bot, new Message($this->thread, 'Post the standup prompt.', new User(''), new DateTimeImmutable, isScheduled: true, id: 'schedule:support:standup:now'));
+    $manager->dispatch($bot, new Message($this->thread, 'What is the status?', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
 
-    new ProcessPendingMessages('support', $this->thread)->handle($manager);
-    new ProcessPendingMessages('support', $this->thread, 1)->handle($manager);
+    new ProcessPendingMessages($this->thread->withBot('support'))->handle($manager);
+    new ProcessPendingMessages($this->thread->withBot('support'), 1)->handle($manager);
 
     expect(ScheduleAgent::$prompts)->toHaveCount(1)
         ->and(ScheduleAgent::$prompts[0])->toMatch('/Post the standup prompt\..*What is the status\?/s')
@@ -152,7 +152,7 @@ it('never steers an in-flight run with a scheduled turn', function (): void {
     Converse::agent('support', SteerAgent::class)->connection('slack');
 
     SteerAgent::$midStream = function (): void {
-        Converse::registered('support')->thread('slack', 'C1')->prompt('Time for the digest.', as: 'digest');
+        Converse::get('support')->thread('slack', 'C1')->prompt('Time for the digest.', key: 'digest');
 
         usleep(1_050_000);
     };
@@ -169,7 +169,7 @@ it('never steers an in-flight run with a scheduled turn', function (): void {
 it('answers a reply in the thread its scheduled message started', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Summarize yesterday.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Summarize yesterday.');
 
     Converse::incoming('support', new Message(new Thread('slack', 'C1', 'fake-1'), 'Can you expand on that?', new User('U1'), new DateTimeImmutable, id: 'M1'));
 
@@ -180,7 +180,7 @@ it('answers a reply in the thread its scheduled message started', function (): v
 it('ignores a reply in a thread somebody else started', function (): void {
     Converse::agent('support', ScheduleAgent::class)->connection('slack');
 
-    Converse::registered('support')->thread('slack', 'C1')->prompt('Summarize yesterday.');
+    Converse::get('support')->thread('slack', 'C1')->prompt('Summarize yesterday.');
 
     Converse::incoming('support', new Message(new Thread('slack', 'C1', '1700000000.000042'), 'Just chatting between us.', new User('U1'), new DateTimeImmutable, id: 'M2'));
 

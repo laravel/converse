@@ -57,7 +57,7 @@ it('gives a web agent the default toolset without the tools the web cannot use',
 
     sendWebAgentTurn();
 
-    expect(ToolAgent::$resolved)->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'CreateSubscription', 'DeleteSubscription']);
+    expect(ToolAgent::$resolved)->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'Subscribe', 'Unsubscribe']);
 });
 
 it('leaves out the tools a web agent bot excludes', function (): void {
@@ -80,7 +80,7 @@ it('streams a web agent inside its thread context and run', function (): void {
 it('answers a web agent bot through its explicit direct message handler', function (): void {
     DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Handled: {$message->text()}");
 
-    Converse::agent('support', PersistentMemoryAgent::class)->withHandler(DirectMessageHandler::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
 
     sendWebAgentTurn();
 
@@ -92,7 +92,7 @@ it('answers a web agent bot through its explicit direct message handler', functi
 it('keeps a web agent bot handler turn in the transcript once its run log is gone', function (): void {
     DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Handled: {$message->text()}");
 
-    Converse::agent('support', PersistentMemoryAgent::class)->withHandler(DirectMessageHandler::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
 
     sendWebAgentTurn();
 
@@ -113,7 +113,7 @@ it('hands a reload the web agent bot handler turn that was cancelled before it a
         app(RunStore::class)->finish(Run::query()->sole()->id, RunStatus::Cancelled);
     };
 
-    Converse::agent('support', PersistentMemoryAgent::class)->withHandler(DirectMessageHandler::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
 
     sendWebAgentTurn();
 
@@ -127,7 +127,7 @@ it('hands a reload the web agent bot handler turn that was cancelled before it a
 it('keeps agent turns and handler turns of a web agent bot in order after a reload', function (): void {
     Date::setTestNow('2026-09-25 10:00:00');
 
-    Converse::agent('support', PersistentMemoryAgent::class)->withHandler(AgentCommandHandler::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->handler(AgentCommandHandler::class)->connection('web');
 
     sendWebAgentTurn();
 
@@ -178,7 +178,7 @@ it('hands a reload the stored assistant parts in the order they streamed', funct
 });
 
 it('hands approval decisions to the agent even when a handler takes direct messages', function (): void {
-    $bot = Converse::agent('support', PersistentMemoryAgent::class)->withHandler(DirectMessageHandler::class)->connection('web');
+    $bot = Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
     $user = new GenericUser(['id' => 7]);
     $driver = app(BotRegistrar::class)->webConnection('support');
     $thread = $driver->thread($user, 'thread-1', 'support');

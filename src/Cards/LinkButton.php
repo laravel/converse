@@ -45,4 +45,15 @@ class LinkButton implements ActionElement
             throw new InvalidCardException('A portable link button URL must be an absolute HTTP URL.');
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  ActionRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(ActionRenderer $renderer): mixed
+    {
+        return $renderer->renderLinkButton($this);
+    }
 }

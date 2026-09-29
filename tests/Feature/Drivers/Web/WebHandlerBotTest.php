@@ -163,7 +163,7 @@ it("stores the user message as processed beside the handler's reply", function (
     expect($rows->pluck('role')->all())->toBe(['user', 'bot'])
         ->and($rows[0]->external_id)->toBe('m1')
         ->and($rows[0]->text)->toBe('hello')
-        ->and($rows[0]->status)->toBe(MessageStatus::Processed)
+        ->and($rows[0]->status)->toBe(MessageStatus::Completed)
         ->and($rows[1]->text)->toBe('Hello!');
 });
 
@@ -207,7 +207,7 @@ it('starts the run before the error when a handler fails before it ran', functio
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
     $turn = new HandlerTurn(
-        Converse::registered('helper'),
+        Converse::get('helper'),
         new Message(webThread(bot: 'helper'), 'hi', new User('7'), new DateTimeImmutable, isDirectMessage: true),
         'run-1',
         app(RunWriters::class),

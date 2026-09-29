@@ -94,7 +94,7 @@ it('prompts an agent with a slash when it has no command handler', function (): 
 it('keeps a command answered by an agent bot handler after a reload', function (): void {
     PersistentMemoryAgent::fake(['Hello!']);
 
-    Converse::agent('support', PersistentMemoryAgent::class)->withHandler(CommandsAndMessagesBot::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->handler(CommandsAndMessagesBot::class)->connection('web');
 
     sendText('/help billing', bot: 'support')->assertAccepted();
 

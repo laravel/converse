@@ -17,4 +17,15 @@ class RadioSelect extends Select
             throw new InvalidCardException('Portable radio selects support at most 10 options.');
         }
     }
+
+    /**
+     * @template TResult
+     *
+     * @param  ActionRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(ActionRenderer $renderer): mixed
+    {
+        return $renderer->renderRadioSelect($this);
+    }
 }

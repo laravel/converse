@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Ai\Tools\Concerns;
 
+use Closure;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use JsonException;
 use Laravel\Ai\Tools\Request;
@@ -37,7 +38,7 @@ trait BuildsCards
         ]);
 
         $action = $schema->object([
-            'type' => $schema->string()->enum(['button', 'link_button', 'select', 'radio_select'])->required(),
+            'type' => $schema->string()->enum(array_keys($this->actionBuilders()))->required(),
             'id' => $schema->string()->description('Action ID for button, select and radio_select. Returned to you as action_id when the user clicks. Must not contain [|].')->nullable()->required(),
             'label' => $schema->string()->description('Visible label for button and link_button, optional heading for selects.')->nullable()->required(),
             'value' => $schema->string()->description('Button only. Returned to you as the action value when clicked.')->nullable()->required(),
@@ -49,7 +50,7 @@ trait BuildsCards
         ]);
 
         $element = $schema->object([
-            'type' => $schema->string()->enum(['text', 'image', 'fields', 'table', 'divider', 'actions'])->required(),
+            'type' => $schema->string()->enum(array_keys($this->elementBuilders()))->required(),
             'text' => $schema->string()->description('text only. Markdown is rendered for the active platform. Mention a user with <@USER_ID> and a channel with <#CHANNEL_ID>.')->nullable()->required(),
             'url' => $schema->string()->description('image only. Absolute http(s) URL.')->nullable()->required(),
             'alt' => $schema->string()->description('image only.')->nullable()->required(),
@@ -83,7 +84,7 @@ trait BuildsCards
             'subtitle' => ['nullable', 'string', 'max:1000'],
             'fallback' => ['nullable', 'string', 'max:1000'],
             'elements' => ['required', 'array', 'min:1', 'max:50'],
-            'elements.*.type' => ['required', 'string', 'in:text,image,fields,table,divider,actions'],
+            'elements.*.type' => ['required', 'string', 'in:'.implode(',', array_keys($this->elementBuilders()))],
             'elements.*.text' => ['nullable', 'string'],
             'elements.*.url' => ['nullable', 'string'],
             'elements.*.alt' => ['nullable', 'string'],
@@ -99,7 +100,7 @@ trait BuildsCards
             'elements.*.rows.*.*' => ['string'],
             'elements.*.actions' => ['nullable', 'array'],
             'elements.*.actions.*' => ['array'],
-            'elements.*.actions.*.type' => ['required', 'string', 'in:button,link_button,select,radio_select'],
+            'elements.*.actions.*.type' => ['required', 'string', 'in:'.implode(',', array_keys($this->actionBuilders()))],
             'elements.*.actions.*.id' => ['nullable', 'string'],
             'elements.*.actions.*.label' => ['nullable', 'string'],
             'elements.*.actions.*.value' => ['nullable', 'string'],
@@ -146,22 +147,31 @@ trait BuildsCards
     }
 
     /**
+     * @return array<string, Closure(array<string, mixed>): CardElement>
+     */
+    protected function elementBuilders(): array
+    {
+        return [
+            'text' => fn (array $element): CardElement => Text::make((string) ($element['text'] ?? '')),
+            'image' => fn (array $element): CardElement => Image::make((string) ($element['url'] ?? ''), $this->optional($element, 'alt')),
+            'fields' => fn (array $element): CardElement => Fields::make(...array_map(
+                fn (array $field): Field => new Field((string) ($field['label'] ?? ''), (string) ($field['value'] ?? '')),
+                $this->list($element, 'fields'),
+            )),
+            'table' => $this->table(...),
+            'divider' => fn (array $element): CardElement => new Divider,
+            'actions' => fn (array $element): CardElement => Actions::make(...array_map($this->action(...), $this->list($element, 'actions'))),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $element
      */
     protected function element(array $element): CardElement
     {
-        return match ($element['type']) {
-            'text' => Text::make((string) ($element['text'] ?? '')),
-            'image' => Image::make((string) ($element['url'] ?? ''), $this->optional($element, 'alt')),
-            'fields' => Fields::make(...array_map(
-                fn (array $field): Field => new Field((string) ($field['label'] ?? ''), (string) ($field['value'] ?? '')),
-                $this->list($element, 'fields'),
-            )),
-            'table' => $this->table($element),
-            'divider' => new Divider,
-            'actions' => Actions::make(...array_map($this->action(...), $this->list($element, 'actions'))),
-            default => throw new InvalidCardException("Unsupported card element type [{$element['type']}]."),
-        };
+        $builder = $this->elementBuilders()[$element['type']] ?? throw new InvalidCardException("Unsupported card element type [{$element['type']}].");
+
+        return $builder($element);
     }
 
     /**
@@ -179,19 +189,26 @@ trait BuildsCards
     }
 
     /**
+     * @return array<string, Closure(array<string, mixed>): ActionElement>
+     */
+    protected function actionBuilders(): array
+    {
+        return [
+            'button' => fn (array $action): ActionElement => $this->button(Button::make((string) ($action['id'] ?? '')), $action),
+            'link_button' => fn (array $action): ActionElement => LinkButton::make((string) ($action['label'] ?? ''), (string) ($action['url'] ?? '')),
+            'select' => fn (array $action): ActionElement => $this->select(Select::make((string) ($action['id'] ?? '')), $action),
+            'radio_select' => fn (array $action): ActionElement => $this->select(RadioSelect::make((string) ($action['id'] ?? '')), $action),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $action
      */
     protected function action(array $action): ActionElement
     {
-        $id = (string) ($action['id'] ?? '');
+        $builder = $this->actionBuilders()[$action['type'] ?? ''] ?? throw new InvalidCardException('Unsupported card action type ['.($action['type'] ?? 'null').'].');
 
-        return match ($action['type'] ?? null) {
-            'button' => $this->button(Button::make($id), $action),
-            'link_button' => LinkButton::make((string) ($action['label'] ?? ''), (string) ($action['url'] ?? '')),
-            'select' => $this->select(Select::make($id), $action),
-            'radio_select' => $this->select(RadioSelect::make($id), $action),
-            default => throw new InvalidCardException('Unsupported card action type ['.($action['type'] ?? 'null').'].'),
-        };
+        return $builder($action);
     }
 
     /**

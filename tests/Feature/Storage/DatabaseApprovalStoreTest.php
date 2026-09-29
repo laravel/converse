@@ -46,23 +46,23 @@ it('hands the paused turn to the user deciding it, once', function (): void {
 
     $this->approvals->put('secret', $continuation, 3600);
 
-    expect($this->approvals->consume('secret', 'support', $this->thread, 'U2'))->toBeNull()
-        ->and($this->approvals->consume('secret', 'support', $this->thread, 'U1'))->toEqual($continuation)
-        ->and($this->approvals->consume('secret', 'support', $this->thread, 'U1'))->toBeNull();
+    expect($this->approvals->consume('secret', $this->thread->withBot('support'), 'U2'))->toBeNull()
+        ->and($this->approvals->consume('secret', $this->thread->withBot('support'), 'U1'))->toEqual($continuation)
+        ->and($this->approvals->consume('secret', $this->thread->withBot('support'), 'U1'))->toBeNull();
 });
 
 it('refuses a decision from another bot or thread', function (): void {
     $this->approvals->put('secret', continuation($this->thread), 3600);
 
-    expect($this->approvals->consume('secret', 'other', $this->thread, 'U1'))->toBeNull()
-        ->and($this->approvals->consume('secret', 'support', new Thread('telegram', 'C2', 'T1'), 'U1'))->toBeNull()
+    expect($this->approvals->consume('secret', $this->thread->withBot('other'), 'U1'))->toBeNull()
+        ->and($this->approvals->consume('secret', new Thread('telegram', 'C2', 'T1', bot: 'support'), 'U1'))->toBeNull()
         ->and(StoredApproval::query()->count())->toBe(1);
 });
 
 it('lets anyone decide an approval a schedule requested', function (): void {
     $this->approvals->put('secret', continuation($this->thread, user: null), 3600);
 
-    expect($this->approvals->consume('secret', 'support', $this->thread, 'U9'))->toBeInstanceOf(ApprovalContinuation::class);
+    expect($this->approvals->consume('secret', $this->thread->withBot('support'), 'U9'))->toBeInstanceOf(ApprovalContinuation::class);
 });
 
 it('keeps the paused turn encrypted at rest', function (): void {
@@ -76,32 +76,32 @@ it('survives the cache being cleared', function (): void {
 
     Cache::flush();
 
-    expect($this->approvals->pendingFor('support', $this->thread))->toBe('secret')
-        ->and($this->approvals->consume('secret', 'support', $this->thread, 'U1'))->toBeInstanceOf(ApprovalContinuation::class);
+    expect($this->approvals->pendingFor($this->thread->withBot('support')))->toBe('secret')
+        ->and($this->approvals->consume('secret', $this->thread->withBot('support'), 'U1'))->toBeInstanceOf(ApprovalContinuation::class);
 });
 
 it('knows which approval a thread is waiting on until it expires', function (): void {
-    expect($this->approvals->pendingFor('support', $this->thread))->toBeNull();
+    expect($this->approvals->pendingFor($this->thread->withBot('support')))->toBeNull();
 
     $this->approvals->put('older', continuation($this->thread), 3600);
     $this->travel(1)->second();
     $this->approvals->put('newer', continuation($this->thread), 60);
 
-    expect($this->approvals->pendingFor('support', $this->thread))->toBe('newer');
+    expect($this->approvals->pendingFor($this->thread->withBot('support')))->toBe('newer');
 
     $this->travel(61)->seconds();
 
-    expect($this->approvals->pendingFor('support', $this->thread))->toBeNull();
+    expect($this->approvals->pendingFor($this->thread->withBot('support')))->toBeNull();
 });
 
 it('lets a text reply decide only the newest approval while older buttons keep working', function (): void {
     $this->approvals->put('older', continuation($this->thread), 3600);
     $this->approvals->put('newer', continuation($this->thread), 3600);
 
-    $this->approvals->consume('newer', 'support', $this->thread, 'U1');
+    $this->approvals->consume('newer', $this->thread->withBot('support'), 'U1');
 
-    expect($this->approvals->pendingFor('support', $this->thread))->toBeNull()
-        ->and($this->approvals->consume('older', 'support', $this->thread, 'U1'))->toBeInstanceOf(ApprovalContinuation::class);
+    expect($this->approvals->pendingFor($this->thread->withBot('support')))->toBeNull()
+        ->and($this->approvals->consume('older', $this->thread->withBot('support'), 'U1'))->toBeInstanceOf(ApprovalContinuation::class);
 });
 
 it('waits on a restored approval again', function (): void {
@@ -109,7 +109,7 @@ it('waits on a restored approval again', function (): void {
     $this->approvals->put('newer', continuation($this->thread), 3600);
     $this->approvals->put('older', continuation($this->thread), 3600);
 
-    expect($this->approvals->pendingFor('support', $this->thread))->toBe('older');
+    expect($this->approvals->pendingFor($this->thread->withBot('support')))->toBe('older');
 });
 
 it('prunes expired approvals', function (): void {
@@ -137,7 +137,7 @@ it('stores approvals through a swapped model on the converse connection', functi
 it('refuses a row that holds no continuation', function (): void {
     StoredApproval::query()->create(['token' => 'broken', 'bot' => 'support', 'thread' => $this->thread->encode(), 'continuation' => Crypt::encrypt('nope'), 'expires_at' => now()->addHour()]);
 
-    $this->approvals->consume('broken', 'support', $this->thread, 'U1');
+    $this->approvals->consume('broken', $this->thread->withBot('support'), 'U1');
 })->throws(ShouldNotHappenException::class, 'Approval [broken] holds no continuation.');
 
 class StoredApprovalTestModel extends StoredApproval {}
@@ -145,7 +145,7 @@ class StoredApprovalTestModel extends StoredApproval {}
 it('hands the paused turn to nobody when another decision took it first', function (): void {
     $store = new class extends DatabaseApprovalStore
     {
-        protected function canDecide(StoredApproval $approval, string $bot, Thread $thread, string $user): bool
+        protected function canDecide(StoredApproval $approval, Thread $thread, string $user): bool
         {
             StoredApproval::query()->whereKey($approval->token)->delete();
 
@@ -155,5 +155,5 @@ it('hands the paused turn to nobody when another decision took it first', functi
 
     $store->put('secret', continuation($this->thread), 3600);
 
-    expect($store->consume('secret', 'support', $this->thread, 'U1'))->toBeNull();
+    expect($store->consume('secret', $this->thread->withBot('support'), 'U1'))->toBeNull();
 });

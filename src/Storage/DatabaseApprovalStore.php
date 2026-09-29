@@ -34,10 +34,10 @@ class DatabaseApprovalStore implements ApprovalStore
         });
     }
 
-    public function pendingFor(string $bot, Thread $thread): ?string
+    public function pendingFor(Thread $thread): ?string
     {
         $token = $this->unexpired()
-            ->where('bot', $bot)
+            ->where('bot', $thread->bot())
             ->where('thread', $thread->encode())
             ->where('awaiting_reply', true)
             ->value('token');
@@ -45,11 +45,11 @@ class DatabaseApprovalStore implements ApprovalStore
         return is_string($token) ? $token : null;
     }
 
-    public function consume(string $token, string $bot, Thread $thread, string $user): ?ApprovalContinuation
+    public function consume(string $token, Thread $thread, string $user): ?ApprovalContinuation
     {
         $approval = $this->unexpired()->whereKey($token)->first();
 
-        if (! $approval instanceof StoredApproval || ! $this->canDecide($approval, $bot, $thread, $user)) {
+        if (! $approval instanceof StoredApproval || ! $this->canDecide($approval, $thread, $user)) {
             return null;
         }
 
@@ -62,9 +62,9 @@ class DatabaseApprovalStore implements ApprovalStore
         return $approval->toContinuation();
     }
 
-    protected function canDecide(StoredApproval $approval, string $bot, Thread $thread, string $user): bool
+    protected function canDecide(StoredApproval $approval, Thread $thread, string $user): bool
     {
-        return $approval->bot === $bot
+        return $approval->bot === $thread->bot()
             && $approval->thread === $thread->encode()
             && ($approval->user === null || $approval->user === $user);
     }

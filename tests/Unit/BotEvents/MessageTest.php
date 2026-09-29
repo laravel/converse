@@ -99,13 +99,13 @@ it('derives a new message instead of rewriting the one it was given', function (
         ->and($message->thread())->toBe($thread)
         ->and($message->storageId())->toBeNull()
         ->and($message->others())->toBeEmpty()
-        ->and($message->unavailable())->toBeEmpty()
+        ->and($message->unavailableAttachments())->toBeEmpty()
         ->and($derived)->not->toBe($message)
         ->and($derived->text())->toBe('Rewritten')
         ->and($derived->thread()->channel()->id())->toBe('67890')
         ->and($derived->storageId())->toBe(7)
         ->and($derived->others())->toHaveCount(1)
-        ->and($derived->unavailable())->toHaveCount(1);
+        ->and($derived->unavailableAttachments())->toHaveCount(1);
 });
 
 it('reacts to itself through its own thread', function (): void {
@@ -114,7 +114,7 @@ it('reacts to itself through its own thread', function (): void {
     $thread = new Thread('custom', 'C1');
     $message = new Message($thread, 'Deploy?', new User('U1'), new DateTimeImmutable, id: 'M1');
 
-    $message->react(Emoji::ThumbsUp);
+    $message->addReaction(Emoji::ThumbsUp);
     $message->removeReaction(Emoji::ThumbsUp);
 
     expect($driver->reactions)->toBe([[$thread, 'M1', Emoji::ThumbsUp]])
@@ -125,7 +125,7 @@ it('reports unsupported reactions through the driver capabilities', function ():
     bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
     $message = new Message(new Thread('bare', 'C1'), 'Deploy?', new User('U1'), new DateTimeImmutable, id: 'M1');
 
-    expect(fn () => $message->react(Emoji::ThumbsUp))
+    expect(fn () => $message->addReaction(Emoji::ThumbsUp))
         ->toThrow(UnsupportedCapabilityException::class, 'The [bare] connection does not support adding reactions.')
         ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
         ->toThrow(UnsupportedCapabilityException::class, 'The [bare] connection does not support removing reactions.');
@@ -136,7 +136,7 @@ it('refuses to react to a message the platform never identified', function (): v
     bindConnection($driver, 'custom');
     $message = new Message(new Thread('custom', 'C1'), 'Summarize yesterday', new User(''), new DateTimeImmutable, isScheduled: true);
 
-    expect(fn () => $message->react(Emoji::ThumbsUp))
+    expect(fn () => $message->addReaction(Emoji::ThumbsUp))
         ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')
         ->and(fn () => $message->removeReaction(Emoji::ThumbsUp))
         ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')

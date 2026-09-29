@@ -15,7 +15,6 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\Scheduling\Schedule;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\SentMessage;
-use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ScheduleAgent;
 use Laravel\Converse\Thread;
 
@@ -37,14 +36,14 @@ it('registers a schedule under its name and returns the builder', function (): v
 
     expect($schedule)->toBeInstanceOf(Schedule::class)
         ->and($schedule->prompt())->toBe('Summarize yesterday.')
-        ->and(Converse::registered('support')->schedules()->all())->toBe(['digest' => $schedule]);
+        ->and(Converse::get('support')->schedules()->all())->toBe(['digest' => $schedule]);
 });
 
 it('derives a schedule name from the agent name', function (): void {
     $schedule = support()->schedule('Any important issues on the logs since yesterday morning worth flagging?');
 
     expect($schedule->scheduleName())->toBe('support')
-        ->and(Converse::registered('support')->schedules()->all())->toBe(['support' => $schedule]);
+        ->and(Converse::get('support')->schedules()->all())->toBe(['support' => $schedule]);
 });
 
 it('rejects a schedule whose name cannot be derived', function (): void {
@@ -64,10 +63,6 @@ it('rejects a duplicate schedule name on one bot', function (): void {
     $bot->schedule('Summarize yesterday.', 'digest');
     $bot->schedule('Summarize yesterday.', 'digest');
 })->throws('Bot [support] already has a schedule named [digest]. Name each schedule when a bot has more than one.');
-
-it('rejects a prompt schedule on a bot without an agent', function (): void {
-    Converse::bot('demo', MessageHandler::class)->connection('slack')->schedule('Summarize yesterday.', 'digest');
-})->throws('Schedule [digest] on bot [demo] is a prompt, which needs an agent.');
 
 it('refuses a username on a connection that cannot look up users', function (): void {
     config()->set('converse.connections.custom', ['driver' => 'custom']);
@@ -309,7 +304,7 @@ class NoUserLookupDriver extends Driver
         return [];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return new SentMessage($thread, '1');
     }

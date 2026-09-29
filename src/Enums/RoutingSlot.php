@@ -13,6 +13,4 @@ enum RoutingSlot: string
     case SubscribedMessage = 'subscribed-message';
 
     case Fallback = 'fallback';
-
-    case Event = 'event';
 }

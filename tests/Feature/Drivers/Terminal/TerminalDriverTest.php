@@ -109,7 +109,7 @@ it('leaves the action value empty when the control carries none', function (): v
 it('prints a reply beneath the name of the bot that sent it', function (): void {
     $buffer = terminalBuffer();
 
-    $sent = terminalDriver()->createMessage(terminalThread(), Markdown::make("First line\n\nSecond line"));
+    $sent = terminalDriver()->sendMessage(terminalThread(), Markdown::make("First line\n\nSecond line"));
 
     expect($sent->id())->not->toBeEmpty()
         ->and($buffer->fetch())->toContain('support', '  First line', '  Second line');
@@ -118,7 +118,7 @@ it('prints a reply beneath the name of the bot that sent it', function (): void 
 it('falls back to the connection name when no bot owns the thread', function (): void {
     $buffer = terminalBuffer();
 
-    terminalDriver()->createMessage(terminalThread(bot: null), 'Hello');
+    terminalDriver()->sendMessage(terminalThread(bot: null), 'Hello');
 
     expect($buffer->fetch())->toContain('terminal', 'Hello');
 });
@@ -129,7 +129,7 @@ it('prints card controls and remembers them until they are used', function (): v
 
     expect($driver->actions())->toBeEmpty();
 
-    $driver->createMessage(terminalThread(), Card::make('Approval required')->withChildren(
+    $driver->sendMessage(terminalThread(), Card::make('Approval required')->withChildren(
         Text::make('The agent wants to use: search'),
         Actions::make(
             Button::make('approve')->withLabel('Approve')->withValue('yes'),
@@ -149,8 +149,8 @@ it('forgets the previous controls once a plain message follows', function (): vo
     terminalBuffer();
     $driver = terminalDriver();
 
-    $driver->createMessage(terminalThread(), Card::make()->add(Actions::make(Button::make('approve'))));
-    $driver->createMessage(terminalThread(), 'Never mind.');
+    $driver->sendMessage(terminalThread(), Card::make()->add(Actions::make(Button::make('approve'))));
+    $driver->sendMessage(terminalThread(), 'Never mind.');
 
     expect($driver->actions())->toBeEmpty();
 });
@@ -176,9 +176,9 @@ it('supports typing indicators but not editing or reactions', function (): void 
     $thread = terminalThread(bot: null);
 
     expect($thread->supports(Capability::UpdateStatus))->toBeTrue()
-        ->and($thread->supports(Capability::UpdateMessage))->toBeFalse()
-        ->and($thread->supports(Capability::CreateReaction))->toBeFalse()
-        ->and($thread->supports(Capability::GetAttachment))->toBeFalse();
+        ->and($thread->supports(Capability::EditMessage))->toBeFalse()
+        ->and($thread->supports(Capability::AddReaction))->toBeFalse()
+        ->and($thread->supports(Capability::DownloadAttachment))->toBeFalse();
 });
 
 it('writes to the console when no other output has been bound', function (): void {

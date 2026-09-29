@@ -21,98 +21,98 @@ class ThreadCoordinator
         return $this->key($prefix, null, ...$parts);
     }
 
-    public function wasProcessed(string $connection, string $eventId, string $bot): bool
+    public function wasProcessed(Thread $thread, string $eventId): bool
     {
-        return $this->store()->has($this->key('dedupe', $bot, $connection, $eventId));
+        return $this->store()->has($this->key('dedupe', $thread->bot(), $thread->connection(), $eventId));
     }
 
-    public function markProcessed(string $connection, string $eventId, string $bot): void
+    public function markProcessed(Thread $thread, string $eventId): void
     {
-        $this->store()->put($this->key('dedupe', $bot, $connection, $eventId), true, $this->dedupeSeconds());
+        $this->store()->put($this->key('dedupe', $thread->bot(), $thread->connection(), $eventId), true, $this->dedupeSeconds());
     }
 
-    public function lock(string $bot, Thread $thread): Lock
+    protected function lock(Thread $thread): Lock
     {
-        return $this->lockProvider()->lock($this->threadKey('lock', $bot, $thread), $this->lockSeconds());
+        return $this->lockProvider()->lock($this->threadKey('lock', $thread), $this->lockSeconds());
     }
 
-    public function withThreadLock(string $bot, Thread $thread, Closure $callback): mixed
+    public function withThreadLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->lock($bot, $thread)->block($this->waitSeconds(), $callback);
+        return $this->lock($thread)->block($this->waitSeconds(), $callback);
     }
 
-    public function withConcurrencyLock(string $bot, Thread $thread, Closure $callback): mixed
+    public function withConcurrencyLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->withLock('concurrency-lock', $bot, $thread, $callback);
+        return $this->blocking($this->threadKey('concurrency-lock', $thread), $callback);
     }
 
-    public function scheduled(string $bot, Thread $thread): bool
+    public function isScheduled(Thread $thread): bool
     {
-        return $this->store()->has($this->threadKey('scheduled', $bot, $thread));
+        return $this->store()->has($this->threadKey('scheduled', $thread));
     }
 
-    public function markScheduled(string $bot, Thread $thread, int $debounce): void
+    public function markScheduled(Thread $thread, int $debounce): void
     {
-        $this->store()->put($this->threadKey('scheduled', $bot, $thread), $this->arrivals($bot, $thread), $this->coordinationSeconds($debounce));
+        $this->store()->put($this->threadKey('scheduled', $thread), $this->arrivals($thread), $this->coordinationSeconds($debounce));
     }
 
-    public function scheduledArrivals(string $bot, Thread $thread): ?int
+    public function scheduledArrivals(Thread $thread): ?int
     {
-        return $this->counter($this->threadKey('scheduled', $bot, $thread));
+        return $this->counter($this->threadKey('scheduled', $thread));
     }
 
-    public function markArrival(string $bot, Thread $thread): void
+    public function markArrival(Thread $thread): void
     {
-        $this->store()->put($this->threadKey('arrival', $bot, $thread), $this->arrivals($bot, $thread) + 1, $this->coordinationSeconds());
+        $this->store()->put($this->threadKey('arrival', $thread), $this->arrivals($thread) + 1, $this->coordinationSeconds());
     }
 
-    public function arrivals(string $bot, Thread $thread): int
+    public function arrivals(Thread $thread): int
     {
-        return $this->counter($this->threadKey('arrival', $bot, $thread)) ?? 0;
+        return $this->counter($this->threadKey('arrival', $thread)) ?? 0;
     }
 
-    public function clearScheduled(string $bot, Thread $thread): void
+    public function clearScheduled(Thread $thread): void
     {
-        $this->store()->forget($this->threadKey('scheduled', $bot, $thread));
+        $this->store()->forget($this->threadKey('scheduled', $thread));
     }
 
-    public function failures(string $bot, Thread $thread): int
+    public function failures(Thread $thread): int
     {
-        return $this->counter($this->threadKey('failure', $bot, $thread)) ?? 0;
+        return $this->counter($this->threadKey('failure', $thread)) ?? 0;
     }
 
-    public function markFailure(string $bot, Thread $thread): int
+    public function markFailure(Thread $thread): int
     {
-        $failures = $this->failures($bot, $thread) + 1;
+        $failures = $this->failures($thread) + 1;
 
-        $this->store()->put($this->threadKey('failure', $bot, $thread), $failures, $this->coordinationSeconds());
+        $this->store()->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds());
 
         return $failures;
     }
 
-    public function clearFailures(string $bot, Thread $thread): void
+    public function clearFailure(Thread $thread): void
     {
-        $this->store()->forget($this->threadKey('failure', $bot, $thread));
+        $this->store()->forget($this->threadKey('failure', $thread));
     }
 
-    public function steered(string $bot, Thread $thread): bool
+    public function isSteered(Thread $thread): bool
     {
-        return $this->store()->has($this->threadKey('steer', $bot, $thread));
+        return $this->store()->has($this->threadKey('steer', $thread));
     }
 
-    public function markSteered(string $bot, Thread $thread): void
+    public function markSteered(Thread $thread): void
     {
-        $this->store()->put($this->threadKey('steer', $bot, $thread), true, $this->coordinationSeconds());
+        $this->store()->put($this->threadKey('steer', $thread), true, $this->coordinationSeconds());
     }
 
-    public function clearSteered(string $bot, Thread $thread): void
+    public function clearSteered(Thread $thread): void
     {
-        $this->store()->forget($this->threadKey('steer', $bot, $thread));
+        $this->store()->forget($this->threadKey('steer', $thread));
     }
 
-    public function withMetaLock(Thread $thread, ?string $bot, Closure $callback): mixed
+    public function withMetaLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->withLock('meta-lock', $bot, $thread, $callback);
+        return $this->blocking($this->threadKey('meta-lock', $thread), $callback);
     }
 
     protected function counter(string $key): ?int
@@ -122,16 +122,14 @@ class ThreadCoordinator
         return is_numeric($count) ? (int) $count : null;
     }
 
-    protected function withLock(string $prefix, ?string $bot, Thread $thread, Closure $callback): mixed
+    protected function blocking(string $key, Closure $callback): mixed
     {
-        return $this->lockProvider()
-            ->lock($this->threadKey($prefix, $bot, $thread), $this->lockSeconds())
-            ->block($this->waitSeconds(), $callback);
+        return $this->lockProvider()->lock($key, $this->lockSeconds())->block($this->waitSeconds(), $callback);
     }
 
-    protected function threadKey(string $prefix, ?string $bot, Thread $thread): string
+    protected function threadKey(string $prefix, Thread $thread): string
     {
-        return $this->key($prefix, $bot, $thread->encode());
+        return $this->key($prefix, $thread->bot(), $thread->encode());
     }
 
     protected function key(string $prefix, ?string $bot, string ...$parts): string

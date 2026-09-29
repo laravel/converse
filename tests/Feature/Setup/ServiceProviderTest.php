@@ -9,7 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
 
-it('merges the default driver, storage, cache, queue, and processing config', function (): void {
+it('merges the default driver, storage, cache, queue, processing, callback, and schedule config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)
@@ -21,7 +21,12 @@ it('merges the default driver, storage, cache, queue, and processing config', fu
         ->and(config('converse.processing.lock_ttl'))->toBe(90)
         ->and(config('converse.processing.lock_wait'))->toBe(60)
         ->and(config('converse.processing.approval_ttl'))->toBe(3600)
-        ->and(config('converse.callbacks'))->toBeNull()
+        ->and(config('converse.callbacks.signing_secret'))->toBe('')
+        ->and(config('converse.callbacks.ttl'))->toBe(2592000)
+        ->and(config('converse.callbacks.tries'))->toBe(3)
+        ->and(config('converse.callbacks.queue.connection'))->toBeNull()
+        ->and(config('converse.schedules.enabled'))->toBeTrue()
+        ->and(config('converse.schedules.timezone'))->toBeNull()
         ->and(config('converse.agent'))->toBeNull();
 });
 

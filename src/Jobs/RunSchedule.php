@@ -10,6 +10,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Str;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 
 class RunSchedule implements ShouldQueue
@@ -17,17 +18,13 @@ class RunSchedule implements ShouldQueue
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
-
-    public int $timeout;
+    use RunsOnConverseQueue;
 
     protected string $token;
 
     public function __construct(protected string $bot, protected string $schedule)
     {
-        $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.name'));
-
-        $this->timeout = (int) config('converse.processing.timeout');
+        $this->onConverseQueue();
         $this->token = (string) Str::uuid();
     }
 

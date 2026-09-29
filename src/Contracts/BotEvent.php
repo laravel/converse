@@ -14,4 +14,8 @@ interface BotEvent
     public function user(): User;
 
     public function withThread(Thread $thread): static;
+
+    public function eventId(): ?string;
+
+    public function isDirectMessage(): bool;
 }

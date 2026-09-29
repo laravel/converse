@@ -8,34 +8,25 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Laravel\Converse\Actions\CreateInboundAttachmentsAction;
-use Laravel\Converse\Bot;
-use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageDeleted;
-use Laravel\Converse\BotEvents\MessageUpdated;
-use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 
 class HandleInboundEvent implements ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
     use Queueable;
-
-    public int $timeout;
+    use RunsOnConverseQueue;
 
     /**
      * @param  array<string, mixed>  $payload
      */
     public function __construct(protected string $bot, protected string $chatConnection, protected array $payload)
     {
-        $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.name'));
-
-        $this->timeout = (int) config('converse.processing.timeout');
+        $this->onConverseQueue();
     }
 
     public function bot(): string
@@ -56,43 +47,16 @@ class HandleInboundEvent implements ShouldQueue
         return $this->payload;
     }
 
-    public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, CreateInboundAttachmentsAction $action): void
+    public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, StageInboundAttachmentsAction $action): void
     {
-        $bot = $registrar->registered($this->bot);
+        $bot = $registrar->get($this->bot);
 
-        $driver = $registrar->connectionFor($this->bot, $this->chatConnection);
+        $driver = $registrar->driverFor($this->bot, $this->chatConnection);
 
         $deadline = microtime(true) + max(1.0, $this->timeout / 2);
 
         foreach ($driver->events($this->payload) as $event) {
-            if (! $concurrency->handles($bot, $event)) {
-                continue;
-            }
-
-            $message = $this->staging($concurrency, $bot, $event);
-
-            if ($message instanceof Message) {
-                $staged = $action->handle($driver, $message, $deadline);
-
-                $event = $event instanceof MessageUpdated ? $event->withMessage($staged) : $staged;
-            }
-
-            $concurrency->dispatch($bot, $event);
+            $concurrency->dispatch($bot, $event, fn (Message $message): Message => $action->handle($driver, $message, $deadline));
         }
-    }
-
-    protected function staging(ConcurrencyManager $concurrency, Bot $bot, Message|MessageUpdated|MessageDeleted|Action|Reaction|Command $event): ?Message
-    {
-        if ($event instanceof Message) {
-            return $event;
-        }
-
-        if (! $event instanceof MessageUpdated || $event->message()->user()->isSelf()) {
-            return null;
-        }
-
-        return $concurrency->handles($bot, $event->message()) || $bot->handlerFor(MessageUpdated::class) !== null
-            ? $event->message()
-            : null;
     }
 }

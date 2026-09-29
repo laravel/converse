@@ -59,9 +59,9 @@ it('surfaces a chat lookup that failed for any other reason', function (): void 
 })->throws(DriverRequestException::class);
 
 it('renders Telegram mentions from usernames and falls back to inline links', function (): void {
-    expect($this->driver->mention(new User('1', username: 'jane')))->toBe('@jane')
-        ->and($this->driver->mention(new User('2', 'Jane [Doe]')))->toBe('[Jane \[Doe\]](tg://user?id=2)')
-        ->and($this->driver->mention('3'))->toBe('[3](tg://user?id=3)');
+    expect($this->driver->mention(new User('1', username: 'jane'))->content())->toBe('@jane')
+        ->and($this->driver->mention(new User('2', 'Jane [Doe]'))->content())->toBe('[Jane Doe](tg://user?id=2)')
+        ->and($this->driver->mention('3')->content())->toBe('[3](tg://user?id=3)');
 });
 
 it('does not support reading message history', function (): void {

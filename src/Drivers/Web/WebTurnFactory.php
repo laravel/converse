@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Bot;
@@ -40,7 +41,7 @@ class WebTurnFactory
         ?string $conversationId = null,
         ?string $userMessageId = null,
     ): Turn {
-        if ($this->runsOnHandler($bot, $event, $thread, $input)) {
+        if (! $bot instanceof AgentBot || $this->runsOnHandler($bot, $event, $thread, $input)) {
             return new HandlerTurn(
                 bot: $bot,
                 event: $event,
@@ -65,9 +66,9 @@ class WebTurnFactory
         );
     }
 
-    protected function runsOnHandler(Bot $bot, Message|Command $event, Thread $thread, Chat $input): bool
+    protected function runsOnHandler(AgentBot $bot, Message|Command $event, Thread $thread, Chat $input): bool
     {
-        if ($event instanceof Command || ! $bot->isAgentBot()) {
+        if ($event instanceof Command) {
             return true;
         }
 
@@ -78,7 +79,7 @@ class WebTurnFactory
         return $this->router->handlerFor($bot, $event, $thread) !== null;
     }
 
-    protected function agent(Bot $bot, Message|Command $event, Thread $thread): Agent
+    protected function agent(AgentBot $bot, Message|Command $event, Thread $thread): Agent
     {
         $agent = $this->agents->resolve($bot, $event, $thread);
 

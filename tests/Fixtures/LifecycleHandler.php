@@ -8,18 +8,18 @@ use Closure;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\Contracts\HandlesEvents;
+use Laravel\Converse\Contracts\HandlesFallback;
 use Laravel\Converse\Contracts\HandlesMessageDeletions;
 use Laravel\Converse\Contracts\HandlesMessageUpdates;
 
-class LifecycleHandler implements HandlesEvents, HandlesMessageDeletions, HandlesMessageUpdates
+class LifecycleHandler implements HandlesFallback, HandlesMessageDeletions, HandlesMessageUpdates
 {
     public static ?Closure $callback = null;
 
-    public function handle(BotEvent $event): void
+    public function handleFallback(BotEvent $event): void
     {
         if (static::$callback instanceof Closure) {
-            (static::$callback)('event', $event);
+            (static::$callback)('fallback', $event);
         }
     }
 
@@ -30,7 +30,7 @@ class LifecycleHandler implements HandlesEvents, HandlesMessageDeletions, Handle
         }
     }
 
-    public function handleMessageDeleted(MessageDeleted $event): void
+    public function handleMessageDeletion(MessageDeleted $event): void
     {
         if (static::$callback instanceof Closure) {
             (static::$callback)('deleted', $event);

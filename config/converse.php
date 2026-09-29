@@ -142,4 +142,45 @@ return [
         'max_attempts' => env('CONVERSE_PROCESSING_MAX_ATTEMPTS', 3),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Action Callbacks
+    |--------------------------------------------------------------------------
+    |
+    | Card buttons with a callback URL deliver each click there as a signed POST
+    | request from your queue. The signing secret falls back to the app key,
+    | and the queue falls back to the queue connection configured above.
+    |
+    */
+
+    'callbacks' => [
+        'signing_secret' => env('CONVERSE_CALLBACKS_SIGNING_SECRET', ''),
+        'ttl' => env('CONVERSE_CALLBACKS_TTL', 2592000),
+        'timeout' => env('CONVERSE_CALLBACKS_TIMEOUT', 10),
+        'tries' => env('CONVERSE_CALLBACKS_TRIES', 3),
+        'backoff' => [10, 60, 300],
+
+        'queue' => [
+            'connection' => env('CONVERSE_CALLBACKS_QUEUE_CONNECTION'),
+            'name' => env('CONVERSE_CALLBACKS_QUEUE_NAME'),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Bot Schedules
+    |--------------------------------------------------------------------------
+    |
+    | Schedules registered on your bots are run through Laravel's task scheduler.
+    | Here you may disable them all, set the timezone they are evaluated in,
+    | and choose how long, in seconds, a resolved destination stays cached.
+    |
+    */
+
+    'schedules' => [
+        'enabled' => env('CONVERSE_SCHEDULES_ENABLED', true),
+        'timezone' => env('CONVERSE_SCHEDULES_TIMEZONE'),
+        'resolution_ttl' => env('CONVERSE_SCHEDULES_RESOLUTION_TTL', 86400),
+    ],
+
 ];

@@ -9,16 +9,17 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command as BotCommand;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Drivers\Terminal\CardRenderer;
 use Laravel\Converse\Drivers\Terminal\Screen;
 use Laravel\Converse\Drivers\Terminal\TerminalAction;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
+use Laravel\Converse\Drivers\Terminal\TerminalRenderer;
 use Laravel\Converse\Exceptions\ConverseException;
 use Throwable;
 
@@ -45,7 +46,7 @@ class ChatCommand extends Command
         $connection = (string) $this->option('connection');
 
         try {
-            $driver = $registrar->connectionFor($bot, $connection);
+            $driver = $registrar->driverFor($bot, $connection);
         } catch (ConverseException $converseException) {
             $this->components->error($converseException->getMessage());
 
@@ -70,7 +71,7 @@ class ChatCommand extends Command
             return static::FAILURE;
         }
 
-        $this->open($registrar->registered($bot), is_string($prompt));
+        $this->open($registrar->get($bot), is_string($prompt));
 
         if (is_string($prompt)) {
             $this->say($prompt);
@@ -101,7 +102,7 @@ class ChatCommand extends Command
 
         $this->screen->render(Screen::header(
             $bot->name(),
-            ($bot->isAgentBot() ? 'agent' : 'handler').' · '.$bot->connections()->implode(', '),
+            ($bot instanceof AgentBot ? 'agent' : 'handler').' · '.$bot->connectionsWithTerminal()->implode(', '),
             $preview
                 ? 'Previewing a single message.'
                 : 'Type a message, /command for a command, or exit to leave.',
@@ -127,7 +128,7 @@ class ChatCommand extends Command
     {
         $width = $this->screen->width();
 
-        $this->screen->render(Screen::turn($label, $classes, CardRenderer::render($body, $width), $width));
+        $this->screen->render(Screen::turn($label, $classes, TerminalRenderer::render($body, $width), $width));
     }
 
     protected function event(TerminalDriver $driver): Message|Action|BotCommand|null

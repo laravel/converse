@@ -13,20 +13,20 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 it('requires bots to declare a connection', function (): void {
-    Converse::bot('lost')->connectionNames();
+    Converse::bot('lost')->connections();
 })->throws(InvalidBotException::class, 'has no connection');
 
 it('strictly looks up registered bots without declaring missing bots', function (): void {
     $registrar = app(BotRegistrar::class);
 
-    expect(fn () => $registrar->registered('missing'))
+    expect(fn () => $registrar->get('missing'))
         ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });
 
 it('binds bots to connections given as a string or an array', function (): void {
-    expect(Converse::bot('by-string')->connection('slack')->connectionNames()->all())->toBe(['slack'])
-        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connectionNames()->all())->toBe(['slack', 'telegram']);
+    expect(Converse::bot('by-string')->connection('slack')->connections()->all())->toBe(['slack'])
+        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connections()->all())->toBe(['slack', 'telegram']);
 });
 
 it('overrides the configured debounce per bot', function (): void {
@@ -47,20 +47,20 @@ it('requires a non-negative debounce', function (): void {
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 
-    expect($bot->connectionNames()->all())->toBe(['slack', 'telegram'])
-        ->and(Converse::connectionFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
+    expect($bot->connections()->all())->toBe(['slack', 'telegram'])
+        ->and(Converse::driverFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 
 it('rejects connections the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
-    Converse::connectionFor('slack-only', 'telegram');
+    Converse::driverFor('slack-only', 'telegram');
 })->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('does not declare unknown bots while resolving their connections', function (): void {
     $registrar = app(BotRegistrar::class);
 
-    expect(fn () => $registrar->connectionFor('missing', 'telegram'))
+    expect(fn () => $registrar->driverFor('missing', 'telegram'))
         ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });
@@ -91,7 +91,7 @@ it('does not declare unknown bots receiving incoming events', function (): void 
 it('opens channels and threads from a bot bound to the connection', function (): void {
     $bot = Converse::bot('support')->connection('slack');
 
-    $channel = $bot->channel('slack', 'C123');
+    $channel = $bot->thread('slack', 'C123');
     $thread = $bot->thread('slack', 'C123', '1700000000.000100');
 
     expect($channel->forChannel()->channel()->id())->toBe('C123')
@@ -100,7 +100,7 @@ it('opens channels and threads from a bot bound to the connection', function ():
 });
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
-    Converse::bot('slack-only')->connection('slack')->channel('telegram', 'C123');
+    Converse::bot('slack-only')->connection('slack')->thread('telegram', 'C123');
 })->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('validates bot bindings in registrar conversation factories', function (): void {

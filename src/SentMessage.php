@@ -26,6 +26,14 @@ class SentMessage implements Arrayable, JsonSerializable
         return $this->thread;
     }
 
+    public function withThread(Thread $thread): static
+    {
+        $sent = clone $this;
+        $sent->thread = $thread;
+
+        return $sent;
+    }
+
     public function id(): string
     {
         return $this->id;
@@ -49,9 +57,9 @@ class SentMessage implements Arrayable, JsonSerializable
         $this->thread->delete($this->id);
     }
 
-    public function react(Emoji|string $emoji): void
+    public function addReaction(Emoji|string $emoji): void
     {
-        $this->thread->react($this->id, $emoji);
+        $this->thread->addReaction($this->id, $emoji);
     }
 
     public function removeReaction(Emoji|string $emoji): void

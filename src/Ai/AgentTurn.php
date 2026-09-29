@@ -143,14 +143,14 @@ class AgentTurn implements Turn
 
     protected function mappedConversation(): ?string
     {
-        return $this->conversations()->agentConversation((string) $this->thread->bot(), $this->thread);
+        return $this->conversations()->agentConversation($this->thread);
     }
 
     protected function startConversation(): string
     {
         $conversationId = $this->aiConversations()->storeConversation($this->participantType(), $this->participantKey(), $this->title());
 
-        $this->conversations()->putAgentConversation((string) $this->thread->bot(), $this->thread, $conversationId);
+        $this->conversations()->putAgentConversation($this->thread, $conversationId);
 
         return $conversationId;
     }

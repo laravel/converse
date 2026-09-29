@@ -167,14 +167,11 @@ it('marks an event processed only after its handler succeeds', function (): void
 it('keeps handling messages for other bots sharing the thread', function (): void {
     Converse::bot('sales', DirectMessageHandler::class)->connection('telegram');
 
-    $lock = app(ThreadCoordinator::class)->lock('demo', new Thread('telegram', '12345'));
-    $lock->get();
-
-    HandleInboundEvent::dispatchSync('sales', 'telegram', payload('telegram/message'));
+    app(ThreadCoordinator::class)->withThreadLock(new Thread('telegram', '12345')->withBot('demo'), function (): void {
+        HandleInboundEvent::dispatchSync('sales', 'telegram', payload('telegram/message'));
+    });
 
     expect($this->handled)->toBe(['Hello there']);
-
-    $lock->release();
 });
 
 it('handles messages that arrive while a handler is running', function (): void {
@@ -193,8 +190,8 @@ it('handles messages that arrive while a handler is running', function (): void 
     $manager->dispatch($bot, new Message($thread, 'First', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
-        ->and(MessageModel::query()->where('external_id', '1')->sole()->status)->toBe(MessageStatus::Processed)
-        ->and(MessageModel::query()->where('external_id', '2')->sole()->status)->toBe(MessageStatus::Processed);
+        ->and(MessageModel::query()->where('external_id', '1')->sole()->status)->toBe(MessageStatus::Completed)
+        ->and(MessageModel::query()->where('external_id', '2')->sole()->status)->toBe(MessageStatus::Completed);
 });
 
 it('never handles a message twice on a later delivery', function (): void {
@@ -211,20 +208,17 @@ it('releases the thread lock after a handler fails', function (): void {
 
     expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message')))
         ->toThrow(RuntimeException::class, 'failed')
-        ->and(app(ThreadCoordinator::class)->lock('demo', new Thread('telegram', '12345'))->get())->toBeTrue();
+        ->and(app(ThreadCoordinator::class)->withThreadLock(new Thread('telegram', '12345')->withBot('demo'), fn (): bool => true))->toBeTrue();
 });
 
 it('waits for the thread lock instead of dropping other events', function (): void {
     config()->set('converse.processing.lock_wait', 0);
 
     [$action] = iterator_to_array(Converse::connection('telegram')->events(payload('telegram/callback_query')));
-    $lock = app(ThreadCoordinator::class)->lock('demo', $action->thread());
-    $lock->get();
-
-    expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/callback_query')))
-        ->toThrow(LockTimeoutException::class);
-
-    $lock->release();
+    app(ThreadCoordinator::class)->withThreadLock($action->thread()->withBot('demo'), function (): void {
+        expect(fn () => HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/callback_query')))
+            ->toThrow(LockTimeoutException::class);
+    });
 });
 
 it('bounds the inbound job with the configured timeout', function (): void {

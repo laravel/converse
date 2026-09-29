@@ -8,5 +8,5 @@ use Laravel\Converse\BotEvents\MessageDeleted;
 
 interface HandlesMessageDeletions
 {
-    public function handleMessageDeleted(MessageDeleted $event): void;
+    public function handleMessageDeletion(MessageDeleted $event): void;
 }

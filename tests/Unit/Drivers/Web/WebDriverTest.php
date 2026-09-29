@@ -24,7 +24,7 @@ it('is resolved for connections using the web driver', function (): void {
 });
 
 it('cannot send outside a browser turn', function (): void {
-    Converse::connection('web')->createMessage(threadId('web'), 'Hi');
+    Converse::connection('web')->sendMessage(threadId('web'), 'Hi');
 })->throws(DriverException::class, 'Connection [web] only answers inside a browser turn.');
 
 it('names the web user through the contract the authenticatable provides', function (): void {

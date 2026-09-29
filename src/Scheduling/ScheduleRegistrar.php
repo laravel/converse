@@ -24,7 +24,7 @@ class ScheduleRegistrar
 
     public function find(string $bot, string $name): ?Schedule
     {
-        return $this->bots->registered($bot)->schedules()->get($name);
+        return $this->bots->get($bot)->schedules()->get($name);
     }
 
     /**
@@ -32,17 +32,17 @@ class ScheduleRegistrar
      */
     public function names(string $bot): Collection
     {
-        return $this->bots->registered($bot)->schedules()->keys();
+        return $this->bots->get($bot)->schedules()->keys();
     }
 
-    public function enabled(): bool
+    public function isEnabled(): bool
     {
         return config()->boolean('converse.schedules.enabled', true);
     }
 
     public function register(LaravelSchedule $schedule): void
     {
-        if (! $this->enabled()) {
+        if (! $this->isEnabled()) {
             return;
         }
 
@@ -53,7 +53,7 @@ class ScheduleRegistrar
 
     public function validate(): void
     {
-        if (! $this->enabled()) {
+        if (! $this->isEnabled()) {
             return;
         }
 

@@ -15,6 +15,7 @@ use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Storage\StoredMessage;
+use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -118,7 +119,7 @@ class WebTranscript
 
     protected function newestHandlerUserMessageId(Thread $thread): ?string
     {
-        $newest = $this->conversations->messages($thread, $thread->bot(), 1)->first();
+        $newest = $this->conversations->messages($thread, 1)->first();
 
         if (! $newest instanceof Message || $newest->user()->isSelf()) {
             return null;
@@ -132,7 +133,7 @@ class WebTranscript
      */
     protected function handlerMessages(Thread $thread): array
     {
-        return array_values($this->conversations->messages($thread, $thread->bot(), static::MAX_MESSAGES)
+        return array_values($this->conversations->messages($thread, static::MAX_MESSAGES)
             ->reverse()
             ->map(fn (Message $message): array => $this->handlerMessage($message))
             ->all());
@@ -169,7 +170,7 @@ class WebTranscript
     protected function mergedMessages(Thread $thread, array $stored, int $limit): Collection
     {
         return collect($stored)
-            ->concat($this->conversations->messages($thread, $thread->bot(), $limit)->reverse()->values())
+            ->concat($this->conversations->messages($thread, $limit)->reverse()->values())
             ->sortBy(fn (StoredMessage|Message $message): string => $this->timestamp($message))
             ->take(-$limit)
             ->values();
@@ -278,11 +279,11 @@ class WebTranscript
 
     protected function agentConversation(Thread $thread): ?string
     {
-        return $this->conversations->agentConversation((string) $thread->bot(), $thread);
+        return $this->conversations->agentConversation($thread);
     }
 
     protected function isAgentThread(Thread $thread): bool
     {
-        return $this->registrar->registered((string) $thread->bot())->isAgentBot();
+        return $this->registrar->get((string) $thread->bot()) instanceof AgentBot;
     }
 }

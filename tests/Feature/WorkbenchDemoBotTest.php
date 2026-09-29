@@ -133,7 +133,7 @@ it('subscribes the thread on a mention', function (): void {
 
     Converse::incoming('knowledge', $message);
 
-    expect($this->thread->forBot('knowledge')->isSubscribed())->toBeTrue();
+    expect($this->thread->withBot('knowledge')->isSubscribed())->toBeTrue();
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'now subscribed'));
 });
 
@@ -145,8 +145,8 @@ it('reports queued messages batched into one turn', function (): void {
     Converse::incoming('knowledge', new Message($this->thread, 'second', $this->user, new DateTimeImmutable));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
-    app(ConcurrencyManager::class)->processPending('knowledge', $this->thread, 0);
-    app(ConcurrencyManager::class)->processPending('knowledge', $this->thread, 1);
+    app(ConcurrencyManager::class)->processPending($this->thread->withBot('knowledge'), 0);
+    app(ConcurrencyManager::class)->processPending($this->thread->withBot('knowledge'), 1);
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Queued 2 messages')
         && str_contains($content, 'first | second'));
@@ -171,7 +171,7 @@ it('only answers unsubscribed messages that match', function (): void {
 it('loads the demo composition from the workbench routes', function (): void {
     $bot = Converse::bot('knowledge');
 
-    expect($bot->registered()->all())->toBe([KnowledgeBot::class])
-        ->and($bot->connectionNames()->all())->toBe(['slack', 'telegram'])
+    expect($bot->handlers()->all())->toBe([KnowledgeBot::class])
+        ->and($bot->connections()->all())->toBe(['slack', 'telegram'])
         ->and($bot->handlerFor(RoutingSlot::Fallback))->toBe([KnowledgeBot::class, 'handleFallback']);
 });

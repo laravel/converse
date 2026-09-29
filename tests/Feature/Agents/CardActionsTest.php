@@ -76,7 +76,7 @@ it('starts a conversation from a click when none exists yet', function (): void 
 });
 
 it('prefers a registered action handler over the agent', function (): void {
-    Converse::agent('support', MemoryAgent::class)->withHandler(CardActionHandler::class)->connection('telegram');
+    Converse::agent('support', MemoryAgent::class)->handler(CardActionHandler::class)->connection('telegram');
 
     Converse::incoming('support', new Action(new Thread('telegram', 'C1', 'T1'), 'approve-refund', new User('U1')));
 
@@ -91,7 +91,7 @@ it('delivers a registered callback instead of running the agent', function (): v
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     $thread = new Thread('telegram', 'C1', 'T1');
-    $card = app(ThreadContext::class)->for($thread->forBot('support'), fn (): Card => app(CallbackRegistry::class)->register(
+    $card = app(ThreadContext::class)->for($thread->withBot('support'), fn (): Card => app(CallbackRegistry::class)->prepare(
         Card::make('Deploy')->withChildren(Actions::make(
             Button::make('deploy')->withValue('1042')->withCallbackUrl('https://hooks.example.com/deploy'),
         )),

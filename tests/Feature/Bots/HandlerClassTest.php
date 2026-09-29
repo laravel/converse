@@ -158,11 +158,3 @@ it('injects the bot into a handler class constructor', function (): void {
 
     expect(BotAwareHandler::$seen)->toBe('aware');
 });
-
-it('subscribes to mentions by default', function (): void {
-    expect(Converse::bot('subscribed', BotAwareHandler::class)->subscribesToMentions())->toBeTrue();
-});
-
-it('opts out of mention subscriptions fluently', function (): void {
-    expect(Converse::bot('unsubscribed', BotAwareHandler::class)->unsubscribeMentions()->subscribesToMentions())->toBeFalse();
-});

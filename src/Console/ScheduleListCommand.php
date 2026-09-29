@@ -12,7 +12,7 @@ use Illuminate\Console\Scheduling\Schedule as LaravelSchedule;
 use Laravel\Converse\Scheduling\Schedule;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 
-#[Signature('converse:schedules')]
+#[Signature('converse:schedule:list')]
 #[Description('List the scheduled turns registered by your bots')]
 class ScheduleListCommand extends Command
 {

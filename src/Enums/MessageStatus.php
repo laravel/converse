@@ -8,5 +8,5 @@ enum MessageStatus: string
 {
     case Pending = 'pending';
 
-    case Processed = 'processed';
+    case Completed = 'completed';
 }

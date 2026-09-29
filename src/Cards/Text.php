@@ -29,7 +29,7 @@ class Text implements CardElement
         return $this->raw;
     }
 
-    public function raw(bool $raw = true): static
+    public function asRaw(bool $raw = true): static
     {
         $text = clone $this;
         $text->raw = $raw;
@@ -47,5 +47,16 @@ class Text implements CardElement
         if ($this->text === '') {
             throw new InvalidCardException('Portable card text must not be empty.');
         }
+    }
+
+    /**
+     * @template TResult
+     *
+     * @param  CardRenderer<TResult>  $renderer
+     * @return TResult
+     */
+    public function renderWith(CardRenderer $renderer): mixed
+    {
+        return $renderer->renderText($this);
     }
 }

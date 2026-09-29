@@ -151,6 +151,6 @@ it('resolves nobody when more than one display name carries the name', function 
 });
 
 it('renders Slack user mentions', function (): void {
-    expect($this->driver->mention('U123'))->toBe('<@U123>')
-        ->and($this->driver->mention(new User('U456', 'Jane')))->toBe('<@U456>');
+    expect($this->driver->mention('U123')->content())->toBe('<@U123>')
+        ->and($this->driver->mention(new User('U456', 'Jane'))->content())->toBe('<@U456>');
 });
