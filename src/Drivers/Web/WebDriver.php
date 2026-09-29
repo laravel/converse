@@ -31,6 +31,8 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     public const string ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
 
     /**
+     * @internal
+     *
      * @return array<string, array<string, mixed>>
      */
     public static function connections(): array
@@ -40,6 +42,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
             ->all();
     }
 
+    /** @internal */
     public static function isWebConnection(string $name): bool
     {
         return array_key_exists($name, static::connections());
@@ -59,16 +62,19 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
         return [];
     }
 
+    /** @internal */
     public function options(): WebChatOptions
     {
         return WebChatOptions::fromConfig($this->config);
     }
 
+    /** @internal */
     public function url(Bot $bot): string
     {
         return route("converse.{$this->connection()}.send", ['bot' => $bot->name()], false);
     }
 
+    /** @internal */
     public function streamUrl(Bot $bot): string
     {
         return route("converse.{$this->connection()}.stream", ['bot' => $bot->name(), 'thread' => ':thread'], false);
@@ -88,6 +94,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
         return new SentMessage($thread, $messageId);
     }
 
+    /** @internal */
     public function event(Bot $bot, Thread $thread, Chat $input, Authenticatable $user, ?string $messageId = null): Message|Command
     {
         $text = (string) $input->message()?->content;
@@ -109,6 +116,8 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     }
 
     /**
+     * @internal
+     *
      * @return array{string, string|int}
      */
     public function participant(Authenticatable $user): array
@@ -116,6 +125,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
         return [Conversation::participantType($user), Conversation::participantKey($user)];
     }
 
+    /** @internal */
     public function thread(Authenticatable $user, ?string $conversation, string $bot): Thread
     {
         return new Thread($this->connection(), implode(':', $this->participant($user)), $conversation, directMessage: true, bot: $bot);

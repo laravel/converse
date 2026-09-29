@@ -31,6 +31,7 @@ class WebTurnFactory
         protected ConversationStore $conversations,
     ) {}
 
+    /** @internal */
     public function make(
         Bot $bot,
         Message|Command $event,

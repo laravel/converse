@@ -70,17 +70,15 @@ class WebChatController
 
     protected function answers(WebChatRequest $request, Message|Command $event): bool
     {
-        $bot = $request->bot();
-
         if ($request->chat()->decisions() instanceof Decisions) {
-            return $bot instanceof AgentBot;
+            return $request->bot() instanceof AgentBot;
         }
 
-        if ($event instanceof Command || $bot instanceof AgentBot) {
+        if ($event instanceof Command) {
             return true;
         }
 
-        return $this->router->answers($bot, $event, $request->thread());
+        return $this->router->answers($request->bot(), $event, $request->thread());
     }
 
     protected function decisionsMatchPendingApprovals(WebChatRequest $request): bool
@@ -110,11 +108,11 @@ class WebChatController
 
         dispatch(new RunWebTurn(
             thread: $request->thread(),
+            event: $event,
             runId: $request->runId(),
             input: $request->chatInput(),
             participant: $request->participant(),
             timeout: $options->runTimeoutSeconds(),
-            messageId: $request->messageId(),
             conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
             userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
         ))->afterResponse($options->runsTurnsAfterResponse());

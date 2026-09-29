@@ -9,6 +9,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
+use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
@@ -29,11 +31,11 @@ class RunWebTurn implements ShouldQueue
      */
     public function __construct(
         protected Thread $thread,
+        protected Message|Command $event,
         protected string $runId,
         protected array $input,
         protected Authenticatable $participant,
         public int $timeout,
-        protected ?string $messageId = null,
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,
     ) {
@@ -65,15 +67,11 @@ class RunWebTurn implements ShouldQueue
 
     protected function turn(BotRegistrar $registrar, WebTurnFactory $factory): Turn
     {
-        $bot = $registrar->get($this->bot());
-        $driver = $registrar->webConnection($this->bot(), $this->thread->connection());
-        $chat = AgentUserInteraction::chat($this->input);
-
         return $factory->make(
-            bot: $bot,
-            event: $driver->event($bot, $this->thread, $chat, $this->participant, $this->messageId),
+            bot: $registrar->get($this->bot()),
+            event: $this->event,
             thread: $this->thread,
-            input: $chat,
+            input: AgentUserInteraction::chat($this->input),
             participant: $this->participant,
             runId: $this->runId,
             conversationId: $this->conversationId,

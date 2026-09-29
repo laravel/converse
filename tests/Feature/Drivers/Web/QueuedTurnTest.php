@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\AgentException;
@@ -16,6 +17,7 @@ use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     Queue::fake();
@@ -141,6 +143,7 @@ it('ends a queued run with an error once the worker gives up on building its tur
 
     $job = new RunWebTurn(
         thread: webThread(bot: 'helper'),
+        event: new Message(thread: webThread(bot: 'helper'), text: 'hi', user: new User('7'), sentAt: new DateTimeImmutable, isDirectMessage: true, id: 'm1'),
         runId: 'run-1',
         input: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]],
         participant: new GenericUser(['id' => 7]),

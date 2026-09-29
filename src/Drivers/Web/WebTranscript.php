@@ -34,6 +34,8 @@ class WebTranscript
     ) {}
 
     /**
+     * @internal
+     *
      * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>}
      */
     public function state(Thread $thread): array
@@ -57,6 +59,8 @@ class WebTranscript
     }
 
     /**
+     * @internal
+     *
      * @return list<array<string, mixed>>
      */
     public function snapshot(Thread $thread, string $runId): array
@@ -70,6 +74,7 @@ class WebTranscript
         ];
     }
 
+    /** @internal */
     public function newestUserMessageId(Thread $thread): ?string
     {
         if (! $this->isAgentThread($thread)) {
@@ -86,6 +91,8 @@ class WebTranscript
     }
 
     /**
+     * @internal
+     *
      * @return list<string>|null
      */
     public function pendingApprovalIds(Thread $thread): ?array
@@ -100,6 +107,8 @@ class WebTranscript
     }
 
     /**
+     * @internal
+     *
      * @return list<PendingApproval>|null
      */
     public function pendingApprovals(Thread $thread): ?array

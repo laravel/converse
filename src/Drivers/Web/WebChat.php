@@ -99,24 +99,24 @@ class WebChat
         $channel = $driver->thread($user, null, $bot->name());
 
         if (! $bot instanceof AgentBot) {
-            return $this->currentHandlerThreadId($bot, $channel);
+            return $this->currentHandlerThreadId($channel);
         }
 
-        return $this->currentAgentThreadId($bot, $channel);
+        return $this->currentAgentThreadId($channel);
     }
 
-    protected function currentHandlerThreadId(Bot $bot, Thread $channel): ?string
+    protected function currentHandlerThreadId(Thread $channel): ?string
     {
         $newest = $this->conversations->messages($channel, 1)->first();
 
         return $newest?->thread()->id();
     }
 
-    protected function currentAgentThreadId(Bot $bot, Thread $channel): ?string
+    protected function currentAgentThreadId(Thread $channel): ?string
     {
         $threads = collect($this->conversations->agentConversations($channel))
             ->keys()
-            ->merge(Arr::wrap($this->currentHandlerThreadId($bot, $channel)))
+            ->merge(Arr::wrap($this->currentHandlerThreadId($channel)))
             ->map(fn (int|string $id): Thread => $channel->withId((string) $id))
             ->all();
 
