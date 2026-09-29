@@ -58,7 +58,7 @@ class AgentRunner
 
         if (($delivery = $this->delivery($thread, $messages)) !== null) {
             $thread->send(Markdown::make($delivery));
-            $this->conversations->forgetMeta($thread, 'agent_delivery');
+            $this->conversations->forgetMeta($thread, AgentDelivery::META_KEY);
 
             return;
         }
@@ -278,16 +278,9 @@ class AgentRunner
      */
     protected function delivery(Thread $thread, Collection $messages): ?string
     {
-        $delivery = data_get($this->conversations->meta($thread), 'agent_delivery');
+        $delivery = AgentDelivery::fromMeta(data_get($this->conversations->meta($thread), AgentDelivery::META_KEY));
 
-        if (! is_array($delivery)
-            || ! is_array($delivery['messages'] ?? null)
-            || ! is_string($delivery['text'] ?? null)
-            || $delivery['messages'] !== $this->messageKeys($messages)) {
-            return null;
-        }
-
-        return $delivery['text'];
+        return $delivery?->matches($this->messageKeys($messages)) ? $delivery->text() : null;
     }
 
     /**
@@ -329,10 +322,7 @@ class AgentRunner
             $remember($response, $text);
 
             if (trim($text) !== '') {
-                $this->conversations->putMeta($thread, 'agent_delivery', [
-                    'messages' => $this->messageKeys($messages),
-                    'text' => $text,
-                ]);
+                $this->conversations->putMeta($thread, AgentDelivery::META_KEY, new AgentDelivery($this->messageKeys($messages), $text)->toArray());
             }
         };
     }

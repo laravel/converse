@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Laravel\Converse\Ai\AgentDelivery;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
@@ -241,6 +242,6 @@ it('replays a remembered delivery instead of running the agent twice', function 
         ->and(MemoryAgent::$started)->toBe(1)
         ->and($this->converse->sent())->toHaveCount(2)
         ->and((string) $this->converse->sent()[1]['content'])->toBe('Remembered')
-        ->and(app(ConversationStore::class)->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
+        ->and(app(ConversationStore::class)->meta($thread->withBot('support')))->not->toHaveKey(AgentDelivery::META_KEY)
         ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
 });
