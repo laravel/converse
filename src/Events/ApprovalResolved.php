@@ -15,6 +15,7 @@ class ApprovalResolved
      */
     public function __construct(
         protected Thread $thread,
+        protected Approval $approval,
         protected SentMessage $request,
         protected array $decisions,
     ) {}
@@ -22,6 +23,11 @@ class ApprovalResolved
     public function thread(): Thread
     {
         return $this->thread;
+    }
+
+    public function approval(): Approval
+    {
+        return $this->approval;
     }
 
     public function request(): SentMessage

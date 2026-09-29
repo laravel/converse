@@ -104,12 +104,12 @@ class AgentRunner
         );
     }
 
-    public function handleApproval(AgentBot $bot, Action $action, Thread $thread): void
+    public function resolveApprovalAction(AgentBot $bot, Action $action, Thread $thread): void
     {
         $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === Approval::APPROVE_ACTION);
     }
 
-    public function handleApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
+    public function resolveApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
     {
         $approved = Approval::decisionFromReply($message->text());
 
@@ -128,7 +128,7 @@ class AgentRunner
         return true;
     }
 
-    public function handlesApproval(Action $action): bool
+    public function isApprovalAction(Action $action): bool
     {
         return in_array($action->actionId(), [Approval::APPROVE_ACTION, Approval::REJECT_ACTION], true);
     }
@@ -152,7 +152,7 @@ class AgentRunner
             return;
         }
 
-        $decisions = array_fill_keys($continuation->approvalIds()->all(), $approved);
+        $decisions = $continuation->approval()->decisions($approved);
 
         $agent->continue($continuation->conversationId(), as: $continuation->participant());
 
@@ -175,7 +175,7 @@ class AgentRunner
             throw $throwable;
         }
 
-        $thread->resolveApproval($continuation->card(), $decisions);
+        $thread->resolveApproval($continuation->approval(), $continuation->card(), $decisions);
 
         if (! $delivered && ! $approved) {
             $this->acknowledgeRejection($thread, $completed);
@@ -360,15 +360,17 @@ class AgentRunner
 
         $token = Str::random(40);
 
-        $card = $thread->requestApproval(new Approval(
+        $approval = new Approval(
             $token,
-            $response->pendingApprovals->map(fn (PendingApproval $approval): ApprovalTool => new ApprovalTool(
-                $approval->id,
-                $approval->tool,
-                $approval->arguments,
-                $approval->reason,
+            $response->pendingApprovals->map(fn (PendingApproval $pending): ApprovalTool => new ApprovalTool(
+                $pending->id,
+                $pending->tool,
+                $pending->arguments,
+                $pending->reason,
             )),
-        ));
+        );
+
+        $card = $thread->requestApproval($approval);
 
         $this->coordinator->putApproval($token, new ApprovalContinuation(
             $bot->name(),
@@ -376,7 +378,7 @@ class AgentRunner
             $message->isScheduled() ? null : $message->user()->id(),
             $message,
             $response->conversationId,
-            $response->pendingApprovals->pluck('id')->values(),
+            $approval,
             $card,
             $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
         ));
@@ -475,7 +477,7 @@ class AgentRunner
             /** @var AgentBot $bot */
             $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
 
-            $toolset = $bot->toolset();
+            $toolset = $bot->tools();
 
             return [
                 ...$declared,

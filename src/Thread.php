@@ -163,7 +163,7 @@ class Thread implements Arrayable, JsonSerializable, Stringable
 
     public function driver(): Driver
     {
-        return Container::getInstance()->make(BotRegistrar::class)->driverFor($this->bot, $this->connection);
+        return Container::getInstance()->make(BotRegistrar::class)->connection($this->connection, $this->bot);
     }
 
     public function platform(): string
@@ -206,9 +206,9 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     /**
      * @param  array<string, bool>  $decisions
      */
-    public function resolveApproval(SentMessage $request, array $decisions): SentMessage
+    public function resolveApproval(Approval $approval, SentMessage $request, array $decisions): SentMessage
     {
-        return Container::getInstance()->make(ResolveApprovalAction::class)->handle($this, $request, $decisions);
+        return Container::getInstance()->make(ResolveApprovalAction::class)->handle($this, $approval, $request, $decisions);
     }
 
     public function hasSent(string $messageId): bool

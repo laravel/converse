@@ -81,14 +81,14 @@ class DestinationResolver
 
     protected function find(Bot $bot, string $connection, string $name): ?Channel
     {
-        $driver = $this->registrar->driverFor($bot->name(), $connection);
+        $driver = $this->registrar->connection($connection, $bot->name());
 
         return $driver instanceof SupportsFindChannels ? $driver->findChannel($name) : null;
     }
 
     protected function findUser(Bot $bot, string $connection, string $username): ?User
     {
-        $driver = $this->registrar->driverFor($bot->name(), $connection);
+        $driver = $this->registrar->connection($connection, $bot->name());
 
         if (! $driver instanceof SupportsFindUsers) {
             throw UnsupportedCapabilityException::for($connection, Capability::FindUser);

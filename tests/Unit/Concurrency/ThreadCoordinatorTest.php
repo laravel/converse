@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\SentMessage;
@@ -67,7 +69,7 @@ it('binds approval continuations and consumes them once', function (): void {
         'U1',
         new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
-        collect(['approval-one']),
+        new Approval('secret', [new ApprovalTool('approval-one', 'refund', [])]),
         new SentMessage($thread, 'M1'),
     );
     $coordination->putApproval('secret', $continuation);
@@ -95,7 +97,7 @@ it('coordinates threads when processing values arrive from the environment as st
         'U1',
         new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
-        collect(['approval-one']),
+        new Approval('secret', [new ApprovalTool('approval-one', 'refund', [])]),
         new SentMessage($thread, 'M1'),
     );
 

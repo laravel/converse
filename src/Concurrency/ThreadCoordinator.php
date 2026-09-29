@@ -137,10 +137,7 @@ class ThreadCoordinator
             $cacheKey = $this->cacheKey('approval', $token);
             $continuation = $this->store()->get($cacheKey);
 
-            if (! $continuation instanceof ApprovalContinuation
-                || $continuation->bot() !== $thread->bot()
-                || $continuation->threadId() !== $thread->encode()
-                || ($continuation->user() !== null && $continuation->user() !== $user)) {
+            if (! $continuation instanceof ApprovalContinuation || ! $continuation->belongsTo($thread, $user)) {
                 return null;
             }
 

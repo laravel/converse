@@ -133,7 +133,7 @@ it('accepts multiple drivers and answers direct messages with one complete messa
 it('runs the agent on mentions without subscribing the thread when opted out', function (): void {
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    Converse::agent('support', SupportAgent::class)->connection('telegram')->unsubscribeMentions();
+    Converse::agent('support', SupportAgent::class)->connection('telegram')->subscribeToMentions(false);
 
     Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
 

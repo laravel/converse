@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
@@ -346,7 +348,7 @@ it('rejects expired approvals at consumption time', function (): void {
         'U1',
         new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable),
         'conversation-one',
-        collect(['approval-one']),
+        new Approval('secret', [new ApprovalTool('approval-one', 'refund', [])]),
         new SentMessage($this->thread, 'M1'),
     );
 

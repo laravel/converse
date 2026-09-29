@@ -61,8 +61,7 @@ it('renders tables as a native table preceded by the caption', function (): void
         ->withHeaders(['Name', 'Status', 'Amount'])
         ->row(['Alice', 'Paid', '$100'])
         ->row(['Bob', 'Pending', '$75'])
-        ->withCaption('Invoices')
-        ->withPageSize(10));
+        ->withCaption('Invoices'));
 
     $blocks = BlockKitRenderer::render($card)['blocks'];
 

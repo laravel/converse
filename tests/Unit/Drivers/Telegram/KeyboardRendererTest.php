@@ -37,8 +37,7 @@ it('renders tables as HTML in rich messages', function (): void {
         ->withHeaders(['Name', 'Status', 'Amount'])
         ->row(['Alice', 'Paid', '$100'])
         ->row(['Bob', 'Pending', '$75'])
-        ->withCaption('Invoices')
-        ->withPageSize(10));
+        ->withCaption('Invoices'));
 
     expect(RichMessageRenderer::render($card)['rich_message']['html'])
         ->toContain('<table bordered>', '<th>Name</th>', '<td>Alice</td>');
@@ -95,6 +94,10 @@ it('rejects callback data beyond the Telegram byte limit', function (): void {
         Select::make(str_repeat('p', 60))->option('High', 'high'),
     )));
 })->throws(InvalidCardException::class, 'exceeds the 64 byte callback data limit');
+
+it('rejects an action ID containing the callback separator', function (): void {
+    KeyboardRenderer::render(Card::make('Priority')->withChildren(Actions::make(Button::make('approve|now')->withLabel('Approve'))));
+})->throws(InvalidCardException::class, 'may not contain [|]');
 
 it('protects code spans from inline emphasis', function (string $text, string $expected): void {
     expect(KeyboardRenderer::render(Card::make()->withChildren(Text::make($text)))['text'])->toBe($expected);

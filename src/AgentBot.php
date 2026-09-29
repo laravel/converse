@@ -76,9 +76,9 @@ class AgentBot extends Bot
         return $this->schedules;
     }
 
-    public function unsubscribeMentions(): static
+    public function subscribeToMentions(bool $subscribe = true): static
     {
-        $this->subscribeToMentions = false;
+        $this->subscribeToMentions = $subscribe;
 
         return $this;
     }
@@ -88,7 +88,7 @@ class AgentBot extends Bot
         return $this->subscribeToMentions;
     }
 
-    public function toolset(): Toolset
+    public function tools(): Toolset
     {
         return Toolset::from($this->tools);
     }
