@@ -9,12 +9,14 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class RadioSelect extends Select
 {
+    public const int MAX_RADIO_OPTIONS = 10;
+
     public function validate(): void
     {
         parent::validate();
 
-        if ($this->options->count() > 10) {
-            throw new InvalidCardException('Portable radio selects support at most 10 options.');
+        if ($this->options->count() > static::MAX_RADIO_OPTIONS) {
+            throw new InvalidCardException('Portable radio selects support at most '.static::MAX_RADIO_OPTIONS.' options.');
         }
     }
 

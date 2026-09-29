@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Cards;
 
 use Illuminate\Support\Str;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 /** @phpstan-consistent-constructor */
@@ -18,7 +19,7 @@ class Button implements ActionElement
 
     protected ?string $callbackUrl = null;
 
-    protected string $style = 'default';
+    protected ButtonStyle $style = ButtonStyle::Default;
 
     protected bool $once = false;
 
@@ -58,7 +59,7 @@ class Button implements ActionElement
         return $this->callbackUrl;
     }
 
-    public function style(): string
+    public function style(): ButtonStyle
     {
         return $this->style;
     }
@@ -112,15 +113,15 @@ class Button implements ActionElement
 
     public function primary(): static
     {
-        return $this->withStyle('primary');
+        return $this->withStyle(ButtonStyle::Primary);
     }
 
     public function danger(): static
     {
-        return $this->withStyle('danger');
+        return $this->withStyle(ButtonStyle::Danger);
     }
 
-    protected function withStyle(string $style): static
+    protected function withStyle(ButtonStyle $style): static
     {
         $button = clone $this;
         $button->style = $style;
@@ -153,10 +154,6 @@ class Button implements ActionElement
 
         if ($this->url !== null && $this->callbackUrl !== null) {
             throw new InvalidCardException('A portable card button cannot open a URL and deliver an action callback.');
-        }
-
-        if (! in_array($this->style, ['default', 'primary', 'danger'], true)) {
-            throw new InvalidCardException("Unsupported portable card action style [{$this->style}].");
         }
     }
 

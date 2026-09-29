@@ -10,6 +10,8 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Fields implements CardElement
 {
+    public const int MAX_FIELDS = 25;
+
     /** @var Collection<int, Field> */
     protected Collection $children;
 
@@ -37,8 +39,8 @@ class Fields implements CardElement
 
     public function validate(): void
     {
-        if ($this->children->isEmpty() || $this->children->count() > 25) {
-            throw new InvalidCardException('Portable card field groups require between 1 and 25 fields.');
+        if ($this->children->isEmpty() || $this->children->count() > static::MAX_FIELDS) {
+            throw new InvalidCardException('Portable card field groups require between 1 and '.static::MAX_FIELDS.' fields.');
         }
 
         $this->children->each->validate();

@@ -16,6 +16,7 @@ use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -87,11 +88,11 @@ it('hydrates every element into a portable card', function (): void {
         ->and($approve->id())->toBe('approve')
         ->and($approve->label())->toBe('Approve')
         ->and($approve->value())->toBe('1042')
-        ->and($approve->style())->toBe('primary')
+        ->and($approve->style())->toBe(ButtonStyle::Primary)
         ->and($approve->isOnce())->toBeTrue()
         ->and($reject->label())->toBe('Reject')
         ->and($reject->value())->toBeNull()
-        ->and($reject->style())->toBe('danger')
+        ->and($reject->style())->toBe(ButtonStyle::Danger)
         ->and($reject->isOnce())->toBeFalse()
         ->and($link)->toBeInstanceOf(LinkButton::class)
         ->and($link->url())->toBe('https://example.com/orders/1042')

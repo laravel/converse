@@ -74,13 +74,9 @@ class Channel implements Arrayable, JsonSerializable, Stringable
         return once(function (): static {
             $channel = $this->resolver instanceof Closure ? ($this->resolver)() : null;
 
-            if ($channel instanceof static) {
-                $this->name ??= $channel->name;
-                $this->isDirectMessage ??= $channel->isDirectMessage;
-                $this->memberCount ??= $channel->memberCount;
-            }
-
-            return $this;
+            return $channel instanceof static
+                ? new static($this->id, $this->name ?? $channel->name, $this->isDirectMessage ?? $channel->isDirectMessage, $this->memberCount ?? $channel->memberCount)
+                : $this;
         });
     }
 }

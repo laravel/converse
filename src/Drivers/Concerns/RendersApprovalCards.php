@@ -63,7 +63,7 @@ trait RendersApprovalCards
             $fields[] = Field::make((string) $name, $this->approvalArgument($value));
         }
 
-        return Fields::make(...array_slice($fields, 0, 25));
+        return Fields::make(...array_slice($fields, 0, Fields::MAX_FIELDS));
     }
 
     protected function approvalArgument(mixed $value): string
