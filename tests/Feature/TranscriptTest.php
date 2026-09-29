@@ -20,7 +20,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Facades\Converse;
@@ -47,8 +47,8 @@ beforeEach(function (): void {
 });
 
 afterEach(function (): void {
-    ConverseManager::useThreadModel(ThreadModel::class);
-    ConverseManager::useMessageModel(MessageModel::class);
+    DatabaseConversationStore::useThreadModel(ThreadModel::class);
+    DatabaseConversationStore::useMessageModel(MessageModel::class);
 });
 
 it('persists inbound messages', function (): void {
@@ -57,7 +57,7 @@ it('persists inbound messages', function (): void {
     $row = MessageModel::query()->sole();
 
     expect($this->handled)->toBe(['Hello'])
-        ->and($row->getAttribute('role'))->toBe('user')
+        ->and($row->role)->toBe(MessageRole::User)
         ->and($row->getAttribute('external_id'))->toBe('10')
         ->and($row->getAttribute('text'))->toBe('Hello')
         ->and($row->getAttribute('external_user')['id'])->toBe('U1')
@@ -130,7 +130,7 @@ it('records commands in the transcript', function (): void {
     $row = MessageModel::query()->sole();
 
     expect($row->getAttribute('text'))->toBe('/start hello')
-        ->and($row->getAttribute('role'))->toBe('user')
+        ->and($row->role)->toBe(MessageRole::User)
         ->and($row->status)->toBe(MessageStatus::Completed);
 });
 
@@ -167,7 +167,7 @@ it('records outbound messages', function (): void {
 
     $row = MessageModel::query()->sole();
 
-    expect($row->getAttribute('role'))->toBe('bot')
+    expect($row->role)->toBe(MessageRole::Bot)
         ->and($row->getAttribute('text'))->toBe('Hi there')
         ->and($row->getAttribute('external_user')['is_self'])->toBeTrue()
         ->and($row->status)->toBe(MessageStatus::Completed)
@@ -381,8 +381,8 @@ it('uses the configured storage connection for transcript models', function (): 
 });
 
 it('stores rows through swapped custom models', function (): void {
-    ConverseManager::useThreadModel(TranscriptTestThread::class);
-    ConverseManager::useMessageModel(TranscriptTestMessage::class);
+    DatabaseConversationStore::useThreadModel(TranscriptTestThread::class);
+    DatabaseConversationStore::useMessageModel(TranscriptTestMessage::class);
 
     Converse::incoming('demo', new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable, isDirectMessage: true, id: '10'));
 

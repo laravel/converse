@@ -33,7 +33,7 @@ it('rejects an agent class on a classic bot', function (): void {
 
 it('rejects an agent closure on a classic bot', function (): void {
     Converse::bot('support', fn (): SupportAgent => new SupportAgent);
-})->throws(InvalidBotException::class, 'may not register an agent');
+})->throws(TypeError::class);
 
 it('prefers a catch-all message handler over the agent', function (): void {
     $handled = false;

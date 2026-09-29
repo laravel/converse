@@ -10,6 +10,10 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Table implements CardElement
 {
+    public const int MAX_COLUMNS = 20;
+
+    public const int MAX_ROWS = 100;
+
     /** @var array<int, string> */
     protected array $headers = [];
 
@@ -83,8 +87,8 @@ class Table implements CardElement
     {
         $columns = count($this->headers);
 
-        if ($columns === 0 || $columns > 20 || $this->rows->count() > 100 || in_array('', $this->headers, true)) {
-            throw new InvalidCardException('Portable tables require between 1 and 20 non-empty headers and at most 100 rows.');
+        if ($columns === 0 || $columns > static::MAX_COLUMNS || $this->rows->count() > static::MAX_ROWS || in_array('', $this->headers, true)) {
+            throw new InvalidCardException('Portable tables require between 1 and '.static::MAX_COLUMNS.' non-empty headers and at most '.static::MAX_ROWS.' rows.');
         }
 
         if ($this->rows->contains(fn (array $row): bool => count($row) !== $columns)) {

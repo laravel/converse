@@ -13,16 +13,17 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\Casts\AsAttachment;
 use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
-use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
+use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\User;
 
 /**
  * @property int $id
  * @property int $thread_id
- * @property string $role
+ * @property MessageRole $role
  * @property MessageType $type
  * @property string|null $external_id
  * @property array<string, mixed>|null $external_user
@@ -58,6 +59,7 @@ class Message extends Model
             'type' => MessageType::class,
             'external_sent_at' => UtcMicrosecondTimestamp::class,
             'external_edited_at' => UtcMicrosecondTimestamp::class,
+            'role' => MessageRole::class,
             'status' => MessageStatus::class,
         ];
     }
@@ -67,7 +69,7 @@ class Message extends Model
      */
     public function thread(): BelongsTo
     {
-        return $this->belongsTo(ConverseManager::threadModel(), 'thread_id');
+        return $this->belongsTo(DatabaseConversationStore::threadModel(), 'thread_id');
     }
 
     public function toEvent(): MessageEvent

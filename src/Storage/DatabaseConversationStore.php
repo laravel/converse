@@ -21,7 +21,7 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Enums\ThreadType;
@@ -33,6 +33,36 @@ use Laravel\Converse\User;
 
 class DatabaseConversationStore implements ConversationStore
 {
+    /** @var class-string<ThreadModel> */
+    protected static string $threadModel = ThreadModel::class;
+
+    /** @var class-string<MessageModel> */
+    protected static string $messageModel = MessageModel::class;
+
+    /** @return class-string<ThreadModel> */
+    public static function threadModel(): string
+    {
+        return static::$threadModel;
+    }
+
+    /** @param  class-string<ThreadModel>  $model */
+    public static function useThreadModel(string $model): void
+    {
+        static::$threadModel = $model;
+    }
+
+    /** @return class-string<MessageModel> */
+    public static function messageModel(): string
+    {
+        return static::$messageModel;
+    }
+
+    /** @param  class-string<MessageModel>  $model */
+    public static function useMessageModel(string $model): void
+    {
+        static::$messageModel = $model;
+    }
+
     protected const int MAX_PENDING = 50;
 
     public function __construct(
@@ -55,7 +85,7 @@ class DatabaseConversationStore implements ConversationStore
 
     public function isSubscribed(Thread $thread): bool
     {
-        return ConverseManager::threadModel()::query()
+        return static::threadModel()::query()
             ->where(Arr::except($this->threadAttributes($thread), 'bot'))
             ->whereIn('bot', array_unique([$thread->bot() ?? '', '']))
             ->whereNotNull('subscribed_at')
@@ -68,13 +98,13 @@ class DatabaseConversationStore implements ConversationStore
             return false;
         }
 
-        $threadRow = ConverseManager::threadModel()::query()
+        $threadRow = static::threadModel()::query()
             ->where($this->threadAttributes($thread->forChannel()))
             ->first();
 
         return $threadRow instanceof ThreadModel && $threadRow->messages()
             ->where('external_id', $thread->id())
-            ->where('role', 'bot')
+            ->where('role', MessageRole::Bot)
             ->exists();
     }
 
@@ -158,7 +188,7 @@ class DatabaseConversationStore implements ConversationStore
             }
         }
 
-        if ($row->role === 'bot' || ! $message->isEdited()) {
+        if ($row->role === MessageRole::Bot || ! $message->isEdited()) {
             return false;
         }
 
@@ -186,7 +216,7 @@ class DatabaseConversationStore implements ConversationStore
 
         try {
             $threadRow->messages()->create([
-                'role' => 'user',
+                'role' => MessageRole::User,
                 'external_id' => $command->eventId(),
                 'external_user' => $command->user()->toArray(),
                 'text' => trim('/'.$command->command().' '.$command->text()),
@@ -214,7 +244,7 @@ class DatabaseConversationStore implements ConversationStore
             }
 
             $threadRow->messages()->create([
-                'role' => 'bot',
+                'role' => MessageRole::Bot,
                 'external_id' => $sent->id() === '' ? null : $sent->id(),
                 'external_user' => new User(id: '', name: $sent->thread()->bot(), isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
@@ -265,11 +295,11 @@ class DatabaseConversationStore implements ConversationStore
             return false;
         }
 
-        return ConverseManager::messageModel()::query()
+        return static::messageModel()::query()
             ->withTrashed()
             ->whereIn('thread_id', $threadRows->keys()->all())
             ->where('external_id', $messageId)
-            ->where('role', 'bot')
+            ->where('role', MessageRole::Bot)
             ->exists();
     }
 
@@ -357,7 +387,7 @@ class DatabaseConversationStore implements ConversationStore
             return;
         }
 
-        ConverseManager::messageModel()::query()
+        static::messageModel()::query()
             ->withTrashed()
             ->whereKey($message->storageId())
             ->where('status', MessageStatus::Pending)
@@ -380,7 +410,7 @@ class DatabaseConversationStore implements ConversationStore
             return LazyCollection::empty();
         }
 
-        $query = ConverseManager::messageModel()::query()->whereIn('thread_id', array_keys($threadRows));
+        $query = static::messageModel()::query()->whereIn('thread_id', array_keys($threadRows));
 
         if ($cursor !== null && $cursor !== '') {
             $seek = (clone $query)->withTrashed()->where('external_id', $cursor)->value('id');
@@ -405,7 +435,7 @@ class DatabaseConversationStore implements ConversationStore
     {
         $attributes = $this->threadAttributes($thread);
 
-        $query = ConverseManager::threadModel()::query();
+        $query = static::threadModel()::query();
 
         $directMessage ??= $thread->isDirectMessage() ? true : null;
 
@@ -439,7 +469,7 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function threadRows(Thread $thread): Collection
     {
-        return ConverseManager::threadModel()::query()
+        return static::threadModel()::query()
             ->where('bot', $thread->bot() ?? '')
             ->where('connection', $thread->connection())
             ->when(
@@ -490,7 +520,7 @@ class DatabaseConversationStore implements ConversationStore
     protected function userMessageAttributes(Message $message): array
     {
         return [
-            'role' => 'user',
+            'role' => MessageRole::User,
             'external_id' => $message->id(),
             'external_user' => $message->user()->toArray(),
             'text' => $message->text(),

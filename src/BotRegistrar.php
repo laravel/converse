@@ -34,9 +34,9 @@ class BotRegistrar
     }
 
     /**
-     * @param  class-string|Closure  ...$handlers
+     * @param  class-string  ...$handlers
      */
-    public function bot(string $name, string|Closure ...$handlers): Bot
+    public function bot(string $name, string ...$handlers): Bot
     {
         $bot = $this->bots->get($name);
 

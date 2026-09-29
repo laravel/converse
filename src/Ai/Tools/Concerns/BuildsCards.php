@@ -22,6 +22,7 @@ use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 trait BuildsCards
@@ -43,7 +44,7 @@ trait BuildsCards
             'label' => $schema->string()->description('Visible label for button and link_button, optional heading for selects.')->nullable()->required(),
             'value' => $schema->string()->description('Button only. Returned to you as the action value when clicked.')->nullable()->required(),
             'url' => $schema->string()->description('link_button only. Absolute http(s) URL to open.')->nullable()->required(),
-            'style' => $schema->string()->enum(['default', 'primary', 'danger'])->description('Button only.')->nullable()->required(),
+            'style' => $schema->string()->enum(array_column(ButtonStyle::cases(), 'value'))->description('Button only.')->nullable()->required(),
             'once' => $schema->boolean()->description('Button only. Disable the button after its first click.')->nullable()->required(),
             'placeholder' => $schema->string()->description('select and radio_select only.')->nullable()->required(),
             'options' => $schema->array()->items($option)->description('select and radio_select only. The chosen option value is returned to you as the action value.')->nullable()->required(),
@@ -224,10 +225,10 @@ trait BuildsCards
             $button = $button->withValue($value);
         }
 
-        $button = match ($definition['style'] ?? 'default') {
-            'primary' => $button->primary(),
-            'danger' => $button->danger(),
-            default => $button,
+        $button = match (ButtonStyle::tryFrom((string) ($definition['style'] ?? '')) ?? ButtonStyle::Default) {
+            ButtonStyle::Primary => $button->primary(),
+            ButtonStyle::Danger => $button->danger(),
+            ButtonStyle::Default => $button,
         };
 
         return $button->once(($definition['once'] ?? false) === true);

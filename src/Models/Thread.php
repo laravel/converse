@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\StagingDirectory;
-use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\ThreadType;
+use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Thread as ConverseThread;
 
 /**
@@ -58,7 +58,7 @@ class Thread extends Model
      */
     public function messages(): HasMany
     {
-        return $this->hasMany(ConverseManager::messageModel(), 'thread_id');
+        return $this->hasMany(DatabaseConversationStore::messageModel(), 'thread_id');
     }
 
     /**

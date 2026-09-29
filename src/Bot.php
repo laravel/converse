@@ -49,18 +49,19 @@ class Bot
     protected array $middleware = [];
 
     /**
-     * @param  class-string|Closure  ...$handlers
+     * @param  class-string  ...$handlers
      */
-    public function __construct(protected string $name, string|Closure ...$handlers)
+    public function __construct(protected string $name, string ...$handlers)
     {
         $this->connections = collect();
-        $this->handlers = collect($handlers)->values();
+        $this->handlers = collect();
 
         foreach ($handlers as $handler) {
-            if ($handler instanceof Closure || is_subclass_of($handler, Agent::class)) {
+            if (is_subclass_of($handler, Agent::class)) {
                 throw InvalidBotException::agentHandler($name);
             }
 
+            $this->handlers->push($handler);
             $this->registerHandler($handler);
         }
     }
