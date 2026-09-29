@@ -98,9 +98,9 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
             return ['', ''];
         }
 
-        $length = strcspn($text, " \t");
+        [$command, $arguments] = $this->splitCommand($text);
 
-        return [Str::ltrim(substr($text, 0, $length), '/'), Str::trim(substr($text, $length))];
+        return [Str::ltrim($command, '/'), Str::trim($arguments)];
     }
 
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage

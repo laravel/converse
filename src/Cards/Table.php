@@ -18,8 +18,6 @@ class Table implements CardElement
 
     protected ?string $caption = null;
 
-    protected ?int $pageSize = null;
-
     public function __construct()
     {
         $this->rows = collect();
@@ -45,11 +43,6 @@ class Table implements CardElement
     public function caption(): ?string
     {
         return $this->caption;
-    }
-
-    public function pageSize(): ?int
-    {
-        return $this->pageSize;
     }
 
     /** @param  array<int, string>  $headers */
@@ -78,14 +71,6 @@ class Table implements CardElement
         return $table;
     }
 
-    public function withPageSize(int $pageSize): static
-    {
-        $table = clone $this;
-        $table->pageSize = $pageSize;
-
-        return $table;
-    }
-
     public function fallbackText(): string
     {
         return $this->rows()
@@ -106,8 +91,8 @@ class Table implements CardElement
             throw new InvalidCardException('Every portable table row must match the header column count.');
         }
 
-        if ($this->caption === '' || ($this->pageSize !== null && $this->pageSize < 1)) {
-            throw new InvalidCardException('Portable table captions must not be empty and page size must be positive.');
+        if ($this->caption === '') {
+            throw new InvalidCardException('Portable table captions must not be empty.');
         }
     }
 

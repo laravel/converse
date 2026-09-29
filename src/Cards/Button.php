@@ -135,8 +135,8 @@ class Button implements ActionElement
 
     public function validate(): void
     {
-        if ($this->id === '' || str_contains($this->id, '|')) {
-            throw new InvalidCardException('A portable card action ID must not be empty and may not contain [|].');
+        if ($this->id === '') {
+            throw new InvalidCardException('A portable card action ID must not be empty.');
         }
 
         if ($this->label === '') {

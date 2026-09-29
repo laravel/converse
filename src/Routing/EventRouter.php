@@ -101,13 +101,13 @@ class EventRouter
 
     protected function resolvesApproval(AgentBot $bot, BotEvent $event, Thread $thread): bool
     {
-        if ($event instanceof Action && $this->agents->handlesApproval($event)) {
-            $this->agents->handleApproval($bot, $event, $thread);
+        if ($event instanceof Action && $this->agents->isApprovalAction($event)) {
+            $this->agents->resolveApprovalAction($bot, $event, $thread);
 
             return true;
         }
 
-        return $event instanceof Message && $this->agents->handleApprovalReply($bot, $event, $thread);
+        return $event instanceof Message && $this->agents->resolveApprovalReply($bot, $event, $thread);
     }
 
     /** @phpstan-assert-if-true Action|Message $event */

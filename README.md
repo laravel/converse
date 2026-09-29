@@ -764,12 +764,12 @@ Converse::agent('support', SupportAgent::class)
     ->connection('slack', 'telegram');
 ```
 
-The agent responds to mentions, direct messages, and messages in subscribed threads. While the agent works, Converse streams the platform's typing indicator, including the name of each tool the agent runs. By default, the bot automatically follows any thread it is mentioned in. You may opt out using the `unsubscribeMentions` method:
+The agent responds to mentions, direct messages, and messages in subscribed threads. While the agent works, Converse streams the platform's typing indicator, including the name of each tool the agent runs. By default, the bot automatically follows any thread it is mentioned in. You may opt out using the `unsubscribeFromMentions` method:
 
 ```php
 Converse::agent('support', SupportAgent::class)
     ->connection('slack')
-    ->unsubscribeMentions();
+    ->unsubscribeFromMentions();
 ```
 
 You may also resolve the agent per message using a closure, which receives the triggering `Message` and its `Thread`:
@@ -975,7 +975,7 @@ $approval = new Approval(Str::random(40), [new ApprovalTool('refund-1', 'refund'
 
 $request = $thread->requestApproval($approval);
 
-$thread->resolveApproval($request, $approval->decisions(approved: true));
+$thread->resolveApproval($approval, $request, $approval->decisions(approved: true));
 ```
 
 ### Steering

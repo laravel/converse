@@ -119,7 +119,7 @@ class CallbackRegistry
 
     protected function key(string $token): string
     {
-        return 'laravel_converse:callback:'.hash('sha256', $token);
+        return $this->coordinator->cacheKey('callback', $token);
     }
 
     protected function cache(): Repository

@@ -599,16 +599,6 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         return [Str::ltrim(Str::before($command, '@'), '/'), Str::trim($arguments)];
     }
 
-    /**
-     * @return array{0: string, 1: string}
-     */
-    protected function splitCommand(string $text): array
-    {
-        $length = strcspn($text, " \t\n\r\0\x0B");
-
-        return [substr($text, 0, $length), substr($text, $length)];
-    }
-
     protected function isPrivateChat(mixed $chat): bool
     {
         return data_get($chat, 'type') === 'private';
@@ -655,7 +645,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         $token = $this->token('bot_token');
 
         try {
-            $response = Http::timeout(30)
+            $response = Http::timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
                 ->asJson()
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $params)

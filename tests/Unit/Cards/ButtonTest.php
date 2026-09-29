@@ -7,11 +7,7 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('rejects an empty action ID', function (): void {
     Button::make('');
-})->throws(InvalidCardException::class, 'must not be empty and may not contain [|]');
-
-it('rejects an action ID containing the callback separator', function (): void {
-    Button::make('approve|now');
-})->throws(InvalidCardException::class, 'may not contain [|]');
+})->throws(InvalidCardException::class, 'must not be empty');
 
 it('rejects an empty label', function (): void {
     Button::make('approve')->withLabel('')->validate();

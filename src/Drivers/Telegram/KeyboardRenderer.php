@@ -168,6 +168,10 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
 
     protected static function callback(string $id, ?string $value): string
     {
+        if (str_contains($id, '|')) {
+            throw new InvalidCardException("Telegram card action [{$id}] may not contain [|].");
+        }
+
         $callback = $id.($value === null ? '' : '|'.$value);
 
         if (strlen($callback) > 64) {

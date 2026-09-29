@@ -26,6 +26,8 @@ abstract class Driver implements DriverContract
 
     protected const int DOWNLOAD_CHUNK_BYTES = 8192;
 
+    protected const int API_TIMEOUT = 30;
+
     protected ?CurlHandler $handler = null;
 
     /**
@@ -150,5 +152,15 @@ abstract class Driver implements DriverContract
         }
 
         return $contents;
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    protected function splitCommand(string $text): array
+    {
+        $length = strcspn($text, " \t\n\r\0\x0B");
+
+        return [substr($text, 0, $length), substr($text, $length)];
     }
 }

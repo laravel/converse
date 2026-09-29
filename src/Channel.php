@@ -17,10 +17,10 @@ class Channel implements Arrayable, JsonSerializable, Stringable
      */
     public function __construct(
         protected string $id,
-        protected ?string $name,
-        protected ?bool $isDirectMessage,
-        protected ?int $memberCount,
-        protected ?Closure $resolver,
+        protected ?string $name = null,
+        protected ?bool $isDirectMessage = null,
+        protected ?int $memberCount = null,
+        protected ?Closure $resolver = null,
     ) {}
 
     public function id(): string

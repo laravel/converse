@@ -91,8 +91,8 @@ class Select implements ActionElement
 
     protected function validateId(): void
     {
-        if ($this->id === '' || str_contains($this->id, '|')) {
-            throw new InvalidCardException('A portable select ID must not be empty and may not contain [|].');
+        if ($this->id === '') {
+            throw new InvalidCardException('A portable select ID must not be empty.');
         }
     }
 

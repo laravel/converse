@@ -55,19 +55,19 @@ it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 
     expect($bot->getConnections()->all())->toBe(['slack', 'telegram'])
-        ->and(Converse::driverFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
+        ->and(Converse::connection('telegram', 'everywhere'))->toBeInstanceOf(TelegramDriver::class);
 });
 
 it('rejects connections the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
-    Converse::driverFor('slack-only', 'telegram');
+    Converse::connection('telegram', 'slack-only');
 })->throws(InvalidBotException::class, 'not bound to the [telegram] connection');
 
 it('does not declare unknown bots while resolving their connections', function (): void {
     $registrar = app(BotRegistrar::class);
 
-    expect(fn () => $registrar->driverFor('missing', 'telegram'))
+    expect(fn () => $registrar->connection('telegram', 'missing'))
         ->toThrow(BotNotRegisteredException::class, 'Bot [missing] is not registered.')
         ->and($registrar->has('missing'))->toBeFalse();
 });

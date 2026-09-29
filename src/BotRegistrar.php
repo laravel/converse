@@ -92,18 +92,13 @@ class BotRegistrar
         return Toolset::everything();
     }
 
-    public function connection(string $name): Driver
-    {
-        return $this->fake ?? $this->manager->instance($name);
-    }
-
-    public function driverFor(?string $bot, string $connection): Driver
+    public function connection(string $name, ?string $bot = null): Driver
     {
         if ($bot !== null) {
-            $this->get($bot)->ensureHasConnection($connection);
+            $this->get($bot)->ensureHasConnection($name);
         }
 
-        return $this->connection($connection);
+        return $this->fake ?? $this->manager->instance($name);
     }
 
     public function extend(string $driver, Closure $callback): void
@@ -118,7 +113,7 @@ class BotRegistrar
 
     public function directMessage(string $connection, User|string $recipient, ?string $bot = null): Thread
     {
-        $driver = $this->driverFor($bot, $connection);
+        $driver = $this->connection($connection, $bot);
 
         if (! $driver instanceof SupportsOpenDirectMessages) {
             throw UnsupportedCapabilityException::for($connection, Capability::OpenDirectMessage);
@@ -126,13 +121,8 @@ class BotRegistrar
 
         $user = $recipient instanceof User ? $recipient : new User($recipient);
         $resolved = $driver->openDirectMessage($user->id());
-        $thread = new Thread($connection, $resolved->channel()->id(), $resolved->id(), $user, directMessage: true, bot: $bot);
 
-        if ($driver instanceof ConverseFake) {
-            $driver->recordDirectMessage($thread, $user->id());
-        }
-
-        return $thread;
+        return new Thread($connection, $resolved->channel()->id(), $resolved->id(), $user, directMessage: true, bot: $bot);
     }
 
     public function incoming(string $bot, BotEvent $event): void

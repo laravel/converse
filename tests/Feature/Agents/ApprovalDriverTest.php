@@ -77,7 +77,7 @@ it('exposes approvals to handlers through the thread', function (): void {
     $approval = new Approval('token', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]);
 
     $request = $thread->requestApproval($approval);
-    $thread->resolveApproval($request, $approval->decisions(true));
+    $thread->resolveApproval($approval, $request, $approval->decisions(true));
 
     expect($request->id())->toBe('approval-token')
         ->and(ApprovalDriver::$approvals[0]->toArray())->toBe([
@@ -99,7 +99,8 @@ it('dispatches approval events for a driver that renders its own approval', func
 
     Converse::incoming('support', new Action(thread: $this->thread, actionId: Approval::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
-    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->decisions() === ['tool-1' => false]
+    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->approval()->token() === $token
+        && $event->decisions() === ['tool-1' => false]
         && ! $event->isApproved());
 });
 

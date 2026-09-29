@@ -728,7 +728,6 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             name: isset($found['name']) ? (string) $found['name'] : null,
             isDirectMessage: (bool) ($found['is_im'] ?? false),
             memberCount: isset($found['num_members']) ? (int) $found['num_members'] : null,
-            resolver: null,
         );
     }
 
@@ -851,6 +850,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
     protected function api(string $method, array $params, bool $asForm = false): array
     {
         $request = Http::withToken($this->token('bot_token'))
+            ->timeout(static::API_TIMEOUT)
             ->setHandler($this->handler());
 
         $response = ($asForm ? $request->asForm() : $request->asJson())

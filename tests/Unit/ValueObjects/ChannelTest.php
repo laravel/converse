@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Laravel\Converse\Channel;
 
 it('serializes to an array and to JSON', function (): void {
-    $channel = new Channel('C123', 'general', null, null, null);
+    $channel = new Channel('C123', 'general');
 
     expect($channel->toArray())->toBe([
         'id' => 'C123',
@@ -16,7 +16,7 @@ it('serializes to an array and to JSON', function (): void {
 });
 
 it('leaves everything the platform did not report unresolved', function (): void {
-    $channel = new Channel('C123', null, null, null, null);
+    $channel = new Channel('C123');
 
     expect($channel->name())->toBeNull()
         ->and($channel->isDirectMessage())->toBeNull()
@@ -24,5 +24,5 @@ it('leaves everything the platform did not report unresolved', function (): void
 });
 
 it('casts to the channel identifier', function (): void {
-    expect((string) new Channel('C123', null, null, null, null))->toBe('C123');
+    expect((string) new Channel('C123'))->toBe('C123');
 });

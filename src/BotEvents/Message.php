@@ -133,11 +133,13 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->others;
     }
 
+    /** @internal */
     public function storageId(): ?int
     {
         return $this->storageId;
     }
 
+    /** @internal */
     public function withStorageId(?int $storageId): static
     {
         $message = clone $this;

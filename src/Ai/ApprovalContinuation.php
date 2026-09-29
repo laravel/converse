@@ -4,20 +4,17 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Ai;
 
-use Illuminate\Support\Collection;
+use Laravel\Converse\Approval;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\SentMessage;
 
 class ApprovalContinuation
 {
-    /**
-     * @param  Collection<int, string>  $approvalIds
-     */
     public function __construct(
         protected ?string $user,
         protected Message $message,
         protected string $conversationId,
-        protected Collection $approvalIds,
+        protected Approval $approval,
         protected SentMessage $card,
         protected ?AgentParticipant $participant = null,
     ) {}
@@ -37,12 +34,9 @@ class ApprovalContinuation
         return $this->conversationId;
     }
 
-    /**
-     * @return Collection<int, string>
-     */
-    public function approvalIds(): Collection
+    public function approval(): Approval
     {
-        return $this->approvalIds;
+        return $this->approval;
     }
 
     public function card(): SentMessage

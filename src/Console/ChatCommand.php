@@ -52,7 +52,7 @@ class ChatCommand extends Command
         }
 
         try {
-            $driver = $registrar->driverFor($bot, $connection);
+            $driver = $registrar->connection($connection, $bot);
         } catch (ConverseException $converseException) {
             $this->components->error($converseException->getMessage());
 
