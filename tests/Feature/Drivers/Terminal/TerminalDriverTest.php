@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Request;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -10,6 +9,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Enums\Capability;
@@ -47,8 +47,8 @@ it('resolves the terminal connection shipped with the package', function (): voi
         ->and(terminalDriver()->connection())->toBe('terminal');
 });
 
-it('never verifies an inbound webhook request', function (): void {
-    expect(terminalDriver()->verify(Request::create('/converse/support/terminal', 'POST')))->toBeFalse();
+it('never receives webhooks', function (): void {
+    expect(terminalDriver())->not->toBeInstanceOf(ReceivesWebhooks::class);
 });
 
 it('turns typed text into a direct message event', function (): void {

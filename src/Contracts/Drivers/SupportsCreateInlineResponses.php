@@ -7,7 +7,7 @@ namespace Laravel\Converse\Contracts\Drivers;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-interface SupportsCreateInlineResponses extends Driver
+interface SupportsCreateInlineResponses extends ReceivesWebhooks
 {
     public function createInlineResponse(Request $request): ?Response;
 }
