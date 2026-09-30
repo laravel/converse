@@ -159,8 +159,10 @@ it('stops paginating Slack thread history at the message ceiling', function (): 
 it('remembers a Slack profile lookup that resolved nothing', function (): void {
     Http::fake(['slack.com/api/users.info' => Http::response(['ok' => false, 'error' => 'user_not_found'], 200)]);
 
-    expect($this->driver->getUser('U404'))->toBeNull()
-        ->and($this->driver->getUser('U404'))->toBeNull();
+    $thread = new Thread('slack', 'C123');
+
+    expect($thread->getUser('U404'))->toBeNull()
+        ->and($thread->getUser('U404'))->toBeNull();
 
     Http::assertSentCount(1);
 });

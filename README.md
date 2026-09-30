@@ -1052,7 +1052,7 @@ use Laravel\Converse\Attachments\AttachmentDownloader;
 
 public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
 {
-    return app(AttachmentDownloader::class)->fetch($attachment->url(), [], $maxBytes, $timeout);
+    return app(AttachmentDownloader::class)->fetch((string) $attachment->url(), [], $maxBytes, $timeout);
 }
 ```
 
