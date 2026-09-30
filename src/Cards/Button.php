@@ -15,8 +15,6 @@ class Button implements ActionElement
 
     protected ?string $value = null;
 
-    protected ?string $url = null;
-
     protected ?string $callbackUrl = null;
 
     protected ButtonStyle $style = ButtonStyle::Default;
@@ -49,11 +47,6 @@ class Button implements ActionElement
         return $this->value;
     }
 
-    public function url(): ?string
-    {
-        return $this->url;
-    }
-
     public function callbackUrl(): ?string
     {
         return $this->callbackUrl;
@@ -81,15 +74,6 @@ class Button implements ActionElement
     {
         $button = clone $this;
         $button->value = (string) $value;
-
-        return $button;
-    }
-
-    public function withUrl(string $url): static
-    {
-        $button = clone $this;
-        $button->url = $url;
-        $button->validate();
 
         return $button;
     }
@@ -144,16 +128,8 @@ class Button implements ActionElement
             throw new InvalidCardException('A portable card action label must not be empty.');
         }
 
-        if ($this->url !== null && ! Str::startsWith($this->url, ['http://', 'https://'])) {
-            throw new InvalidCardException("A portable card action URL [{$this->url}] must start with [http://] or [https://].");
-        }
-
         if ($this->callbackUrl !== null && ! Str::startsWith($this->callbackUrl, 'https://')) {
             throw new InvalidCardException('A portable card callback URL must be an absolute HTTPS URL.');
-        }
-
-        if ($this->url !== null && $this->callbackUrl !== null) {
-            throw new InvalidCardException('A portable card button cannot open a URL and deliver an action callback.');
         }
     }
 

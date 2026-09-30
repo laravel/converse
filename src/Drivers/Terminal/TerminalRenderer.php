@@ -132,7 +132,7 @@ class TerminalRenderer implements ActionRenderer, CardRenderer
     /** @return Collection<int, TerminalAction> */
     public function renderButton(Button $button): Collection
     {
-        return collect([new TerminalAction($button->label(), $button->id(), $button->value(), $button->url())]);
+        return collect([new TerminalAction($button->label(), $button->id(), $button->value())]);
     }
 
     /** @return Collection<int, TerminalAction> */
