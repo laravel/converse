@@ -60,7 +60,7 @@ it('describes another user seen in the active thread by id', function (): void {
     $thread = new Thread('fake', 'C1', 'T1');
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');
 
-    Converse::incoming('demo', new Message($thread, 'Hi', new User('U7'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    Converse::incoming('demo', Message::make($thread, 'Hi', new User('U7'), new DateTimeImmutable)->withDirectMessage()->withId('1'));
 
     app(ThreadContext::class)->for($thread, function (): void {
         expect(json_decode(new GetUser()->handle(new Request(['user_id' => 'U7'])), true))->toBe([

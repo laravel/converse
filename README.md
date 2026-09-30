@@ -1058,13 +1058,12 @@ use Laravel\Converse\User;
 test('the bot replies to a mention', function () {
     $fake = Converse::fake();
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         thread: new Thread('slack', 'C0123456789'),
         text: 'Hello @support',
         user: new User('U0000001', name: 'Jane'),
         sentAt: new DateTimeImmutable,
-        isMention: true,
-    ));
+    )->withMention());
 
     $fake->assertSent('Hello, Jane!');
 });

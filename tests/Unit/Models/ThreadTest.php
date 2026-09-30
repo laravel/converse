@@ -18,14 +18,12 @@ beforeEach(function (): void {
 
 function storedThread(Thread $thread, bool $directMessage = false, string $bot = 'demo'): ThreadModel
 {
-    app(ConversationStore::class)->queueUserMessage(new Message(
+    app(ConversationStore::class)->queueUserMessage(Message::make(
         thread: $thread->withBot($bot),
         text: 'Hello',
         user: new User('U1', 'Uma', 'uma'),
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'),
-        isDirectMessage: $directMessage,
-        id: '10',
-    ));
+    )->withDirectMessage($directMessage)->withId('10'));
 
     return ThreadModel::query()->sole();
 }

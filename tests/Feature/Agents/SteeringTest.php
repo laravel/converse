@@ -28,26 +28,22 @@ it('steers an in-flight run when a queued message arrives', function (): void {
     Converse::agent('support', SteerAgent::class)->connection('telegram');
 
     SteerAgent::$midStream = function () use ($thread): void {
-        Converse::incoming('support', new Message(
+        Converse::incoming('support', Message::make(
             $thread,
             'actually, cancel that',
             new User('U1'),
             new DateTimeImmutable,
-            isDirectMessage: true,
-            id: 'M2',
-        ));
+        )->withDirectMessage()->withId('M2'));
 
         usleep(1_050_000);
     };
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         $thread,
         'delete the deployment',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: 'M1',
-    ));
+    )->withDirectMessage()->withId('M1'));
 
     expect(SteerAgent::$prompts)->toHaveCount(2)
         ->and(SteerAgent::$prompts[0])->toContain('delete the deployment')
@@ -66,24 +62,20 @@ it('ignores a duplicate delivery of the message a run is answering', function ()
     Converse::agent('support', SteerAgent::class)->connection('telegram');
 
     SteerAgent::$midStream = function () use ($thread): void {
-        Converse::incoming('support', new Message(
+        Converse::incoming('support', Message::make(
             $thread,
             'deploy it',
             new User('U1'),
             new DateTimeImmutable,
-            isDirectMessage: true,
-            id: 'M1',
-        ));
+        )->withDirectMessage()->withId('M1'));
     };
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         $thread,
         'deploy it',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: 'M1',
-    ));
+    )->withDirectMessage()->withId('M1'));
 
     expect(SteerAgent::$prompts)->toHaveCount(1)
         ->and(SteerAgent::$prompts[0])->toContain("<content>\ndeploy it\n</content>")
@@ -99,27 +91,23 @@ it('keeps the agent conversation when a steer lands after the run', function ():
         if (! $arrived) {
             $arrived = true;
 
-            Converse::incoming('support', new Message(
+            Converse::incoming('support', Message::make(
                 $thread,
                 'and hurry',
                 new User('U1'),
                 new DateTimeImmutable,
-                isDirectMessage: true,
-                id: 'M2',
-            ));
+            )->withDirectMessage()->withId('M2'));
         }
 
         return new MemoryAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         $thread,
         'ship it',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: 'M1',
-    ));
+    )->withDirectMessage()->withId('M1'));
 
     expect(MemoryAgent::$started)->toBe(1)
         ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
@@ -133,20 +121,18 @@ it('answers a burst of rapid messages once', function (): void {
 
     Converse::agent('support', function () use ($thread, &$next): SteerAgent {
         if ($next <= 8) {
-            Converse::incoming('support', new Message(
+            Converse::incoming('support', Message::make(
                 $thread,
                 (string) $next,
                 new User('U1'),
                 new DateTimeImmutable,
-                isDirectMessage: true,
-                id: 'M'.$next++,
-            ));
+            )->withDirectMessage()->withId('M'.$next++));
         }
 
         return new SteerAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($thread, '1', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
+    Converse::incoming('support', Message::make($thread, '1', new User('U1'), new DateTimeImmutable)->withDirectMessage()->withId('M1'));
 
     $this->converse->assertSent('Part done');
 

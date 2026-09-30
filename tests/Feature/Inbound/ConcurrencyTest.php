@@ -43,7 +43,7 @@ beforeEach(function (): void {
 
 function queued(Thread $thread, string $text, string $id): Message
 {
-    return new Message($thread, $text, new User('1'), new DateTimeImmutable, isDirectMessage: true, id: $id);
+    return Message::make($thread, $text, new User('1'), new DateTimeImmutable)->withDirectMessage()->withId($id);
 }
 
 function turn(string $bot, Thread $thread): void
@@ -84,14 +84,12 @@ it('collects a batch in send order when workers append out of order', function (
     $sent = ['First' => '1700000000.000100', 'Second' => '1700000000.000200', 'Third' => '1700000000.000300'];
 
     foreach (['Second', 'Third', 'First'] as $text) {
-        $this->manager->dispatch($this->bot, new Message(
+        $this->manager->dispatch($this->bot, Message::make(
             $this->thread,
             $text,
             new User('1'),
             sentAt: DateTimeImmutable::createFromFormat('U.u', $sent[$text]),
-            isDirectMessage: true,
-            id: $sent[$text],
-        ));
+        )->withDirectMessage()->withId($sent[$text]));
     }
 
     turn('demo', $this->thread);
@@ -311,23 +309,19 @@ it('stops waiting once a thread nobody stops typing on hits the settle limit', f
 it('does not lose a user message batched behind an echo of the bot own message', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->dispatch($this->bot, new Message(
+    $this->manager->dispatch($this->bot, Message::make(
         $this->thread,
         'Where are we?',
         new User('1'),
         sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000100'),
-        isDirectMessage: true,
-        id: '1700000000.000100',
-    ));
+    )->withDirectMessage()->withId('1700000000.000100'));
 
-    $this->manager->dispatch($this->bot, new Message(
+    $this->manager->dispatch($this->bot, Message::make(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
         sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
-        isDirectMessage: true,
-        id: '1700000000.000200',
-    ));
+    )->withDirectMessage()->withId('1700000000.000200'));
 
     turn('demo', $this->thread);
 
@@ -337,23 +331,19 @@ it('does not lose a user message batched behind an echo of the bot own message',
 it('never stores an echo of the bot own message as a user message', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->dispatch($this->bot, new Message(
+    $this->manager->dispatch($this->bot, Message::make(
         $this->thread,
         'Where are we?',
         new User('1'),
         sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000100'),
-        isDirectMessage: true,
-        id: '1700000000.000100',
-    ));
+    )->withDirectMessage()->withId('1700000000.000100'));
 
-    $this->manager->dispatch($this->bot, new Message(
+    $this->manager->dispatch($this->bot, Message::make(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
         sentAt: DateTimeImmutable::createFromFormat('U.u', '1700000000.000200'),
-        isDirectMessage: true,
-        id: '1700000000.000200',
-    ));
+    )->withDirectMessage()->withId('1700000000.000200'));
 
     turn('demo', $this->thread);
 
@@ -368,14 +358,12 @@ it('does not steer an agent run with an echo of the bot own message', function (
 
     $this->manager->dispatch($bot, queued($this->thread, 'Where are we?', '1'));
 
-    $this->manager->dispatch($bot, new Message(
+    $this->manager->dispatch($bot, Message::make(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: '2',
-    ));
+    )->withDirectMessage()->withId('2'));
 
     expect(app(ThreadCoordinator::class)->isSteered($this->thread->withBot('assistant')))->toBeFalse();
 });
@@ -499,15 +487,12 @@ it('redelivers a message whose text changed while the turn was running', functio
             return;
         }
 
-        app(ConversationStore::class)->storeUserMessage(new MessageUpdated(new Message(
+        app(ConversationStore::class)->storeUserMessage(new MessageUpdated(Message::make(
             $this->thread->withBot('demo'),
             'First, actually',
             new User('1'),
             new DateTimeImmutable,
-            isDirectMessage: true,
-            id: '1',
-            editedAt: new DateTimeImmutable,
-        )));
+        )->withDirectMessage()->withId('1')->withEditedAt(new DateTimeImmutable)));
     };
 
     $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
@@ -566,14 +551,12 @@ it('drops a deleted message from the batch without losing the rest', function ()
 it('never opens a turn for an echo of the bot own message', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
 
-    $this->manager->dispatch($this->bot, new Message(
+    $this->manager->dispatch($this->bot, Message::make(
         $this->thread,
         'Still thinking...',
         new User('B1', isBot: true, isSelf: true),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: '1',
-    ));
+    )->withDirectMessage()->withId('1'));
 
     Bus::assertNotDispatched(ProcessPendingMessages::class);
 
@@ -627,15 +610,12 @@ it('delivers an edit that landed before the turn with the new text', function ()
 
     $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
 
-    $this->manager->dispatch($this->bot, new MessageUpdated(new Message(
+    $this->manager->dispatch($this->bot, new MessageUpdated(Message::make(
         $this->thread,
         'First edited',
         new User('1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: '1',
-        editedAt: new DateTimeImmutable,
-    )));
+    )->withDirectMessage()->withId('1')->withEditedAt(new DateTimeImmutable)));
 
     turn('demo', $this->thread);
 

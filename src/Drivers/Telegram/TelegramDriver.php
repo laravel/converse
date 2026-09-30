@@ -108,18 +108,17 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
             return;
         }
 
-        yield new Message(
+        yield Message::make(
             thread: $thread,
             text: $text,
             user: $user,
             sentAt: $this->timestamp($message['date']),
-            isMention: $this->isMention($text),
-            isDirectMessage: $isDirectMessage,
-            id: $this->messageId($thread, (string) ($message['message_id'] ?? '')),
-            eventId: $eventId,
-            editedAt: isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null,
-            attachments: $this->attachments($message),
-        );
+        )->withMention($this->isMention($text))
+            ->withDirectMessage($isDirectMessage)
+            ->withId($this->messageId($thread, (string) ($message['message_id'] ?? '')))
+            ->withEventId($eventId)
+            ->withEditedAt(isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null)
+            ->withAttachments($this->attachments($message));
     }
 
     /**

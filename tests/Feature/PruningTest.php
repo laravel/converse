@@ -32,25 +32,22 @@ beforeEach(function (): void {
 
 function inboundText(): Message
 {
-    return new Message(test()->thread, 'Hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '10');
+    return Message::make(test()->thread, 'Hello', new User('U1'), new DateTimeImmutable)->withDirectMessage()->withId('10');
 }
 
 function inboundFile(string $id = 'F1', string $channel = 'C1'): Message
 {
-    $message = new Message(
+    $message = Message::make(
         thread: new Thread('fake', $channel, 'T1'),
         text: 'Here you go',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        isDirectMessage: true,
+    )->withDirectMessage()->withId($id)->withAttachments(collect([new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
         id: $id,
-        attachments: collect([new Attachment(
-            type: AttachmentType::Document,
-            mimeType: 'text/plain',
-            id: $id,
-            url: 'https://files.example.com/'.$id,
-        )]),
-    );
+        url: 'https://files.example.com/'.$id,
+    )]));
 
     $message = app(StageInboundAttachmentsAction::class)->handle(test()->fake, $message);
 
@@ -180,7 +177,7 @@ it('keeps an old thread whose last message is recent', function (): void {
 
     age(400);
 
-    Converse::incoming('demo', new Message($this->thread, 'Still here', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: '11'));
+    Converse::incoming('demo', Message::make($this->thread, 'Still here', new User('U1'), new DateTimeImmutable)->withDirectMessage()->withId('11'));
 
     prune();
 

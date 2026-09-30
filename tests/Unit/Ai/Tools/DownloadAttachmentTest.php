@@ -28,14 +28,12 @@ beforeEach(function (): void {
 
 function recordAttachment(Attachment $attachment, string $externalId = 'M1'): void
 {
-    $message = new Message(
+    $message = Message::make(
         thread: new Thread('fake', 'C1', 'T1'),
         text: '',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        id: $externalId,
-        attachments: collect([$attachment]),
-    );
+    )->withId($externalId)->withAttachments(collect([$attachment]));
 
     app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 }
@@ -114,14 +112,12 @@ it('reports a staged copy that has since left the disk', function (): void {
 it('never serves an attachment belonging to another thread', function (): void {
     Storage::disk('attachments')->put('converse/attachments/fake/ff/file.txt', 'other thread');
 
-    $message = new Message(
+    $message = Message::make(
         thread: new Thread('fake', 'C9', 'T9'),
         text: '',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        id: 'M9',
-        attachments: collect([toolAttachment('converse/attachments/fake/ff/file.txt', 'text/plain', 12, 'F9')]),
-    );
+    )->withId('M9')->withAttachments(collect([toolAttachment('converse/attachments/fake/ff/file.txt', 'text/plain', 12, 'F9')]));
 
     app(ConversationStore::class)->queueUserMessage($message->withThread($message->thread()->withBot('demo')));
 

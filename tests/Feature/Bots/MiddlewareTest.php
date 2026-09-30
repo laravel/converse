@@ -27,7 +27,7 @@ class OnlyAllowedUsers
 
 function middlewareMessage(string $user, string $text = 'hello'): Message
 {
-    return new Message(new Thread('telegram', 'C1', 'T1'), $text, new User($user), new DateTimeImmutable, isDirectMessage: true);
+    return Message::make(new Thread('telegram', 'C1', 'T1'), $text, new User($user), new DateTimeImmutable)->withDirectMessage();
 }
 
 beforeEach(function (): void {

@@ -18,23 +18,22 @@ beforeEach(function (): void {
 
 function attachmentTurn(string $text, string ...$names): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('telegram', 'C1', 'T1'),
         text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        attachments: collect($names)->map(function (string $name): Attachment {
-            Storage::disk('attachments')->put("converse/{$name}", 'bytes');
+    )->withAttachments(collect($names)->map(function (string $name): Attachment {
+        Storage::disk('attachments')->put("converse/{$name}", 'bytes');
 
-            return new Attachment(
-                type: AttachmentType::Document,
-                mimeType: 'application/pdf',
-                name: $name,
-                disk: 'attachments',
-                path: "converse/{$name}",
-            );
-        }),
-    );
+        return new Attachment(
+            type: AttachmentType::Document,
+            mimeType: 'application/pdf',
+            name: $name,
+            disk: 'attachments',
+            path: "converse/{$name}",
+        );
+    }));
 }
 
 it('keeps the newest attachments when a turn exceeds the cap', function (): void {

@@ -27,7 +27,7 @@ function pausedTurn(Thread $thread, ?string $user = 'U1'): ApprovalContinuation
 {
     return new ApprovalContinuation(
         $user,
-        new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
+        Message::make($thread, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
         new Approval('secret', [new ApprovalTool('approval-one', 'refund', [])]),
         new SentMessage($thread, 'M1'),

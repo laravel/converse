@@ -71,13 +71,12 @@ class ActionHandler implements HandlesActions
 
 function botMessage(array $overrides = []): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        isMention: $overrides['isMention'] ?? false,
-    );
+    )->withMention($overrides['isMention'] ?? false);
 }
 
 beforeEach(function (): void {
