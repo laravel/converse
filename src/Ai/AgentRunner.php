@@ -8,26 +8,19 @@ use Closure;
 use DateTimeImmutable;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
-use Laravel\Ai\Approvals\PendingApproval;
-use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsConcern;
 use Laravel\Ai\Contracts\Agent;
-use Laravel\Ai\Contracts\RemembersConversations;
-use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall;
-use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\AgentBot;
-use Laravel\Converse\Approval;
-use Laravel\Converse\ApprovalTool;
+use Laravel\Converse\Ai\Concerns\HandlesApprovals;
+use Laravel\Converse\Ai\Concerns\ResolvesAgents;
+use Laravel\Converse\Ai\Concerns\TracksDelivery;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
@@ -37,6 +30,10 @@ use Throwable;
 
 class AgentRunner
 {
+    use HandlesApprovals;
+    use ResolvesAgents;
+    use TracksDelivery;
+
     public const string SILENT = '<converse:nothing-to-report/>';
 
     public const string REJECTED = 'That tool request was rejected, so it was not run.';
@@ -103,35 +100,6 @@ class AgentRunner
         );
     }
 
-    public function resolveApprovalAction(AgentBot $bot, Action $action, Thread $thread): void
-    {
-        $this->decide($bot, $thread, $action->user(), (string) $action->value(), $action->actionId() === Approval::APPROVE_ACTION);
-    }
-
-    public function resolveApprovalReply(AgentBot $bot, Message $message, Thread $thread): bool
-    {
-        $approved = Approval::decisionFromReply($message->text());
-
-        if ($approved === null || $message->isScheduled()) {
-            return false;
-        }
-
-        $token = $this->conversations->pendingApproval($thread);
-
-        if ($token === null) {
-            return false;
-        }
-
-        $this->decide($bot, $thread, $message->user(), $token, $approved);
-
-        return true;
-    }
-
-    public function isApprovalAction(Action $action): bool
-    {
-        return in_array($action->actionId(), [Approval::APPROVE_ACTION, Approval::REJECT_ACTION], true);
-    }
-
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
         $continuation = $this->conversations->consumeApproval($thread, $token, $user->id());
@@ -184,15 +152,6 @@ class AgentRunner
     }
 
     /**
-     * @phpstan-assert-if-true RemembersConversations $agent
-     */
-    protected function remembersConversations(Agent $agent): bool
-    {
-        return $agent instanceof RemembersConversations
-            || in_array(RemembersConversationsConcern::class, class_uses_recursive($agent), true);
-    }
-
-    /**
      * @param  Collection<int, File>  $attachments
      * @param  Closure(): bool  $interrupted
      * @param  Closure(StreamedAgentResponse, string): void  $onCompleted
@@ -225,21 +184,6 @@ class AgentRunner
         }
     }
 
-    protected function agentFor(AgentBot $bot, Message $message, Thread $thread): Agent
-    {
-        $resolver = $bot->agentResolver();
-
-        $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
-            ? $this->container->call($resolver, ['message' => $message, 'thread' => $thread])
-            : $this->container->make($resolver));
-
-        if (! $agent instanceof Agent) {
-            throw new AgentException("Bot [{$bot->name()}] did not resolve a Laravel AI agent.");
-        }
-
-        return $this->withConverseTools($agent, $bot);
-    }
-
     /**
      * @param  iterable<int, mixed>  $stream
      * @param  Closure(): bool  $interrupted
@@ -270,120 +214,6 @@ class AgentRunner
         }
 
         return $text;
-    }
-
-    /**
-     * @param  Collection<int, Message>  $messages
-     */
-    protected function delivery(Thread $thread, Collection $messages): ?string
-    {
-        $delivery = data_get($this->conversations->meta($thread), 'agent_delivery');
-
-        if (! is_array($delivery)
-            || ! is_array($delivery['messages'] ?? null)
-            || ! is_string($delivery['text'] ?? null)
-            || $delivery['messages'] !== $this->messageKeys($messages)) {
-            return null;
-        }
-
-        return $delivery['text'];
-    }
-
-    /**
-     * @param  Collection<int, Message>  $messages
-     * @return array<int, string>
-     */
-    protected function messageKeys(Collection $messages): array
-    {
-        return $messages
-            ->map(fn (Message $message): string => $message->id() ?? "storage:{$message->storageId()}")
-            ->sort()
-            ->values()
-            ->all();
-    }
-
-    /**
-     * @return Closure(StreamedAgentResponse, string): void
-     */
-    protected function rememberConversation(Thread $thread, ?bool &$delivered = null): Closure
-    {
-        return function (StreamedAgentResponse $response, string $text) use ($thread, &$delivered): void {
-            $delivered = trim($text) !== '';
-
-            if ($response->conversationId !== null) {
-                $this->conversations->putAgentConversation($thread, $response->conversationId);
-            }
-        };
-    }
-
-    /**
-     * @param  Collection<int, Message>  $messages
-     * @return Closure(StreamedAgentResponse, string): void
-     */
-    protected function rememberDelivery(Thread $thread, Collection $messages): Closure
-    {
-        $remember = $this->rememberConversation($thread);
-
-        return function (StreamedAgentResponse $response, string $text) use ($remember, $thread, $messages): void {
-            $remember($response, $text);
-
-            if (trim($text) !== '') {
-                $this->conversations->putMeta($thread, 'agent_delivery', [
-                    'messages' => $this->messageKeys($messages),
-                    'text' => $text,
-                ]);
-            }
-        };
-    }
-
-    protected function acknowledgeRejection(Thread $thread, ?StreamedAgentResponse $completed): void
-    {
-        if ($completed instanceof StreamedAgentResponse && $completed->pendingApprovals->isNotEmpty()) {
-            return;
-        }
-
-        $thread->send(static::REJECTED);
-    }
-
-    protected function requestApproval(AgentBot $bot, Message $message, Thread $thread, ?StreamedAgentResponse $response): void
-    {
-        if (! $response instanceof StreamedAgentResponse || $response->pendingApprovals->isEmpty()) {
-            return;
-        }
-
-        if ($response->conversationId === null) {
-            $thread->send('Tool approval requires durable Laravel AI memory.');
-
-            return;
-        }
-
-        $token = Str::random(40);
-
-        $approval = new Approval(
-            $token,
-            $response->pendingApprovals->map(fn (PendingApproval $pending): ApprovalTool => new ApprovalTool(
-                $pending->id,
-                $pending->tool,
-                $pending->arguments,
-                $pending->reason,
-            )),
-        );
-
-        $card = $thread->requestApproval($approval);
-
-        $this->conversations->putApproval($thread, $token, new ApprovalContinuation(
-            $message->isScheduled() ? null : $message->user()->id(),
-            $message,
-            $response->conversationId,
-            $approval,
-            $card,
-            $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
-        ), $this->approvalSeconds());
-    }
-
-    protected function approvalSeconds(): int
-    {
-        return max(1, (int) config('converse.processing.approval_ttl'));
     }
 
     /**
@@ -447,46 +277,8 @@ class AgentRunner
         }
     }
 
-    protected function scheduledInstruction(): string
-    {
-        return implode("\n", [
-            '<scheduled_turn>',
-            'A schedule started this turn, so nobody is waiting on an answer.',
-            'When the prompt makes delivery conditional and there is nothing to report, reply with exactly '.static::SILENT.' and nothing else. That reply is never delivered.',
-            '</scheduled_turn>',
-        ]);
-    }
-
     protected function withoutSilence(string $text): string
     {
         return trim($text) === static::SILENT ? '' : $text;
-    }
-
-    protected function withConverseTools(Agent $agent, AgentBot $bot): Agent
-    {
-        if (! method_exists($agent, 'withTools')) {
-            return $agent;
-        }
-
-        $name = $bot->name();
-
-        $agent->withTools(static function (array $declared) use ($name): array {
-            $names = array_map(
-                ToolNameResolver::resolve(...),
-                array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
-            );
-
-            /** @var AgentBot $bot */
-            $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
-
-            $toolset = $bot->tools();
-
-            return [
-                ...$declared,
-                ...$toolset->reject(static fn (Tool $tool): bool => in_array(ToolNameResolver::resolve($tool), $names, true)),
-            ];
-        });
-
-        return $agent;
     }
 }
