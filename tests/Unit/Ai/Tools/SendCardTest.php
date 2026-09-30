@@ -110,25 +110,38 @@ it('attaches raw driver payloads decoded from JSON', function (): void {
     ($this->send)([
         'title' => 'Release notes',
         'elements' => [['type' => 'text', 'text' => 'Version 2.0 has shipped.']],
-        'raw_slack' => '{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*2.0*"}}]}',
-        'raw_telegram' => '{"text":"2.0 shipped"}',
+        'raw' => '{"slack":{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*2.0*"}}]},"telegram":{"text":"2.0 shipped"},"acme":{"text":"2.0"}}',
     ]);
 
     expect($this->fake->sent()[0]['content']->raw())->toBe([
         'slack' => ['blocks' => [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*2.0*']]]],
         'telegram' => ['text' => '2.0 shipped'],
+        'acme' => ['text' => '2.0'],
     ]);
 });
 
 it('reports invalid raw JSON instead of sending', function (): void {
     $result = ($this->send)([
         'elements' => [['type' => 'text', 'text' => 'Hello']],
-        'raw_slack' => '{"blocks": [',
+        'raw' => '{"slack": {"blocks": [',
     ]);
 
-    expect($result)->toStartWith('The card is invalid: The raw_slack payload is not valid JSON')
+    expect($result)->toStartWith('The card is invalid: The raw payload is not valid JSON')
         ->and($this->fake->sent())->toBeEmpty();
 });
+
+it('reports raw payloads that are not keyed by platform', function (string $raw, string $error): void {
+    $result = ($this->send)([
+        'elements' => [['type' => 'text', 'text' => 'Hello']],
+        'raw' => $raw,
+    ]);
+
+    expect($result)->toBe("The card is invalid: {$error}")
+        ->and($this->fake->sent())->toBeEmpty();
+})->with([
+    'list' => ['[{"blocks": []}]', 'The raw payload must be a JSON object keyed by platform.'],
+    'scalar payload' => ['{"slack": "blocks"}', 'The raw [slack] payload must be a JSON object.'],
+]);
 
 it('reports an invalid card instead of sending', function (): void {
     $result = ($this->send)([
