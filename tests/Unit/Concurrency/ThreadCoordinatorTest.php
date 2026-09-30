@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Ai\ApprovalStore;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Message;
@@ -72,11 +73,11 @@ it('binds approval continuations and consumes them once', function (): void {
         new Approval('secret', [new ApprovalTool('approval-one', 'refund', [])]),
         new SentMessage($thread, 'M1'),
     );
-    $coordination->putApproval('secret', $continuation);
+    app(ApprovalStore::class)->put('secret', $continuation);
 
-    expect($coordination->consumeApproval('secret', $thread->withBot('support'), 'U2'))->toBeNull()
-        ->and($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation)
-        ->and($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toBeNull();
+    expect(app(ApprovalStore::class)->consume('secret', $thread->withBot('support'), 'U2'))->toBeNull()
+        ->and(app(ApprovalStore::class)->consume('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation)
+        ->and(app(ApprovalStore::class)->consume('secret', $thread->withBot('support'), 'U1'))->toBeNull();
 });
 
 it('coordinates threads when processing values arrive from the environment as strings', function (): void {
@@ -101,10 +102,10 @@ it('coordinates threads when processing values arrive from the environment as st
         new SentMessage($thread, 'M1'),
     );
 
-    $coordination->withThreadLock($thread->withBot('support'), function () use ($coordination, $continuation, $thread): void {
-        $coordination->putApproval('secret', $continuation);
+    $coordination->withThreadLock($thread->withBot('support'), function () use ($continuation, $thread): void {
+        app(ApprovalStore::class)->put('secret', $continuation);
 
-        expect($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation);
+        expect(app(ApprovalStore::class)->consume('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation);
     });
 });
 
@@ -119,7 +120,7 @@ it('uses the configured cache store', function (): void {
 
     config()->set('converse.cache.store', 'array');
 
-    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeFalse();
+    expect(app(ThreadCoordinator::class)->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeFalse();
 });
 
 it('counts arrivals on a cache store that returns numerics as strings', function (): void {

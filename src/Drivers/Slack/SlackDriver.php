@@ -24,7 +24,6 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
@@ -817,29 +816,10 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, SupportsAddRea
 
     public function getUser(string $id): ?User
     {
-        $coordinator = Container::getInstance()->make(ThreadCoordinator::class);
-        $store = $coordinator->store();
-        $key = $coordinator->cacheKey('user-info', $this->connection(), $id);
-        $cached = $store->get($key);
-
-        if ($cached !== null) {
-            return is_array($cached) ? User::fromStoredArray($cached) : null;
-        }
-
         $result = rescue(fn (): array => $this->api('users.info', ['user' => $id], asForm: true), [], report: false);
         $user = (array) ($result['user'] ?? []);
 
-        if ($user === []) {
-            $store->put($key, false, 300);
-
-            return null;
-        }
-
-        $resolved = $this->member([...$user, 'id' => $user['id'] ?? $id]);
-
-        $store->put($key, $resolved->toArray(), 3600);
-
-        return $resolved;
+        return $user === [] ? null : $this->member([...$user, 'id' => $user['id'] ?? $id]);
     }
 
     /**

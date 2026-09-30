@@ -2,15 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
     config()->set('converse.connections.slack.bot_token', 'xoxb-test');
     config()->set('converse.connections.slack.webhook_secret', 'secret');
-
-    $this->driver = Converse::connection('slack');
 });
 
 it('fetches a user profile and caches it', function (): void {
@@ -22,15 +20,15 @@ it('fetches a user profile and caches it', function (): void {
         'profile' => ['display_name' => 'Jane', 'email' => 'jane@example.com'],
     ]])]);
 
-    $user = $this->driver->getUser('U123');
-    $coordinator = app(ThreadCoordinator::class);
+    $thread = new Thread('slack', 'C1');
+    $user = $thread->getUser('U123');
 
     expect($user->id())->toBe('U123')
         ->and($user->name())->toBe('Jane')
         ->and($user->username())->toBe('janedoe')
         ->and($user->isBot())->toBeFalse()
-        ->and($coordinator->store()->get($coordinator->cacheKey('user-info', 'slack', 'U123')))->not->toContain('jane@example.com')
-        ->and($this->driver->getUser('U123')->name())->toBe('Jane');
+        ->and(serialize(Cache::store()->getStore()))->not->toContain('jane@example.com')
+        ->and($thread->getUser('U123')->name())->toBe('Jane');
 
     Http::assertSentCount(1);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'users.info')
@@ -44,6 +42,8 @@ it('falls back to the real name and returns null for unknown users', function ()
             ->push(['ok' => false, 'error' => 'user_not_found']),
     ]);
 
-    expect($this->driver->getUser('U124')->name())->toBe('Sam Smith')
-        ->and($this->driver->getUser('U999'))->toBeNull();
+    $thread = new Thread('slack', 'C1');
+
+    expect($thread->getUser('U124')->name())->toBe('Sam Smith')
+        ->and($thread->getUser('U999'))->toBeNull();
 });

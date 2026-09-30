@@ -5,31 +5,27 @@ declare(strict_types=1);
 namespace Laravel\Converse\Concurrency;
 
 use Closure;
-use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
-use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Exceptions\UnsupportedCacheStoreException;
 use Laravel\Converse\Thread;
 
 class ThreadCoordinator
 {
-    public function __construct(protected Factory $cache) {}
+    use BuildsCacheKeys;
 
-    public function cacheKey(string $prefix, string ...$parts): string
-    {
-        return $this->key($prefix, null, ...$parts);
-    }
+    public function __construct(protected Repository $cache) {}
 
     public function wasProcessed(Thread $thread, string $eventId): bool
     {
-        return $this->store()->has($this->key('dedupe', $thread->bot(), $thread->connection(), $eventId));
+        return $this->cache->has($this->cacheKey('dedupe', $thread->bot(), $thread->connection(), $eventId));
     }
 
     public function markProcessed(Thread $thread, string $eventId): void
     {
-        $this->store()->put($this->key('dedupe', $thread->bot(), $thread->connection(), $eventId), true, $this->dedupeSeconds());
+        $this->cache->put($this->cacheKey('dedupe', $thread->bot(), $thread->connection(), $eventId), true, $this->dedupeSeconds());
     }
 
     protected function lock(Thread $thread): Lock
@@ -44,17 +40,17 @@ class ThreadCoordinator
 
     public function withConcurrencyLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->blocking($this->threadKey('concurrency-lock', $thread), $callback);
+        return $this->withLock($this->threadKey('concurrency-lock', $thread), $callback);
     }
 
     public function isScheduled(Thread $thread): bool
     {
-        return $this->store()->has($this->threadKey('scheduled', $thread));
+        return $this->cache->has($this->threadKey('scheduled', $thread));
     }
 
     public function markScheduled(Thread $thread, int $debounce): void
     {
-        $this->store()->put($this->threadKey('scheduled', $thread), $this->arrivals($thread), $this->coordinationSeconds($debounce));
+        $this->cache->put($this->threadKey('scheduled', $thread), $this->arrivals($thread), $this->coordinationSeconds($debounce));
     }
 
     public function scheduledArrivals(Thread $thread): ?int
@@ -64,7 +60,7 @@ class ThreadCoordinator
 
     public function markArrival(Thread $thread): void
     {
-        $this->store()->put($this->threadKey('arrival', $thread), $this->arrivals($thread) + 1, $this->coordinationSeconds());
+        $this->cache->put($this->threadKey('arrival', $thread), $this->arrivals($thread) + 1, $this->coordinationSeconds());
     }
 
     public function arrivals(Thread $thread): int
@@ -74,7 +70,7 @@ class ThreadCoordinator
 
     public function clearScheduled(Thread $thread): void
     {
-        $this->store()->forget($this->threadKey('scheduled', $thread));
+        $this->cache->forget($this->threadKey('scheduled', $thread));
     }
 
     public function failures(Thread $thread): int
@@ -86,93 +82,51 @@ class ThreadCoordinator
     {
         $failures = $this->failures($thread) + 1;
 
-        $this->store()->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds());
+        $this->cache->put($this->threadKey('failure', $thread), $failures, $this->coordinationSeconds());
 
         return $failures;
     }
 
     public function clearFailure(Thread $thread): void
     {
-        $this->store()->forget($this->threadKey('failure', $thread));
+        $this->cache->forget($this->threadKey('failure', $thread));
     }
 
     public function isSteered(Thread $thread): bool
     {
-        return $this->store()->has($this->threadKey('steer', $thread));
+        return $this->cache->has($this->threadKey('steer', $thread));
     }
 
     public function markSteered(Thread $thread): void
     {
-        $this->store()->put($this->threadKey('steer', $thread), true, $this->coordinationSeconds());
+        $this->cache->put($this->threadKey('steer', $thread), true, $this->coordinationSeconds());
     }
 
     public function clearSteered(Thread $thread): void
     {
-        $this->store()->forget($this->threadKey('steer', $thread));
+        $this->cache->forget($this->threadKey('steer', $thread));
     }
 
     public function withMetaLock(Thread $thread, Closure $callback): mixed
     {
-        return $this->blocking($this->threadKey('meta-lock', $thread), $callback);
-    }
-
-    public function putApproval(string $token, ApprovalContinuation $continuation): void
-    {
-        $seconds = (int) config('converse.processing.approval_ttl');
-
-        $this->store()->put($this->cacheKey('approval', $token), $continuation, $seconds);
-        $this->store()->put($this->pendingApprovalKey($continuation), $token, $seconds);
-    }
-
-    public function pendingApproval(Thread $thread): ?string
-    {
-        $token = $this->store()->get($this->threadKey('pending-approval', $thread));
-
-        return is_string($token) ? $token : null;
-    }
-
-    public function consumeApproval(string $token, Thread $thread, string $user): ?ApprovalContinuation
-    {
-        return $this->blocking($this->cacheKey('approval-lock', $token), function () use ($token, $thread, $user): ?ApprovalContinuation {
-            $cacheKey = $this->cacheKey('approval', $token);
-            $continuation = $this->store()->get($cacheKey);
-
-            if (! $continuation instanceof ApprovalContinuation || ! $continuation->belongsTo($thread, $user)) {
-                return null;
-            }
-
-            $this->store()->forget($cacheKey);
-            $this->store()->forget($this->pendingApprovalKey($continuation));
-
-            return $continuation;
-        });
+        return $this->withLock($this->threadKey('meta-lock', $thread), $callback);
     }
 
     protected function counter(string $key): ?int
     {
-        $count = $this->store()->get($key);
+        $count = $this->cache->get($key);
 
         return is_numeric($count) ? (int) $count : null;
     }
 
-    protected function blocking(string $key, Closure $callback): mixed
+    public function withLock(string $key, Closure $callback): mixed
     {
         return $this->lockProvider()->lock($key, $this->lockSeconds())->block($this->waitSeconds(), $callback);
     }
 
-    protected function pendingApprovalKey(ApprovalContinuation $continuation): string
-    {
-        return $this->key('pending-approval', $continuation->bot(), $continuation->threadId());
-    }
-
     protected function threadKey(string $prefix, Thread $thread): string
     {
-        return $this->key($prefix, $thread->bot(), $thread->encode());
-    }
-
-    protected function key(string $prefix, ?string $bot, string ...$parts): string
-    {
-        return "laravel_converse:{$prefix}:".hash('sha256', implode(':', array_map(rawurlencode(...), [$bot ?? '', ...$parts])));
+        return $this->cacheKey($prefix, $thread->bot(), $thread->encode());
     }
 
     protected function coordinationSeconds(int $debounce = 0): int
@@ -197,16 +151,11 @@ class ThreadCoordinator
 
     protected function lockProvider(): LockProvider
     {
-        $store = $this->store()->getStore();
+        $store = $this->cache->getStore();
         $name = config('converse.cache.store') ?? config()->string('cache.default');
 
         return $store instanceof LockProvider
             ? $store
             : throw new UnsupportedCacheStoreException("The [{$name}] cache store does not support locks.");
-    }
-
-    public function store(): Repository
-    {
-        return $this->cache->store(config('converse.cache.store'));
     }
 }

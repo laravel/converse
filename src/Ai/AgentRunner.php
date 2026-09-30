@@ -48,6 +48,7 @@ class AgentRunner
     public function __construct(
         protected Container $container,
         protected ThreadCoordinator $coordinator,
+        protected ApprovalStore $approvals,
         protected ConversationStore $conversations,
         protected ThreadContext $context,
     ) {}
@@ -117,7 +118,7 @@ class AgentRunner
             return false;
         }
 
-        $token = $this->coordinator->pendingApproval($thread);
+        $token = $this->approvals->pending($thread);
 
         if ($token === null) {
             return false;
@@ -135,7 +136,7 @@ class AgentRunner
 
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
-        $continuation = $this->coordinator->consumeApproval($token, $thread, $user->id());
+        $continuation = $this->approvals->consume($token, $thread, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
@@ -170,7 +171,7 @@ class AgentRunner
                 scheduled: $message->isScheduled(),
             ));
         } catch (Throwable $throwable) {
-            $this->coordinator->putApproval($token, $continuation);
+            $this->approvals->put($token, $continuation);
 
             throw $throwable;
         }
@@ -362,7 +363,7 @@ class AgentRunner
 
         $card = $thread->requestApproval($approval);
 
-        $this->coordinator->putApproval($token, new ApprovalContinuation(
+        $this->approvals->put($token, new ApprovalContinuation(
             $bot->name(),
             $message->thread()->encode(),
             $message->isScheduled() ? null : $message->user()->id(),
