@@ -24,16 +24,13 @@ class DestinationResolver
         protected ThreadCoordinator $coordinator,
     ) {}
 
-    public function thread(Bot $bot, Thread $destination): Thread
+    public function thread(Bot $bot, Destination $destination): Thread
     {
-        if (str_starts_with($destination->channel()->id(), '@')) {
-            return $this->directMessage($bot, $destination->connection(), $destination->channel()->id());
+        if ($destination->isUsername()) {
+            return $this->directMessage($bot, $destination->connection(), $destination->target());
         }
 
-        return $bot->thread(
-            $destination->connection(),
-            $this->channel($bot, $destination->connection(), $destination->channel()->id()),
-        );
+        return $bot->thread($destination->connection(), $this->channel($bot, $destination));
     }
 
     protected function directMessage(Bot $bot, string $connection, string $username): Thread
@@ -53,9 +50,11 @@ class DestinationResolver
         return $thread;
     }
 
-    protected function channel(Bot $bot, string $connection, string $channel): string
+    protected function channel(Bot $bot, Destination $destination): string
     {
-        if (! str_starts_with($channel, '#')) {
+        [$connection, $channel] = [$destination->connection(), $destination->target()];
+
+        if (! $destination->isChannelName()) {
             return $channel;
         }
 
