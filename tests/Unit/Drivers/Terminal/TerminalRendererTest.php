@@ -128,12 +128,6 @@ it('collects buttons, link buttons, and select options in render order', functio
         ->and($actions->get(1)->url())->toBe('https://laravel.com/docs');
 });
 
-it('keeps the url of a button that opens a link', function (): void {
-    $card = Card::make()->add(Actions::make(Button::make('docs')->withLabel('Docs')->withUrl('https://laravel.com')));
-
-    expect(TerminalRenderer::actions($card)->first()->url())->toBe('https://laravel.com');
-});
-
 it('falls back to the card text when the card renders nothing', function (): void {
     expect(rendered(Card::make()->withFallback('Nothing to show')))->toBe("  Nothing to show\n");
 });
