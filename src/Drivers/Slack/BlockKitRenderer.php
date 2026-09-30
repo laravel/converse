@@ -154,7 +154,6 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             'type' => 'button',
             'action_id' => $button->id(),
             'text' => ['type' => 'plain_text', 'text' => $button->label(), 'emoji' => true],
-            ...($button->url() === null ? [] : ['url' => $button->url()]),
             ...($button->value() === null ? [] : ['value' => $button->value()]),
             ...($button->style() === ButtonStyle::Default ? [] : ['style' => $button->style()->value]),
         ];

@@ -697,7 +697,11 @@ Button::make('approve-refund')
     ->withCallbackUrl('https://example.com/webhooks/refunds');
 ```
 
-A button may open a URL or deliver a callback, but not both.
+To open a URL instead, use a `LinkButton`:
+
+```php
+LinkButton::make('View the order', 'https://example.com/orders/1042');
+```
 
 ### Raw Platform Payloads
 

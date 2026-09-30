@@ -145,7 +145,7 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
     /** @return array<int, array<int, array<string, string>>> */
     public function renderButton(Button $button): array
     {
-        return [[['text' => $button->label(), ...($button->url() === null ? ['callback_data' => static::callback($button->id(), $button->value())] : ['url' => $button->url()])]]];
+        return [[['text' => $button->label(), 'callback_data' => static::callback($button->id(), $button->value())]]];
     }
 
     /** @return array<int, array<int, array<string, string>>> */
