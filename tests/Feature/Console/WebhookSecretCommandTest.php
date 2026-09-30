@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
+use Laravel\Converse\Drivers\Terminal\TerminalDriver;
+use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
     $this->environment = sys_get_temp_dir().'/converse-env-'.Str::random(8);
@@ -101,6 +104,22 @@ it('refuses to generate a secret Slack issues itself', function (): void {
         ->assertFailed();
 
     expect(envContents())->toBe($before);
+});
+
+it('refuses to generate a secret an extended driver issues itself', function (): void {
+    Converse::extend('acme', fn (): IssuesWebhookSecrets => new class(['name' => 'acme']) extends TerminalDriver implements IssuesWebhookSecrets
+    {
+        public function webhookSecretHint(): string
+        {
+            return 'Acme issues its own secret.';
+        }
+    });
+
+    config()->set('converse.connections.acme', ['driver' => 'acme']);
+
+    $this->artisan('converse:webhook-secret', ['connection' => 'acme'])
+        ->expectsOutputToContain('Acme issues its own secret.')
+        ->assertFailed();
 });
 
 it('refuses connections that are not defined', function (): void {
