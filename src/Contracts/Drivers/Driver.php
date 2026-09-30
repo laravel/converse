@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Illuminate\Http\Request;
 use Laravel\Converse\Approval;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\BotEvent;
@@ -18,8 +17,6 @@ interface Driver
     public function connection(): string;
 
     public function platform(): string;
-
-    public function verify(Request $request): bool;
 
     /**
      * @param  array<string, mixed>  $payload
