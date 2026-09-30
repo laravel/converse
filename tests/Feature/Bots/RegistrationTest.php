@@ -75,7 +75,7 @@ it('does not declare unknown bots while resolving their connections', function (
 it('requires incoming events to use a connection bound to a registered bot', function (): void {
     Converse::bot('slack-only')->connection('slack');
 
-    Converse::incoming('slack-only', new Message(
+    Converse::incoming('slack-only', Message::make(
         thread: new Thread('telegram', 'C1'),
         text: 'hi',
         user: new User('U1'),
@@ -86,7 +86,7 @@ it('requires incoming events to use a connection bound to a registered bot', fun
 it('does not declare unknown bots receiving incoming events', function (): void {
     $registrar = app(BotRegistrar::class);
 
-    expect(fn () => Converse::incoming('missing', new Message(
+    expect(fn () => Converse::incoming('missing', Message::make(
         thread: new Thread('telegram', 'C1'),
         text: 'hi',
         user: new User('U1'),

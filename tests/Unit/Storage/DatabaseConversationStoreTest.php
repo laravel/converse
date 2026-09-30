@@ -146,7 +146,7 @@ it('keeps an unavailable attachment apart from the staged ones across a redelive
     $store = app(ConversationStore::class);
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
 
-    $message = new Message($thread, 'did you saw the audio?', new User('U1'), new DateTimeImmutable, id: 'M1');
+    $message = Message::make($thread, 'did you saw the audio?', new User('U1'), new DateTimeImmutable)->withId('M1');
 
     $message = $message->withAttachments(
         collect([new Attachment(AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', disk: Attachment::defaultDisk(), path: 'converse/attachments/notes.txt')]),
@@ -202,7 +202,7 @@ it('absorbs a command another worker stored at the same moment', function (): vo
 it('does not store an edit of a message the bot never routed', function (): void {
     $store = app(ConversationStore::class);
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
-    $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1'), new DateTimeImmutable, id: 'M1', editedAt: new DateTimeImmutable));
+    $event = new MessageUpdated(Message::make($thread, 'Edited', new User('U1'), new DateTimeImmutable)->withId('M1')->withEditedAt(new DateTimeImmutable));
 
     $store->updateUserMessage($event);
 
@@ -212,7 +212,7 @@ it('does not store an edit of a message the bot never routed', function (): void
 it('does not store an edit the bot made to its own message', function (): void {
     $store = app(ConversationStore::class);
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
-    $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1', isBot: true, isSelf: true), new DateTimeImmutable, id: 'M1'));
+    $event = new MessageUpdated(Message::make($thread, 'Edited', new User('U1', isBot: true, isSelf: true), new DateTimeImmutable)->withId('M1'));
 
     $store->storeUserMessage($event);
 
@@ -233,7 +233,7 @@ it('absorbs an edit another worker stored at the same moment', function (): void
     });
 
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
-    $event = new MessageUpdated(new Message($thread, 'Edited', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    $event = new MessageUpdated(Message::make($thread, 'Edited', new User('U1'), new DateTimeImmutable)->withId('M1'));
 
     app(ConversationStore::class)->storeUserMessage($event);
 
@@ -252,7 +252,7 @@ it('has nothing pending for a thread it has never seen', function (): void {
 it('leaves a message that was never stored uncompleted', function (): void {
     $store = app(ConversationStore::class);
     $thread = new Thread('telegram', 'C1', 'T1', bot: 'demo');
-    $message = new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable, id: 'M1');
+    $message = Message::make($thread, 'Hello', new User('U1'), new DateTimeImmutable)->withId('M1');
 
     $store->completeUserMessage($message);
 

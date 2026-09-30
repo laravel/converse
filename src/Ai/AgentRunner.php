@@ -83,15 +83,14 @@ class AgentRunner
 
     public function handleAction(AgentBot $bot, Action $action, Thread $thread): void
     {
-        $message = new Message(
+        $message = Message::make(
             $action->thread(),
             '',
             $action->user(),
             new DateTimeImmutable,
-            isDirectMessage: $action->isDirectMessage(),
-            id: $action->messageId(),
-            eventId: $action->eventId(),
-        );
+        )->withDirectMessage($action->isDirectMessage())
+            ->withId($action->messageId())
+            ->withEventId($action->eventId());
 
         $this->turn(
             $bot,

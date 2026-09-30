@@ -82,17 +82,16 @@ class Message extends Model
             throw new ShouldNotHappenException("Message [{$this->getKey()}] has no thread [{$this->thread_id}].");
         }
 
-        $message = new MessageEvent(
+        $message = MessageEvent::make(
             thread: $thread->toThread(),
             text: $this->text,
             user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : User::anonymous(),
             sentAt: $this->external_sent_at,
-            isMention: $this->type === MessageType::Mention,
-            isDirectMessage: $thread->isDirectMessage(),
-            isScheduled: $this->type === MessageType::Scheduled,
-            id: $this->external_id,
-            editedAt: $this->external_edited_at,
-        );
+        )->withMention($this->type === MessageType::Mention)
+            ->withDirectMessage($thread->isDirectMessage())
+            ->withScheduled($this->type === MessageType::Scheduled)
+            ->withId($this->external_id)
+            ->withEditedAt($this->external_edited_at);
 
         [$staged, $unavailableAttachments] = $this->attachments
             ->partition(fn (Attachment $attachment): bool => $attachment->unavailable() === null)

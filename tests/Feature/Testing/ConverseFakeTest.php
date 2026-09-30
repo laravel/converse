@@ -16,13 +16,12 @@ use PHPUnit\Framework\AssertionFailedError;
 
 function directMessage(string $text): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('telegram', 'C1'),
         text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        isDirectMessage: true,
-    );
+    )->withDirectMessage();
 }
 
 beforeEach(function (): void {

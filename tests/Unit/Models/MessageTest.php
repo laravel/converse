@@ -24,17 +24,12 @@ beforeEach(function (): void {
 
 function inboundMessage(Thread $thread, array $attachments = [], array $unavailable = [], ?string $eventId = null): Message
 {
-    return new Message(
+    return Message::make(
         thread: $thread,
         text: 'Hello',
         user: new User('U1', 'Uma', 'uma'),
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'),
-        isMention: true,
-        isDirectMessage: true,
-        id: '10',
-        eventId: $eventId,
-        editedAt: new DateTimeImmutable('2026-08-09T10:21:30.654321+00:00'),
-    )->withAttachments(collect($attachments), collect($unavailable));
+    )->withMention()->withDirectMessage()->withId('10')->withEventId($eventId)->withEditedAt(new DateTimeImmutable('2026-08-09T10:21:30.654321+00:00'))->withAttachments(collect($attachments), collect($unavailable));
 }
 
 function storedEvent(Message $message, string $bot = 'demo'): Message
@@ -63,7 +58,7 @@ it('rebuilds the whole message api from its row', function (): void {
 it('rebuilds a channel mention from its row', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
 
-    $message = new Message($thread, '@demo deploy', new User('U1', 'Uma', 'uma'), new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'), isMention: true, id: '10');
+    $message = Message::make($thread, '@demo deploy', new User('U1', 'Uma', 'uma'), new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'))->withMention()->withId('10');
 
     expect(eventApi(storedEvent($message)))->toBe(eventApi($message->withStorageId(1)));
 });
@@ -71,13 +66,13 @@ it('rebuilds a channel mention from its row', function (): void {
 it('rebuilds a scheduled message from its row', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', bot: 'demo');
 
-    $message = new Message($thread, 'Daily standup', new User('U1'), new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'), isScheduled: true);
+    $message = Message::make($thread, 'Daily standup', new User('U1'), new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'))->withScheduled();
 
     expect(eventApi(storedEvent($message)))->toBe(eventApi($message->withStorageId(1)));
 });
 
 it('rebuilds a message that was never edited from its row', function (): void {
-    $message = new Message($this->thread, 'Hello', new User('U1'), new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'), isDirectMessage: true, id: '10');
+    $message = Message::make($this->thread, 'Hello', new User('U1'), new DateTimeImmutable('2026-08-09T10:20:30.123456+00:00'))->withDirectMessage()->withId('10');
 
     $restored = storedEvent($message);
 
@@ -112,7 +107,7 @@ it('drops only the turn context the platform owns', function (): void {
     $thread = new Thread('fake', 'C1', 'T1', new User('U1', 'Uma', 'uma'), true, 'demo', '10');
 
     $message = inboundMessage($thread, eventId: 'Ev123')
-        ->withOthers(collect([new Message($thread, 'Earlier', new User('U2'), new DateTimeImmutable)]));
+        ->withOthers(collect([Message::make($thread, 'Earlier', new User('U2'), new DateTimeImmutable)]));
 
     $restored = storedEvent($message);
 

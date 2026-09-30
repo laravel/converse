@@ -116,14 +116,12 @@ class MessageFallbackRoutingHandler implements HandlesFallback, HandlesMessages
 
 function message(array $overrides = []): Message
 {
-    return new Message(
+    return Message::make(
         thread: $overrides['thread'] ?? new Thread('telegram', 'C1', 'T1'),
         text: $overrides['text'] ?? 'hello',
         user: $overrides['user'] ?? new User('U1'),
         sentAt: new DateTimeImmutable,
-        isMention: $overrides['isMention'] ?? false,
-        isDirectMessage: $overrides['isDirectMessage'] ?? false,
-    );
+    )->withMention($overrides['isMention'] ?? false)->withDirectMessage($overrides['isDirectMessage'] ?? false);
 }
 
 beforeEach(function (): void {

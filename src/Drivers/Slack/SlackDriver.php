@@ -289,7 +289,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         $botId = (string) ($message['bot_id'] ?? '');
         $appId = (string) (data_get($message, 'bot_profile.app_id') ?? $message['app_id'] ?? '');
 
-        return new Message(
+        return Message::make(
             thread: $thread,
             text: (string) ($message['text'] ?? ''),
             user: new User(
@@ -299,13 +299,12 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
                 isSelf: $this->isSelf($userId, $botId, $appId, $authorizedUserId),
             ),
             sentAt: $this->timestamp($ts),
-            isMention: $isMention,
-            isDirectMessage: $isDirectMessage,
-            id: $ts !== '' ? $ts : null,
-            eventId: $eventId,
-            editedAt: $this->editedAt($message),
-            attachments: $this->attachments($message),
-        );
+        )->withMention($isMention)
+            ->withDirectMessage($isDirectMessage)
+            ->withId($ts !== '' ? $ts : null)
+            ->withEventId($eventId)
+            ->withEditedAt($this->editedAt($message))
+            ->withAttachments($this->attachments($message));
     }
 
     /**

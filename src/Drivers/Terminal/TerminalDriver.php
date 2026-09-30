@@ -79,14 +79,13 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
             return;
         }
 
-        yield new Message(
+        yield Message::make(
             thread: $thread,
             text: $text,
             user: $user,
             sentAt: Date::now()->toDateTimeImmutable(),
-            isDirectMessage: true,
-            id: (string) data_get($payload, 'id', (string) Str::uuid()),
-        );
+        )->withDirectMessage()
+            ->withId((string) data_get($payload, 'id', (string) Str::uuid()));
     }
 
     /**

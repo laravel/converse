@@ -66,9 +66,9 @@ it('pages the active channel transcript newest first', function (): void {
     Converse::fake();
     Converse::bot('demo')->connection('fake');
 
-    Converse::incoming('demo', new Message(new Thread('fake', 'C1'), 'Channel one', new User('U1'), new DateTimeImmutable, isMention: true, id: '1'));
-    Converse::incoming('demo', new Message(new Thread('fake', 'C1'), 'Channel two', new User('U1'), new DateTimeImmutable, isMention: true, id: '2'));
-    Converse::incoming('demo', new Message(new Thread('fake', 'C1'), 'Channel three', new User('U1'), new DateTimeImmutable, isMention: true, id: '3'));
+    Converse::incoming('demo', Message::make(new Thread('fake', 'C1'), 'Channel one', new User('U1'), new DateTimeImmutable)->withMention()->withId('1'));
+    Converse::incoming('demo', Message::make(new Thread('fake', 'C1'), 'Channel two', new User('U1'), new DateTimeImmutable)->withMention()->withId('2'));
+    Converse::incoming('demo', Message::make(new Thread('fake', 'C1'), 'Channel three', new User('U1'), new DateTimeImmutable)->withMention()->withId('3'));
 
     $context = app(ThreadContext::class);
     $thread = Converse::bot('demo')->thread('fake', 'C1', 'T1');

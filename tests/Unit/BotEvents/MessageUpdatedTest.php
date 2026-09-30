@@ -8,14 +8,12 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 it('derives its routing data from the updated message', function (): void {
-    $message = new Message(
+    $message = Message::make(
         new Thread('slack', 'C1', 'T1'),
         'Updated',
         new User('U1'),
         new DateTimeImmutable,
-        id: 'M1',
-        eventId: 'E1',
-    );
+    )->withId('M1')->withEventId('E1');
     $event = new MessageUpdated($message);
 
     expect($event->thread())->toBe($message->thread())
@@ -25,7 +23,7 @@ it('derives its routing data from the updated message', function (): void {
 });
 
 it('serializes without its resolved thread', function (): void {
-    $message = new Message(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable, id: 'M1', eventId: 'E1');
+    $message = Message::make(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable)->withId('M1')->withEventId('E1');
     $event = new MessageUpdated($message);
     $event = $event->withThread($message->thread());
 
@@ -36,7 +34,7 @@ it('serializes without its resolved thread', function (): void {
 });
 
 it('keeps the updated message in step with the thread it was rebound to', function (): void {
-    $message = new Message(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable, id: 'M1');
+    $message = Message::make(new Thread('slack', 'C1', 'T1'), 'Updated', new User('U1'), new DateTimeImmutable)->withId('M1');
     $event = new MessageUpdated($message);
 
     $rebound = $event->withThread($message->thread()->withBot('support'));

@@ -32,7 +32,7 @@ it('confirms a tool decision with a new message when the platform cannot edit', 
 
     Converse::agent('support', ApprovalAgent::class)->connection('bare');
 
-    Converse::incoming('support', new Message($this->thread, 'clean up the deployments', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up the deployments', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $card = BareAgentDriver::$sent[0];
 

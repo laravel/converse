@@ -24,13 +24,12 @@ it('resolves tenant-specific agents from a closure', function (): void {
     Converse::agent('support', fn (Message $message, Thread $thread): SupportAgent => new SupportAgent)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 });
@@ -74,11 +73,10 @@ it('rejects an agent attached to an agent bot as its handler', function (): void
 it('throws when the resolver hands back something that is not an agent', function (): void {
     Converse::agent('support', fn (): object => new stdClass)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 })->throws(AgentException::class, 'did not resolve a Laravel AI agent');

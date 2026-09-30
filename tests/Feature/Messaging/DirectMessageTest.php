@@ -49,13 +49,12 @@ it('marks inbound direct message threads as direct', function (): void {
     Converse::bot('support', DirectMessageHandler::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', '12345'),
         'hello',
         new User('12345'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 });
 
 it('rejects direct messages on unsupported connections', function (): void {
