@@ -127,7 +127,7 @@ it('keeps reading legacy meta after a bot writes its own', function (): void {
 it('serializes thread meta mutations with a bot-scoped lock', function (): void {
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    $coordination = Mockery::mock(ThreadCoordinator::class, [app('cache')])->makePartial();
+    $coordination = Mockery::mock(ThreadCoordinator::class, [app('cache')->store()])->makePartial();
 
     $coordination->shouldReceive('withMetaLock')
         ->twice()

@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Scheduling;
 
 use Closure;
+use Illuminate\Contracts\Cache\Repository;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Enums\Capability;
@@ -19,9 +20,11 @@ use Laravel\Converse\User;
 
 class DestinationResolver
 {
+    use BuildsCacheKeys;
+
     public function __construct(
         protected BotRegistrar $registrar,
-        protected ThreadCoordinator $coordinator,
+        protected Repository $cache,
     ) {}
 
     public function thread(Bot $bot, Destination $destination): Thread
@@ -36,8 +39,8 @@ class DestinationResolver
     protected function directMessage(Bot $bot, string $connection, string $username): Thread
     {
         $user = new User($this->user($bot, $connection, $username));
-        $key = $this->coordinator->cacheKey('schedule-conversation', $connection, $user->id());
-        $cached = $this->coordinator->store()->get($key);
+        $key = $this->cacheKey('schedule-conversation', null, $connection, $user->id());
+        $cached = $this->cache->get($key);
 
         if (is_string($cached) && $cached !== '') {
             return Thread::decode($cached, $user, directMessage: true, bot: $bot->name());
@@ -45,7 +48,7 @@ class DestinationResolver
 
         $thread = $bot->directMessage($connection, $user);
 
-        $this->coordinator->store()->put($key, $thread->encode(), $this->seconds());
+        $this->cache->put($key, $thread->encode(), $this->seconds());
 
         return $thread;
     }
@@ -101,8 +104,8 @@ class DestinationResolver
      */
     protected function remember(string $prefix, string $connection, string $name, Closure $callback): string
     {
-        $key = $this->coordinator->cacheKey($prefix, $connection, $name);
-        $cached = $this->coordinator->store()->get($key);
+        $key = $this->cacheKey($prefix, null, $connection, $name);
+        $cached = $this->cache->get($key);
 
         if (is_string($cached) && $cached !== '') {
             return $cached;
@@ -110,7 +113,7 @@ class DestinationResolver
 
         $resolved = $callback();
 
-        $this->coordinator->store()->put($key, $resolved, $this->seconds());
+        $this->cache->put($key, $resolved, $this->seconds());
 
         return $resolved;
     }
