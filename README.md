@@ -1045,6 +1045,17 @@ Then, reference the driver from a connection in your `converse` configuration fi
 
 A driver implements only the capabilities its platform offers by adding interfaces from the `Laravel\Converse\Contracts\Drivers` namespace, such as `SupportsEditMessages` or `SupportsAddReactions`. The [`supports`](#capabilities) method and the agent toolset respect these interfaces automatically.
 
+A driver that receives webhooks implements `ReceivesWebhooks`, whose `verify` method authenticates each inbound request; the webhook route answers every other driver with a 404. When the platform issues its own webhook secret, also implement `IssuesWebhookSecrets`, and the `converse:webhook-secret` command shows its `webhookSecretHint` instead of generating one. A driver that downloads attachments may resolve `Laravel\Converse\Attachments\AttachmentDownloader`, which enforces trusted hosts, size limits, and timeouts:
+
+```php
+use Laravel\Converse\Attachments\AttachmentDownloader;
+
+public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+{
+    return app(AttachmentDownloader::class)->fetch($attachment->url(), [], $maxBytes, $timeout);
+}
+```
+
 ## Testing
 
 The `Converse::fake` method swaps every connection for a fake driver that records outbound activity, allowing you to exercise a bot without contacting any platform. Inbound events may be pushed through the full routing pipeline using the `incoming` method:

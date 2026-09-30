@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -339,17 +340,24 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, SupportsAddRea
     {
         $url = (string) $attachment->url();
 
-        if (! $this->trusted($url, static::FILE_HOSTS)) {
+        $downloader = $this->downloader();
+
+        if (! $downloader->trusted($url, static::FILE_HOSTS)) {
             throw new AttachmentException('Refusing to download a Slack attachment from an untrusted host.');
         }
 
-        $response = $this->request($url, ['Authorization' => 'Bearer '.$this->token('bot_token')], $maxBytes, $timeout);
+        $response = $downloader->request($url, ['Authorization' => 'Bearer '.$this->token('bot_token')], $maxBytes, $timeout);
 
         if (Str::contains(Str::lower((string) $response->header('Content-Type')), 'text/html')) {
             throw new AttachmentException('Slack returned a sign-in page instead of file bytes. Add the [files:read] scope and reinstall the app.');
         }
 
-        return $this->read($response, $maxBytes);
+        return $downloader->read($response, $maxBytes);
+    }
+
+    protected function downloader(): AttachmentDownloader
+    {
+        return Container::getInstance()->make(AttachmentDownloader::class);
     }
 
     public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
@@ -364,7 +372,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, SupportsAddRea
 
         $uploadUrl = (string) ($upload['upload_url'] ?? '');
 
-        if (! $this->trusted($uploadUrl, static::UPLOAD_HOSTS)) {
+        if (! $this->downloader()->trusted($uploadUrl, static::UPLOAD_HOSTS)) {
             throw new AttachmentException('Slack returned an untrusted attachment upload URL.');
         }
 

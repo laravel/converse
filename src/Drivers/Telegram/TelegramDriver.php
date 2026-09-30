@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\Telegram;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Container\Container;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
@@ -15,12 +16,14 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
@@ -44,7 +47,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     /** @var array<string, string> */
     protected const array MEDIA = [
@@ -164,7 +167,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
                 throw new AttachmentException("Telegram returned an unusable path for the attachment [{$fileId}].");
             }
 
-            return $this->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
+            return Container::getInstance()->make(AttachmentDownloader::class)->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
         } catch (AttachmentException $attachmentException) {
             throw $this->scrubbed($attachmentException);
         } catch (Throwable) {

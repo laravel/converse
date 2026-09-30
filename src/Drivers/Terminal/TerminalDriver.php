@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Terminal;
 
 use Illuminate\Container\Container;
-use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
@@ -41,11 +40,6 @@ class TerminalDriver extends Driver implements SupportsUpdateStatuses
         parent::__construct($config);
 
         $this->actions = collect();
-    }
-
-    public function verify(Request $request): bool
-    {
-        return false;
     }
 
     /**
