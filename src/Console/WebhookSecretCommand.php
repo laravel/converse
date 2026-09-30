@@ -10,6 +10,8 @@ use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
+use Laravel\Converse\ConverseManager;
 
 #[Signature('converse:webhook-secret {connection : The chat platform connection name}
                                     {--env= : The environment variable to write}
@@ -31,8 +33,10 @@ class WebhookSecretCommand extends Command
             return static::FAILURE;
         }
 
-        if (($config['driver'] ?? null) === 'slack') {
-            $this->components->error('Slack issues its own signing secret. Copy it from your Slack application under Basic Information.');
+        $driver = $this->laravel->make(ConverseManager::class)->instance($connection);
+
+        if ($driver instanceof IssuesWebhookSecrets) {
+            $this->components->error($driver->webhookSecretHint());
 
             return static::FAILURE;
         }

@@ -25,6 +25,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -53,7 +54,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements IssuesWebhookSecrets, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -111,6 +112,11 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
+    }
+
+    public function webhookSecretHint(): string
+    {
+        return 'Slack issues its own signing secret. Copy it from your Slack application under Basic Information.';
     }
 
     public function createInlineResponse(Request $request): ?Response

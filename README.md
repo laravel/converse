@@ -871,7 +871,7 @@ public function tools(): iterable
 
 The `SendCard` tool posts a card to the active thread and `EditCard` replaces a message the bot already posted, so a progress message may become a table or a set of buttons once the work is done. The agent describes the card as a title, an optional subtitle and fallback, and a flat list of elements: `text`, `image`, `fields`, `table`, `divider`, and `actions`, which holds buttons, link buttons, selects, and radio selects. Each element and control maps onto the [card elements](#card-elements) above, and every validation rule those elements enforce is reported back to the agent so it can correct the card instead of failing the turn.
 
-An agent may also hand a platform its native payload through the `raw_slack` and `raw_telegram` parameters, which accept the same JSON you would pass to the card's [`withRaw`](#raw-platform-payloads) method. Because these payloads bypass the portable elements, you may want to gate the tools behind an [approval](#tool-approvals):
+An agent may also hand any platform its native payload through the `raw` parameter, a JSON object keyed by platform whose values are the same payloads you would pass to the card's [`withRaw`](#raw-platform-payloads) method. Because these payloads bypass the portable elements, you may want to gate the tools behind an [approval](#tool-approvals):
 
 ```php
 return Converse::tools()->cards()->requireApproval();
