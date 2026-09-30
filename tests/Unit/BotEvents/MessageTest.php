@@ -134,7 +134,7 @@ it('reports unsupported reactions through the driver capabilities', function ():
 it('refuses to react to a message the platform never identified', function (): void {
     $driver = new ReactingDriver(['name' => 'custom']);
     bindConnection($driver, 'custom');
-    $message = new Message(new Thread('custom', 'C1'), 'Summarize yesterday', new User(''), new DateTimeImmutable, isScheduled: true);
+    $message = new Message(new Thread('custom', 'C1'), 'Summarize yesterday', User::anonymous(), new DateTimeImmutable, isScheduled: true);
 
     expect(fn () => $message->addReaction(Emoji::ThumbsUp))
         ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')

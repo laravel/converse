@@ -73,7 +73,7 @@ class DestinationResolver
         return $this->remember('schedule-user', $connection, $username, function () use ($bot, $connection, $username): string {
             $found = $this->findUser($bot, $connection, $username);
 
-            return $found instanceof User && $found->id() !== ''
+            return $found instanceof User && ! $found->isAnonymous()
                 ? $found->id()
                 : throw new InvalidBotException("Unable to resolve [{$username}] on the [{$connection}] connection. A username resolves through the people the bot may look up.");
         });

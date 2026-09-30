@@ -30,7 +30,7 @@ it('renders a message as a context block', function (): void {
 it('omits an absent message ID', function (): void {
     $thread = new Thread('slack', 'C1', 'T1');
 
-    expect(new Message($thread, 'Hi', new User(''), new DateTimeImmutable)->toContext())->toBe(<<<'TEXT'
+    expect(new Message($thread, 'Hi', User::anonymous(), new DateTimeImmutable)->toContext())->toBe(<<<'TEXT'
     <message>
     <content>
     Hi
@@ -107,7 +107,7 @@ it('lists an attachment that arrived but cannot be read', function (): void {
 });
 
 it('omits the attachments block when there are none', function (): void {
-    $message = new Message(new Thread('slack', 'C1'), 'Hi', new User(''), new DateTimeImmutable);
+    $message = new Message(new Thread('slack', 'C1'), 'Hi', User::anonymous(), new DateTimeImmutable);
 
     expect($message->toContext())->not->toContain('<attachments');
 });

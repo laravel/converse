@@ -19,6 +19,11 @@ class User implements Arrayable, JsonSerializable
         protected bool $isSelf = false,
     ) {}
 
+    public static function anonymous(): static
+    {
+        return new static('');
+    }
+
     public function id(): string
     {
         return $this->id;
@@ -42,6 +47,11 @@ class User implements Arrayable, JsonSerializable
     public function isSelf(): bool
     {
         return $this->isSelf;
+    }
+
+    public function isAnonymous(): bool
+    {
+        return $this->id === '';
     }
 
     /**

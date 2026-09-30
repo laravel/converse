@@ -27,7 +27,7 @@ class PromptAction
         $this->registrar->incoming($bot, new Message(
             thread: $thread,
             text: $prompt,
-            user: new User(''),
+            user: User::anonymous(),
             sentAt: Date::now()->toDateTimeImmutable(),
             isDirectMessage: $thread->isDirectMessage(),
             isScheduled: true,

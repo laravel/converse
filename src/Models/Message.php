@@ -85,7 +85,7 @@ class Message extends Model
         $message = new MessageEvent(
             thread: $thread->toThread(),
             text: $this->text,
-            user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : new User(''),
+            user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : User::anonymous(),
             sentAt: $this->external_sent_at,
             isMention: $this->type === MessageType::Mention,
             isDirectMessage: $thread->isDirectMessage(),

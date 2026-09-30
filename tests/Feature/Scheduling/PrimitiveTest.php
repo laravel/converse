@@ -48,7 +48,7 @@ it('stores a scheduled turn as its own message type and reconstructs it', functi
 
     expect($row->type)->toBe(MessageType::Scheduled)
         ->and($row->external_id)->toBe('schedule:support:digest')
-        ->and($row->external_user)->toBe(new User('')->toArray())
+        ->and($row->external_user)->toBe(User::anonymous()->toArray())
         ->and($row->toEvent()->isScheduled())->toBeTrue();
 });
 
@@ -135,7 +135,7 @@ it('lets a person outrank a scheduled prompt in the same batch', function (): vo
     $bot = Converse::get('support');
     $manager = app(ConcurrencyManager::class);
 
-    $manager->dispatch($bot, new Message($this->thread, 'Post the standup prompt.', new User(''), new DateTimeImmutable, isScheduled: true, id: 'schedule:support:standup:now'));
+    $manager->dispatch($bot, new Message($this->thread, 'Post the standup prompt.', User::anonymous(), new DateTimeImmutable, isScheduled: true, id: 'schedule:support:standup:now'));
     $manager->dispatch($bot, new Message($this->thread, 'What is the status?', new User('U1'), new DateTimeImmutable, isDirectMessage: true, id: 'M1'));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
@@ -196,7 +196,7 @@ it('does not route a scheduled turn to a classic message handler', function (): 
 
     Converse::bot('demo', MessageHandler::class)->connection('slack');
 
-    Converse::incoming('demo', new Message($this->thread, 'Sweep the incidents.', new User(''), new DateTimeImmutable, isScheduled: true, id: 'schedule:demo:sweep'));
+    Converse::incoming('demo', new Message($this->thread, 'Sweep the incidents.', User::anonymous(), new DateTimeImmutable, isScheduled: true, id: 'schedule:demo:sweep'));
 
     expect($handled)->toBeEmpty();
 });

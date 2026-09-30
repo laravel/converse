@@ -438,7 +438,7 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
     {
         $this->reads++;
 
-        yield new Message($thread, 'anonymous', new User(''), new DateTimeImmutable);
+        yield new Message($thread, 'anonymous', User::anonymous(), new DateTimeImmutable);
         yield new Message($thread, 'me too', new User('U2'), new DateTimeImmutable);
         yield new Message($thread, 'again', new User('U1'), new DateTimeImmutable);
         yield new Message($thread, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
