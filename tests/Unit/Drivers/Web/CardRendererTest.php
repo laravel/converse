@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Cards\ActionElement;
+use Laravel\Converse\Cards\ActionRenderer;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Drivers\Web\CardRenderer;
@@ -40,7 +42,13 @@ it('labels a select without one by its option', function (): void {
     expect(CardRenderer::actions($card)->all())->toBe([['id' => 'size', 'label' => 'Large', 'value' => 'lg']]);
 });
 
-it('falls back to the text of an action it has no shape for', function (): void {
+it('offers each radio option as its own control', function (): void {
+    $card = Card::make('Choose')->add(Actions::make(RadioSelect::make('tier')->option('Free', 'free')));
+
+    expect(CardRenderer::actions($card)->all())->toBe([['id' => 'tier', 'label' => 'Free', 'value' => 'free']]);
+});
+
+it('renders a custom action through the renderer it is given', function (): void {
     $action = new class implements ActionElement
     {
         public function fallbackText(): string
@@ -49,9 +57,14 @@ it('falls back to the text of an action it has no shape for', function (): void 
         }
 
         public function validate(): void {}
+
+        public function renderWith(ActionRenderer $renderer): mixed
+        {
+            return $renderer->renderLinkButton(LinkButton::make('A custom action', 'https://laravel.com'));
+        }
     };
 
     $card = Card::make('Deploy')->add(Actions::make($action));
 
-    expect(CardRenderer::actions($card)->all())->toBe([['label' => 'A custom action']]);
+    expect(CardRenderer::actions($card)->all())->toBe([['label' => 'A custom action', 'url' => 'https://laravel.com']]);
 });

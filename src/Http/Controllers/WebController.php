@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\BotRegistrar;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Drivers\Web\WebStream;
 use Laravel\Converse\Thread;
@@ -19,11 +19,11 @@ class WebController
 {
     protected const string FAILURE_MESSAGE = 'Something went wrong while handling that message.';
 
-    public function __construct(protected BotRegistrar $registrar, protected ThreadCoordinator $coordinator) {}
+    public function __construct(protected BotRegistrar $registrar, protected ConversationStore $conversations) {}
 
     public function __invoke(Request $request, string $bot): StreamedResponse
     {
-        abort_unless($this->registrar->has($bot) && $this->registrar->registered($bot)->hasConnection(WebDriver::CONNECTION), 404);
+        abort_unless($this->registrar->has($bot) && $this->registrar->get($bot)->hasConnection(WebDriver::CONNECTION), 404);
 
         $user = $request->user()?->getAuthIdentifier();
 
@@ -98,10 +98,11 @@ class WebController
 
     protected function token(string $bot, string $user, string $conversation): ?string
     {
-        return $this->coordinator->pendingApproval($bot, new Thread(
+        return $this->conversations->pendingApproval(new Thread(
             WebDriver::CONNECTION,
             WebDriver::channel($user, $conversation),
             directMessage: true,
+            bot: $bot,
         ));
     }
 

@@ -6,17 +6,20 @@ namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Support\Collection;
 use Laravel\Converse\Cards\ActionElement;
+use Laravel\Converse\Cards\ActionRenderer;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\Option;
+use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Markdown;
 
-class CardRenderer
+/** @implements ActionRenderer<Collection<int, array<string, string>>> */
+class CardRenderer implements ActionRenderer
 {
     /**
      * @return array<string, mixed>
@@ -42,53 +45,58 @@ class CardRenderer
      */
     public static function actions(Card $card): Collection
     {
-        return static::gather($card->children());
+        return new static()->gather($card->children());
     }
 
     /**
      * @param  Collection<int, CardElement>  $elements
      * @return Collection<int, array<string, string>>
      */
-    protected static function gather(Collection $elements): Collection
+    protected function gather(Collection $elements): Collection
     {
         return $elements->flatMap(function (CardElement $element): Collection {
             if ($element instanceof Section) {
-                return static::gather($element->children());
+                return $this->gather($element->children());
             }
 
             return $element instanceof Actions
-                ? $element->children()->flatMap(static::control(...))
+                ? $element->children()->flatMap(fn (ActionElement $action): Collection => $action->renderWith($this))
                 : collect();
         })->values();
     }
 
-    /**
-     * @return Collection<int, array<string, string>>
-     */
-    protected static function control(ActionElement $element): Collection
+    /** @return Collection<int, array<string, string>> */
+    public function renderButton(Button $button): Collection
     {
-        if ($element instanceof Select) {
-            return $element->options()->map(fn (Option $option): array => static::entry([
-                'id' => $element->id(),
-                'label' => $element->label() === null ? $option->label() : $element->label().': '.$option->label(),
-                'value' => $option->value(),
-            ]));
-        }
-
-        if ($element instanceof Button) {
-            return collect([static::entry([
-                'id' => $element->id(),
-                'label' => $element->label(),
-                'value' => $element->value(),
-                'url' => $element->url(),
-                'style' => $element->style(),
-            ])]);
-        }
-
         return collect([static::entry([
-            'label' => $element instanceof LinkButton ? $element->label() : $element->fallbackText(),
-            'url' => $element instanceof LinkButton ? $element->url() : null,
+            'id' => $button->id(),
+            'label' => $button->label(),
+            'value' => $button->value(),
+            'url' => $button->url(),
+            'style' => $button->style(),
         ])]);
+    }
+
+    /** @return Collection<int, array<string, string>> */
+    public function renderLinkButton(LinkButton $button): Collection
+    {
+        return collect([static::entry(['label' => $button->label(), 'url' => $button->url()])]);
+    }
+
+    /** @return Collection<int, array<string, string>> */
+    public function renderSelect(Select $select): Collection
+    {
+        return $select->options()->map(fn (Option $option): array => static::entry([
+            'id' => $select->id(),
+            'label' => $select->label() === null ? $option->label() : $select->label().': '.$option->label(),
+            'value' => $option->value(),
+        ]));
+    }
+
+    /** @return Collection<int, array<string, string>> */
+    public function renderRadioSelect(RadioSelect $select): Collection
+    {
+        return $this->renderSelect($select);
     }
 
     /**

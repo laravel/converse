@@ -97,11 +97,11 @@ class WebDriver extends Driver implements SupportsStreamMessages, SupportsUpdate
         return [Str::ltrim(substr($text, 0, $length), '/'), Str::trim(substr($text, $length))];
     }
 
-    public function createMessage(Thread $thread, Card|Markdown|string $content): SentMessage
+    public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         return $this->forThread($thread, function () use ($thread, $content): SentMessage {
             $content = $content instanceof Card
-                ? Container::getInstance()->make(CallbackRegistry::class)->register($content)
+                ? Container::getInstance()->make(CallbackRegistry::class)->prepare($content)
                 : $content;
 
             $stream = $this->streamFor($thread);

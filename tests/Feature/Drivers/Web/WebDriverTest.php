@@ -6,8 +6,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Responses\Data;
+use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\UrlCitation;
-use Laravel\Ai\Responses\Data\Usage;
 use Laravel\Ai\Streaming\Events\Citation;
 use Laravel\Ai\Streaming\Events\ProviderToolEvent;
 use Laravel\Ai\Streaming\Events\ReasoningDelta;
@@ -216,7 +216,7 @@ it('streams every kind of event the agent produces', function (): void {
         new TextDelta('delta', 'message', 'Here you go.', time()),
         new Citation('cite', 'message', new UrlCitation('https://laravel.com', 'Docs'), time()),
         new ProviderToolEvent('provider', 'item-1', 'web_search', ['query' => 'passwords'], 'completed', time(), 'openai'),
-        new StreamEnd('end', 'stop', new Usage(promptTokens: 12, completionTokens: 8), time()),
+        new StreamEnd('end', 'stop', new TextUsage(inputTokens: 12, outputTokens: 8), time()),
     ];
 
     Converse::agent('support', StreamingAgent::class)->connection('web');
@@ -264,10 +264,10 @@ it('adds up the usage of every step the run took', function (): void {
     StreamingAgent::$events = [
         new StreamStart('start-1', 'openai', 'gpt-5', time()),
         new TextDelta('delta-1', 'message', 'Looking.', time()),
-        new StreamEnd('end-1', 'tool_calls', new Usage(promptTokens: 12, completionTokens: 8), time()),
+        new StreamEnd('end-1', 'tool_calls', new TextUsage(inputTokens: 12, outputTokens: 8), time()),
         new StreamStart('start-2', 'openai', 'gpt-5', time()),
         new TextDelta('delta-2', 'message', ' Done.', time()),
-        new StreamEnd('end-2', 'stop', new Usage(promptTokens: 5, completionTokens: 3), time()),
+        new StreamEnd('end-2', 'stop', new TextUsage(inputTokens: 5, outputTokens: 3), time()),
     ];
 
     Converse::agent('support', StreamingAgent::class)->connection('web');
@@ -319,7 +319,7 @@ it('assigns a conversation when the client has none yet', function (): void {
 
 it('sends a typing label as a custom event', function (): void {
     MessageHandler::$callback = function (Message $message): void {
-        $message->thread()->typing('Looking that up...');
+        $message->thread()->updateStatus('Looking that up...');
         $message->thread()->send('Done');
     };
 
@@ -437,7 +437,7 @@ it('names the reason a run failed while debugging', function (): void {
 it('finishes a run whose message joined one already running', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('web');
 
-    app(ThreadCoordinator::class)->markScheduled('support', new Thread('web', 'u1:c1'), 0);
+    app(ThreadCoordinator::class)->markScheduled(new Thread('web', 'u1:c1', bot: 'support'), 0);
 
     expect(webSend()->pluck('type')->all())->toBe(['RUN_STARTED', 'RUN_FINISHED']);
 });
@@ -456,7 +456,7 @@ it('keeps answering when the browser sends no message id', function (): void {
 it('writes nothing when no browser is listening to the thread', function (): void {
     Converse::bot('support', MessageHandler::class)->connection('web');
 
-    $sent = Converse::registered('support')->thread('web', 'u1:elsewhere')->send('Nobody is here');
+    $sent = Converse::get('support')->thread('web', 'u1:elsewhere')->send('Nobody is here');
 
     expect($sent->id())->not->toBeEmpty();
 });
@@ -469,7 +469,7 @@ it('keeps the transcript for a browser thread', function (): void {
     webSend();
 
     $messages = app(ConversationStore::class)
-        ->messages(new Thread('web', 'u1:c1'), 'support')
+        ->messages(new Thread('web', 'u1:c1', bot: 'support'))
         ->map(fn (Message $message): string => $message->text());
 
     expect($messages->all())->toBe(['Hi there', 'hello']);

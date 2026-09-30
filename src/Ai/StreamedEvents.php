@@ -37,9 +37,9 @@ class StreamedEvents
                 'type' => 'STEP_FINISHED',
                 'finishReason' => $event->reason,
                 'usage' => [
-                    'inputTokens' => $event->usage->promptTokens,
-                    'outputTokens' => $event->usage->completionTokens,
-                    'totalTokens' => $event->usage->promptTokens + $event->usage->completionTokens,
+                    'inputTokens' => $event->usage->inputTokens,
+                    'outputTokens' => $event->usage->outputTokens,
+                    'totalTokens' => $event->usage->totalTokens(),
                     'reasoningTokens' => $event->usage->reasoningTokens,
                     'cachedInputTokens' => $event->usage->cacheReadInputTokens,
                 ],
