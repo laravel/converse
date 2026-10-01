@@ -93,13 +93,21 @@ class Bot
     }
 
     /**
+     * @param  array<int, string>  $connections
+     */
+    public function connections(array $connections): static
+    {
+        return $this->connection($connections);
+    }
+
+    /**
+     * @internal
+     *
      * @return Collection<int, string>
      */
-    public function connections(): Collection
+    public function getConnections(): Collection
     {
-        return $this->connections->isNotEmpty()
-            ? $this->connections
-            : throw new InvalidBotException("Bot [{$this->name}] has no connection. Call [connection()] when defining the bot.");
+        return $this->connections->collect();
     }
 
     public function debounce(int $seconds): static

@@ -20,7 +20,7 @@ use Laravel\Converse\Scheduling\Schedule;
 class AgentBot extends Bot
 {
     /** @var array<int, class-string<Tool>> */
-    protected array $tools;
+    protected array $withoutTools = [];
 
     /** @var Collection<string, Schedule> */
     protected Collection $schedules;
@@ -40,7 +40,6 @@ class AgentBot extends Bot
 
         parent::__construct($name);
 
-        $this->tools = Toolset::default();
         $this->schedules = collect();
     }
 
@@ -123,7 +122,7 @@ class AgentBot extends Bot
 
     public function toolset(): Toolset
     {
-        return Toolset::from($this->tools);
+        return Toolset::default()->without(...$this->withoutTools);
     }
 
     /**
@@ -139,7 +138,7 @@ class AgentBot extends Bot
             }
         }
 
-        $this->tools = array_values(array_diff($this->tools, $tools));
+        $this->withoutTools = array_values(array_unique([...$this->withoutTools, ...$tools]));
 
         return $this;
     }

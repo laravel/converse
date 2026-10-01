@@ -3,12 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Laravel\Converse\Ai\ApprovalContinuation;
-use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
-use Laravel\Converse\User;
 
 it('records processed events per driver and event id', function (): void {
     $coordination = app(ThreadCoordinator::class);
@@ -57,53 +53,17 @@ it('provides a per-bot thread lock for serialized work', function (): void {
     expect($coordination->withThreadLock($thread->withBot('support'), fn (): bool => true))->toBeTrue();
 });
 
-it('binds approval continuations and consumes them once', function (): void {
-    $coordination = app(ThreadCoordinator::class);
-    $thread = new Thread('telegram', 'C1', 'T1');
-
-    $continuation = new ApprovalContinuation(
-        'support',
-        $thread->encode(),
-        'U1',
-        new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
-        'conversation-one',
-        collect(['approval-one']),
-        new SentMessage($thread, 'M1'),
-    );
-    $coordination->putApproval('secret', $continuation);
-
-    expect($coordination->consumeApproval('secret', $thread->withBot('support'), 'U2'))->toBeNull()
-        ->and($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation)
-        ->and($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toBeNull();
-});
-
 it('coordinates threads when processing values arrive from the environment as strings', function (): void {
     config()->set('converse.processing', [
         'debounce' => '2',
         'timeout' => '120',
         'lock_ttl' => '90',
         'lock_wait' => '60',
-        'approval_ttl' => '3600',
     ]);
 
     $coordination = app(ThreadCoordinator::class);
-    $thread = new Thread('telegram', 'C1', 'T1');
 
-    $continuation = new ApprovalContinuation(
-        'support',
-        $thread->encode(),
-        'U1',
-        new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
-        'conversation-one',
-        collect(['approval-one']),
-        new SentMessage($thread, 'M1'),
-    );
-
-    $coordination->withThreadLock($thread->withBot('support'), function () use ($coordination, $continuation, $thread): void {
-        $coordination->putApproval('secret', $continuation);
-
-        expect($coordination->consumeApproval('secret', $thread->withBot('support'), 'U1'))->toEqual($continuation);
-    });
+    expect($coordination->withThreadLock(new Thread('telegram', 'C1', 'T1', bot: 'support'), fn (): bool => true))->toBeTrue();
 });
 
 it('uses the configured cache store', function (): void {

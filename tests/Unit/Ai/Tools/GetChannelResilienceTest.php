@@ -45,7 +45,7 @@ class UnreachableChannelDriver extends Driver implements SupportsGetChannels
         return new SentMessage($thread, 'M1');
     }
 
-    public function getChannel(Channel $channel): Channel
+    public function getChannel(string $id): Channel
     {
         throw new DriverException('channel_not_found');
     }

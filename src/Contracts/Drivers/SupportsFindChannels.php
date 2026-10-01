@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
-use Laravel\Converse\Thread;
+use Laravel\Converse\Channel;
 
 interface SupportsFindChannels extends Driver
 {
-    public function findChannel(string $name): ?Thread;
+    public function findChannel(string $name): ?Channel;
 }

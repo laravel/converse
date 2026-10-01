@@ -107,6 +107,22 @@ it('sends a slash command to the command handler', function (): void {
         ->assertSuccessful();
 });
 
+it('talks to the only registered bot when none is given', function (): void {
+    $this->artisan('converse:chat')
+        ->expectsQuestion('You', 'Hello there')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('You said: Hello there')
+        ->assertSuccessful();
+});
+
+it('requires a bot when several are registered', function (): void {
+    Converse::bot('sales', TerminalBot::class);
+
+    $this->artisan('converse:chat')
+        ->expectsOutputToContain('Pass the bot to talk to: [support, sales].')
+        ->assertFailed();
+});
+
 it('fails when the bot is not registered', function (): void {
     $this->artisan('converse:chat unknown')
         ->expectsOutputToContain('Bot [unknown] is not registered.')

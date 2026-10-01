@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
@@ -24,8 +23,8 @@ it('fetches chat information and counts members outside private chats', function
         ->push(['ok' => true, 'result' => ['id' => 12345, 'type' => 'private', 'first_name' => 'Jane']]),
     ]);
 
-    $group = $this->driver->getChannel(new Channel('-100', null, null, null, null));
-    $private = $this->driver->getChannel(new Channel('12345', null, null, null, null));
+    $group = $this->driver->getChannel('-100');
+    $private = $this->driver->getChannel('12345');
 
     expect($group->id())->toBe('-100')
         ->and($group->name())->toBe('Support')
@@ -41,7 +40,7 @@ it('fetches chat information and counts members outside private chats', function
 it('finds a public chat by username', function (): void {
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => ['id' => -1001234567890, 'type' => 'channel']])]);
 
-    expect($this->driver->findChannel('@laravelnews'))->toEqual(new Thread('telegram', '-1001234567890'));
+    expect($this->driver->findChannel('@laravelnews')->id())->toBe('-1001234567890');
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'getChat') && $request['chat_id'] === '@laravelnews');
 });

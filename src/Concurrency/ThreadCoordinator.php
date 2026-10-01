@@ -9,7 +9,6 @@ use Illuminate\Contracts\Cache\Factory;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
-use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\Exceptions\UnsupportedCacheStoreException;
 use Laravel\Converse\Thread;
 
@@ -116,41 +115,6 @@ class ThreadCoordinator
         return $this->blocking($this->threadKey('meta-lock', $thread), $callback);
     }
 
-    public function putApproval(string $token, ApprovalContinuation $continuation): void
-    {
-        $seconds = (int) config('converse.processing.approval_ttl');
-
-        $this->store()->put($this->cacheKey('approval', $token), $continuation, $seconds);
-        $this->store()->put($this->pendingApprovalKey($continuation), $token, $seconds);
-    }
-
-    public function pendingApproval(Thread $thread): ?string
-    {
-        $token = $this->store()->get($this->threadKey('pending-approval', $thread));
-
-        return is_string($token) ? $token : null;
-    }
-
-    public function consumeApproval(string $token, Thread $thread, string $user): ?ApprovalContinuation
-    {
-        return $this->blocking($this->cacheKey('approval-lock', $token), function () use ($token, $thread, $user): ?ApprovalContinuation {
-            $cacheKey = $this->cacheKey('approval', $token);
-            $continuation = $this->store()->get($cacheKey);
-
-            if (! $continuation instanceof ApprovalContinuation
-                || $continuation->bot() !== $thread->bot()
-                || $continuation->threadId() !== $thread->encode()
-                || ($continuation->user() !== null && $continuation->user() !== $user)) {
-                return null;
-            }
-
-            $this->store()->forget($cacheKey);
-            $this->store()->forget($this->pendingApprovalKey($continuation));
-
-            return $continuation;
-        });
-    }
-
     protected function counter(string $key): ?int
     {
         $count = $this->store()->get($key);
@@ -161,11 +125,6 @@ class ThreadCoordinator
     protected function blocking(string $key, Closure $callback): mixed
     {
         return $this->lockProvider()->lock($key, $this->lockSeconds())->block($this->waitSeconds(), $callback);
-    }
-
-    protected function pendingApprovalKey(ApprovalContinuation $continuation): string
-    {
-        return $this->key('pending-approval', $continuation->bot(), $continuation->threadId());
     }
 
     protected function threadKey(string $prefix, Thread $thread): string

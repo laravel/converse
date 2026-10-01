@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Telegram;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
@@ -413,30 +414,38 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         $this->api('sendChatAction', [...$this->target($thread), 'action' => 'typing']);
     }
 
-    public function getChannel(Channel $channel): Channel
+    public function getChannel(string $id): Channel
     {
-        $chat = $this->api('getChat', ['chat_id' => $channel->id()]);
+        $chat = $this->api('getChat', ['chat_id' => $id]);
         $private = $this->isPrivateChat($chat);
 
+        return $this->channel($chat, $id, $private ? null : $this->memberCount($id));
+    }
+
+    /**
+     * @param  array<string, mixed>  $chat
+     */
+    protected function channel(array $chat, string $id, ?int $memberCount, ?Closure $resolver = null): Channel
+    {
         $name = $chat['title'] ?? $chat['username'] ?? $chat['first_name'] ?? null;
 
         return new Channel(
-            id: (string) ($chat['id'] ?? $channel->id()),
+            id: (string) ($chat['id'] ?? $id),
             name: $name === null ? null : (string) $name,
-            isDirectMessage: $private,
-            memberCount: $private ? null : $this->memberCount($channel),
-            resolver: null,
+            isDirectMessage: $this->isPrivateChat($chat),
+            memberCount: $memberCount,
+            resolver: $resolver,
         );
     }
 
-    protected function memberCount(Channel $channel): ?int
+    protected function memberCount(string $id): ?int
     {
-        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $channel->id()]));
+        $result = array_values($this->api('getChatMemberCount', ['chat_id' => $id]));
 
         return $result === [] ? null : (int) $result[0];
     }
 
-    public function findChannel(string $name): ?Thread
+    public function findChannel(string $name): ?Channel
     {
         try {
             $chat = $this->api('getChat', ['chat_id' => '@'.ltrim($name, '#@')]);
@@ -450,7 +459,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
 
         $id = $chat['id'] ?? null;
 
-        return $id === null ? null : new Thread($this->connection(), (string) $id);
+        return $id === null ? null : $this->channel($chat, (string) $id, null, fn (): Channel => $this->getChannel((string) $id));
     }
 
     public function mention(User|string $user): Markdown

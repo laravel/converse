@@ -8,5 +8,5 @@ use Laravel\Converse\Channel;
 
 interface SupportsGetChannels extends Driver
 {
-    public function getChannel(Channel $channel): Channel;
+    public function getChannel(string $id): Channel;
 }

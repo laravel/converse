@@ -8,7 +8,7 @@ Route::get('/', function () {
     return response()->json([
         'package' => 'laravel/converse',
         'bots' => array_keys(Converse::bots()),
-        'connections' => Converse::bot('knowledge')->connections(),
+        'connections' => Converse::bot('knowledge')->getConnections(),
         'agent_attached' => Converse::bot('knowledge') instanceof AgentBot,
         'webhook' => url('/converse/{bot}/{connection}'),
         'outbound' => [

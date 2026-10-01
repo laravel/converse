@@ -27,7 +27,7 @@ use function Laravel\Prompts\select;
 use function Laravel\Prompts\text;
 use function Laravel\Prompts\title;
 
-#[Signature('converse:chat {bot : The bot to talk to}
+#[Signature('converse:chat {bot? : The bot to talk to, optional when a single bot is registered}
                           {prompt? : Send a single message, print the reply, and leave}
                           {--connection=terminal : The connection to talk through}')]
 #[Description('Talk to one of your bots from the terminal')]
@@ -42,8 +42,14 @@ class ChatCommand extends Command
 
     public function handle(BotRegistrar $registrar): int
     {
-        $bot = (string) $this->argument('bot');
+        $bot = $this->argument('bot') ?? $this->onlyBot($registrar);
         $connection = (string) $this->option('connection');
+
+        if (! is_string($bot)) {
+            $this->components->error('Pass the bot to talk to: ['.$registrar->bots()->keys()->implode(', ').'].');
+
+            return static::FAILURE;
+        }
 
         try {
             $driver = $registrar->driverFor($bot, $connection);
@@ -86,6 +92,13 @@ class ChatCommand extends Command
         }
 
         return static::SUCCESS;
+    }
+
+    protected function onlyBot(BotRegistrar $registrar): ?string
+    {
+        $bots = $registrar->bots();
+
+        return $bots->count() === 1 ? (string) $bots->keys()->first() : null;
     }
 
     protected function interactive(): bool

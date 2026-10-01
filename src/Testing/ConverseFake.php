@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -149,11 +150,11 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         return $this;
     }
 
-    public function findChannel(string $name): ?Thread
+    public function findChannel(string $name): ?Channel
     {
         $id = $this->channels[$name] ?? null;
 
-        return $id === null ? null : new Thread($this->connection(), $id);
+        return $id === null ? null : new Channel($id, $name, null, null, null);
     }
 
     public function findUser(string $username): ?User

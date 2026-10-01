@@ -172,6 +172,6 @@ it('loads the demo composition from the workbench routes', function (): void {
     $bot = Converse::bot('knowledge');
 
     expect($bot->handlers()->all())->toBe([KnowledgeBot::class])
-        ->and($bot->connections()->all())->toBe(['slack', 'telegram'])
+        ->and($bot->getConnections()->all())->toBe(['slack', 'telegram'])
         ->and($bot->handlerFor(RoutingSlot::Fallback))->toBe([KnowledgeBot::class, 'handleFallback']);
 });

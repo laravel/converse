@@ -112,7 +112,7 @@ class AgentRunner
             return false;
         }
 
-        $token = $this->coordinator->pendingApproval($thread);
+        $token = $this->conversations->pendingApproval($thread);
 
         if ($token === null) {
             return false;
@@ -130,7 +130,7 @@ class AgentRunner
 
     protected function decide(AgentBot $bot, Thread $thread, User $user, string $token, bool $approved): void
     {
-        $continuation = $this->coordinator->consumeApproval($token, $thread, $user->id());
+        $continuation = $this->conversations->consumeApproval($thread, $token, $user->id());
 
         if (! $continuation instanceof ApprovalContinuation) {
             $thread->sendEphemeral('This approval request is invalid or has expired.');
@@ -165,7 +165,7 @@ class AgentRunner
                 scheduled: $message->isScheduled(),
             ));
         } catch (Throwable $throwable) {
-            $this->coordinator->putApproval($token, $continuation);
+            $this->conversations->putApproval($thread, $token, $continuation, $this->approvalSeconds());
 
             throw $throwable;
         }
@@ -346,16 +346,19 @@ class AgentRunner
             )),
         ));
 
-        $this->coordinator->putApproval($token, new ApprovalContinuation(
-            $bot->name(),
-            $message->thread()->encode(),
+        $this->conversations->putApproval($thread, $token, new ApprovalContinuation(
             $message->isScheduled() ? null : $message->user()->id(),
             $message,
             $response->conversationId,
             $response->pendingApprovals->pluck('id')->values(),
             $card,
             $response->conversationUser instanceof AgentParticipant ? $response->conversationUser : null,
-        ));
+        ), $this->approvalSeconds());
+    }
+
+    protected function approvalSeconds(): int
+    {
+        return max(1, (int) config('converse.processing.approval_ttl'));
     }
 
     /**

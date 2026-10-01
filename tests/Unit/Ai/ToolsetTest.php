@@ -87,7 +87,9 @@ it('collects the card tools', function (): void {
 });
 
 it('keeps the card tools out of the default set', function (): void {
-    expect(Toolset::default())->not->toContain(SendCard::class, EditCard::class);
+    $tools = ($this->withinConverse)(fn (): object => Toolset::default());
+
+    expect($tools->map(fn (object $tool): string => $tool::class)->all())->not->toContain(SendCard::class, EditCard::class);
 });
 
 it('collects the reaction tools', function (): void {

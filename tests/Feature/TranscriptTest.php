@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Converse\Ai\ApprovalContinuation;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
@@ -335,25 +334,6 @@ it('lists the most recent profile of each human user', function (): void {
 
     expect(collect($users)->map(fn (User $user): string => $user->id())->all())->toBe(['U2', 'U1'])
         ->and($users[1]->name())->toBe('Renamed');
-});
-
-it('rejects expired approvals at consumption time', function (): void {
-    $coordination = app(ThreadCoordinator::class);
-
-    $continuation = new ApprovalContinuation(
-        'demo',
-        $this->thread->encode(),
-        'U1',
-        new Message($this->thread, 'Hello', $this->user, new DateTimeImmutable),
-        'conversation-one',
-        collect(['approval-one']),
-        new SentMessage($this->thread, 'M1'),
-    );
-
-    $coordination->putApproval('secret', $continuation);
-    $this->travel(2)->hours();
-
-    expect($coordination->consumeApproval('secret', $this->thread->withBot('demo'), 'U1'))->toBeNull();
 });
 
 it('resolves the database conversation store and honors a swapped binding', function (): void {

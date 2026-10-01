@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
-use Laravel\Converse\Channel;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
@@ -24,7 +23,7 @@ it('fetches channel information including the platform payload', function (): vo
         'num_members' => 42,
     ]])]);
 
-    $info = $this->driver->getChannel(new Channel('C123', null, null, null, null));
+    $info = $this->driver->getChannel('C123');
 
     expect($info->id())->toBe('C123')
         ->and($info->name())->toBe('general')
@@ -61,7 +60,7 @@ it('finds a channel by name across every page of the conversation list', functio
         ->push(['ok' => true, 'channels' => [['id' => 'C2', 'name' => 'incidents']], 'response_metadata' => ['next_cursor' => '']]),
     ]);
 
-    expect($this->driver->findChannel('#incidents'))->toEqual(new Thread('slack', 'C2'));
+    expect($this->driver->findChannel('#incidents')->id())->toBe('C2');
 
     Http::assertSentCount(2);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.list')
@@ -80,7 +79,7 @@ it('falls back to public channels when the private channel scope is missing', fu
         ->push(['ok' => true, 'channels' => [['id' => 'C2', 'name' => 'incidents']]]),
     ]);
 
-    expect($this->driver->findChannel('#incidents'))->toEqual(new Thread('slack', 'C2'));
+    expect($this->driver->findChannel('#incidents')->id())->toBe('C2');
 
     Http::assertSentCount(2);
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'conversations.list')

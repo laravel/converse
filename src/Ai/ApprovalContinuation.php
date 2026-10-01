@@ -14,8 +14,6 @@ class ApprovalContinuation
      * @param  Collection<int, string>  $approvalIds
      */
     public function __construct(
-        protected string $bot,
-        protected string $threadId,
         protected ?string $user,
         protected Message $message,
         protected string $conversationId,
@@ -23,16 +21,6 @@ class ApprovalContinuation
         protected SentMessage $card,
         protected ?AgentParticipant $participant = null,
     ) {}
-
-    public function bot(): string
-    {
-        return $this->bot;
-    }
-
-    public function threadId(): string
-    {
-        return $this->threadId;
-    }
 
     public function user(): ?string
     {

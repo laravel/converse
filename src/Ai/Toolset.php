@@ -67,12 +67,9 @@ class Toolset extends Collection
         DownloadAttachment::class,
     ];
 
-    /**
-     * @return array<int, class-string<Tool>>
-     */
-    public static function default(): array
+    public static function default(): static
     {
-        return [...static::THREAD_CONTEXT, ...static::REACTIONS, ...static::SUBSCRIPTIONS];
+        return static::from([...static::THREAD_CONTEXT, ...static::REACTIONS, ...static::SUBSCRIPTIONS]);
     }
 
     public static function everything(): static

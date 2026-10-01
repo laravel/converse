@@ -7,6 +7,7 @@ namespace Laravel\Converse\Scheduling;
 use Closure;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
@@ -61,8 +62,8 @@ class DestinationResolver
         return $this->remember('schedule-channel', $connection, $channel, function () use ($bot, $connection, $channel): string {
             $found = $this->find($bot, $connection, $channel);
 
-            return $found instanceof Thread
-                ? $found->channel()->id()
+            return $found instanceof Channel
+                ? $found->id()
                 : throw new InvalidBotException("Unable to resolve [{$channel}] on the [{$connection}] connection. A channel name resolves through the channels the bot may look up.");
         });
     }
@@ -78,7 +79,7 @@ class DestinationResolver
         });
     }
 
-    protected function find(Bot $bot, string $connection, string $name): ?Thread
+    protected function find(Bot $bot, string $connection, string $name): ?Channel
     {
         $driver = $this->registrar->driverFor($bot->name(), $connection);
 

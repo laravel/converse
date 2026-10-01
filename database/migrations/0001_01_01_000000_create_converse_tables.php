@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('external_id');
             $table->string('type')->nullable();
             $table->string('agent_conversation_id')->nullable();
+            $table->json('pending_approvals')->nullable();
             $table->timestamp('subscribed_at')->nullable();
             $table->json('meta')->nullable();
             $table->timestamps();

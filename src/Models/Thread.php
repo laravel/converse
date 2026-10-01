@@ -6,15 +6,18 @@ namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\ThreadType;
+use Laravel\Converse\Storage\PausedApproval;
 use Laravel\Converse\Thread as ConverseThread;
 
 /**
@@ -24,6 +27,7 @@ use Laravel\Converse\Thread as ConverseThread;
  * @property string $external_id
  * @property ThreadType $type
  * @property string|null $agent_conversation_id
+ * @property Collection<string, PausedApproval>|null $pending_approvals
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $meta
  */
@@ -49,6 +53,7 @@ class Thread extends Model
         return [
             'type' => ThreadType::class,
             'meta' => 'array',
+            'pending_approvals' => AsCollection::of([PausedApproval::class, 'fromStoredArray']),
             'subscribed_at' => 'immutable_datetime',
         ];
     }

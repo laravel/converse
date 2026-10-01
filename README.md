@@ -68,7 +68,7 @@ To get started, install Converse via the Composer package manager:
 composer require laravel/converse
 ```
 
-Next, you should publish and run the Converse migrations. Converse stores threads, message transcripts, and subscriptions in your database:
+Next, you should publish and run the Converse migrations. Converse stores threads, message transcripts, subscriptions, and pending tool approvals in your database:
 
 ```shell
 php artisan vendor:publish --tag=converse-migrations
@@ -864,7 +864,7 @@ Converse::agent('support', SupportAgent::class)
     ->withoutTools([Subscribe::class, Unsubscribe::class]);
 ```
 
-Any agent, including an agent that is not registered as a Converse bot, may add Converse tools to its `tools` method using the `Converse::tools` method. The toolset may be narrowed to a category, and tools resolve to nothing when no thread is in scope:
+Any agent, including an agent that is not registered as a Converse bot, may add Converse tools to its `tools` method using the `Converse::tools` method. The toolset may be narrowed to a category. Each category method narrows the current set, so call one per spread. Tools resolve to nothing when no thread is in scope:
 
 ```php
 use Laravel\Converse\Facades\Converse;
@@ -925,7 +925,7 @@ public function tools(): iterable
 }
 ```
 
-Tool approval requires an agent with durable conversation memory. Pending approvals expire after the `approval_ttl` configured in your `converse` configuration file.
+Tool approval requires an agent with durable conversation memory. Pending approvals are stored on the thread in your database and expire after the `approval_ttl` configured in your `converse` configuration file.
 
 The card lists each tool the agent wants to run, the arguments the tool would receive, and the reason that approval is required.
 

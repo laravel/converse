@@ -715,16 +715,16 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         return $timestamp === '' ? null : $this->timestamp($timestamp);
     }
 
-    public function getChannel(Channel $channel): Channel
+    public function getChannel(string $id): Channel
     {
         $result = $this->api('conversations.info', [
-            'channel' => $channel->id(),
+            'channel' => $id,
             'include_num_members' => true,
         ], asForm: true);
         $found = (array) ($result['channel'] ?? []);
 
         return new Channel(
-            id: (string) ($found['id'] ?? $channel->id()),
+            id: (string) ($found['id'] ?? $id),
             name: isset($found['name']) ? (string) $found['name'] : null,
             isDirectMessage: (bool) ($found['is_im'] ?? false),
             memberCount: isset($found['num_members']) ? (int) $found['num_members'] : null,
@@ -732,7 +732,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         );
     }
 
-    public function findChannel(string $name): ?Thread
+    public function findChannel(string $name): ?Channel
     {
         $name = ltrim($name, '#@');
 
@@ -747,13 +747,15 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         }
     }
 
-    protected function channelNamed(string $name, string $types): ?Thread
+    protected function channelNamed(string $name, string $types): ?Channel
     {
         $channels = $this->paginate('conversations.list', ['exclude_archived' => true, 'types' => $types], 'channels');
 
         foreach ($channels as $channel) {
             if (($channel['name'] ?? null) === $name && ($channel['id'] ?? '') !== '') {
-                return new Thread($this->connection(), (string) $channel['id']);
+                $id = (string) $channel['id'];
+
+                return new Channel($id, $name, false, null, fn (): Channel => $this->getChannel($id));
             }
         }
 

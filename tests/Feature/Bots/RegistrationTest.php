@@ -12,9 +12,12 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-it('requires bots to declare a connection', function (): void {
-    Converse::bot('lost')->connections();
-})->throws(InvalidBotException::class, 'has no connection');
+it('allows bots without connections to run on the terminal alone', function (): void {
+    $bot = Converse::bot('terminal-only');
+
+    expect($bot->getConnections()->all())->toBeEmpty()
+        ->and($bot->connectionsWithTerminal()->all())->toBe(['terminal']);
+});
 
 it('strictly looks up registered bots without declaring missing bots', function (): void {
     $registrar = app(BotRegistrar::class);
@@ -25,8 +28,12 @@ it('strictly looks up registered bots without declaring missing bots', function 
 });
 
 it('binds bots to connections given as a string or an array', function (): void {
-    expect(Converse::bot('by-string')->connection('slack')->connections()->all())->toBe(['slack'])
-        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->connections()->all())->toBe(['slack', 'telegram']);
+    expect(Converse::bot('by-string')->connection('slack')->getConnections()->all())->toBe(['slack'])
+        ->and(Converse::bot('by-array')->connection(['slack', 'telegram'])->getConnections()->all())->toBe(['slack', 'telegram']);
+});
+
+it('binds bots to connections through the connections alias', function (): void {
+    expect(Converse::bot('by-alias')->connections(['slack', 'telegram'])->getConnections()->all())->toBe(['slack', 'telegram']);
 });
 
 it('overrides the configured debounce per bot', function (): void {
@@ -47,7 +54,7 @@ it('requires a non-negative debounce', function (): void {
 it('binds bots to multiple connections, ignoring repeats', function (): void {
     $bot = Converse::bot('everywhere')->connection(['slack', 'telegram'])->connection('slack');
 
-    expect($bot->connections()->all())->toBe(['slack', 'telegram'])
+    expect($bot->getConnections()->all())->toBe(['slack', 'telegram'])
         ->and(Converse::driverFor('everywhere', 'telegram'))->toBeInstanceOf(TelegramDriver::class);
 });
 
