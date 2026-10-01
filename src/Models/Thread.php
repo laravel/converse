@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\StagingDirectory;
@@ -73,7 +74,7 @@ class Thread extends Model
      */
     public function prunable(): Builder
     {
-        $cutoff = ConverseManager::retentionCutoff();
+        $cutoff = Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
 
         return static::query()
             ->whereNull('subscribed_at')

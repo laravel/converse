@@ -71,19 +71,6 @@ return new class extends Migration
 
             $table->unique(['run_id', 'sequence']);
         });
-
-        Schema::create('converse_approvals', function (Blueprint $table): void {
-            $table->string('token', 64)->primary();
-            $table->string('bot');
-            $table->string('thread');
-            $table->string('user')->nullable();
-            $table->longText('continuation');
-            $table->boolean('awaiting_reply')->default(true);
-            $table->timestamp('expires_at')->index();
-            $table->timestamp('created_at')->nullable();
-
-            $table->index(['bot', 'thread']);
-        });
     }
 
     /**
@@ -91,7 +78,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('converse_approvals');
         Schema::dropIfExists('converse_run_events');
         Schema::dropIfExists('converse_runs');
         Schema::dropIfExists('converse_messages');

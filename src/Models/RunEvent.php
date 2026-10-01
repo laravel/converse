@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Date;
 use Laravel\Converse\ConverseManager;
 
 /**
@@ -60,6 +61,8 @@ class RunEvent extends Model
      */
     public function prunable(): Builder
     {
-        return static::query()->whereHas('run', fn (Builder $query): Builder => $query->endedBefore(ConverseManager::retentionCutoff()));
+        $cutoff = Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
+
+        return static::query()->whereHas('run', fn (Builder $query): Builder => $query->endedBefore($cutoff));
     }
 }

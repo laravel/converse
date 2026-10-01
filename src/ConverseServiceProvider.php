@@ -16,7 +16,6 @@ use Laravel\Converse\Console\InstallCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
 use Laravel\Converse\Console\WebhookSecretCommand;
-use Laravel\Converse\Contracts\ApprovalStore;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
@@ -30,7 +29,6 @@ use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
-use Laravel\Converse\Storage\DatabaseApprovalStore;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Storage\DatabaseRunStore;
 use Symfony\Component\Console\Output\ConsoleOutput;
@@ -51,7 +49,6 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
         $this->app->singleton(RunStore::class, DatabaseRunStore::class);
-        $this->app->singleton(ApprovalStore::class, DatabaseApprovalStore::class);
         $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
     }

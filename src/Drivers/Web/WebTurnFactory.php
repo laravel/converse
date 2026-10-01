@@ -77,7 +77,7 @@ class WebTurnFactory
             return false;
         }
 
-        return $this->router->handlerFor($bot, $event, $thread) !== null;
+        return $this->router->matchMessage($bot, $event, $thread) !== null;
     }
 
     protected function agent(AgentBot $bot, Message|Command $event, Thread $thread): Agent

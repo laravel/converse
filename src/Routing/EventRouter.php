@@ -63,7 +63,7 @@ class EventRouter
         }
 
         $handler = $event instanceof Message
-            ? $this->handlerFor($bot, $event, $thread)
+            ? $this->matchMessage($bot, $event, $thread)
             : $bot->handlerFor($event::class);
 
         if ($handler === null && $bot instanceof AgentBot && $this->shouldRunAgent($bot, $event, $thread)) {
@@ -103,7 +103,7 @@ class EventRouter
     /** @internal */
     public function answers(Bot $bot, Message $message, Thread $thread): bool
     {
-        return $this->handlerFor($bot, $message, $thread) !== null
+        return $this->matchMessage($bot, $message, $thread) !== null
             || ($bot instanceof AgentBot && $bot->isAddressedBy($message, $thread))
             || $bot->handlerFor(RoutingSlot::Fallback) !== null;
     }
@@ -131,7 +131,7 @@ class EventRouter
      *
      * @return array{class-string, string}|null
      */
-    public function handlerFor(Bot $bot, Message $message, Thread $thread): ?array
+    public function matchMessage(Bot $bot, Message $message, Thread $thread): ?array
     {
         if ($message->isScheduled()) {
             return null;
