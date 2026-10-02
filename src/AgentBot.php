@@ -149,7 +149,7 @@ class AgentBot extends Bot
             return;
         }
 
-        if (! $this->connections->contains(WebDriver::isWebConnection(...))) {
+        if (! $this->getConnections()->contains(WebDriver::isWebConnection(...))) {
             return;
         }
 

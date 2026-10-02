@@ -31,11 +31,14 @@ use Laravel\Converse\Exceptions\ShouldNotHappenException;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Storage\Concerns\InteractsWithThreadRows;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 class DatabaseConversationStore implements ConversationStore
 {
+    use InteractsWithThreadRows;
+
     protected const int MAX_PENDING = 50;
 
     public function __construct(
@@ -477,35 +480,19 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function threadRow(Thread $thread, bool $create = false, ?bool $directMessage = null): ?ThreadModel
     {
-        $attributes = $this->threadAttributes($thread);
-
-        $query = ConverseManager::threadModel()::query();
-
         $directMessage ??= $thread->isDirectMessage() ? true : null;
 
         $type = $directMessage === null ? null : ThreadType::fromDirectMessage($directMessage);
 
         $threadRow = $create
-            ? $query->firstOrCreate($attributes, ['type' => $type ?? ThreadType::Channel])
-            : $query->where($attributes)->first();
+            ? ConverseManager::threadModel()::query()->firstOrCreate($this->threadAttributes($thread), ['type' => $type ?? ThreadType::Channel])
+            : $this->threadQuery($thread)->first();
 
         if ($threadRow !== null && $type instanceof ThreadType && $threadRow->type !== $type) {
             $threadRow->forceFill(['type' => $type])->save();
         }
 
         return $threadRow;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function threadAttributes(Thread $thread): array
-    {
-        return [
-            'bot' => $thread->bot() ?? '',
-            'connection' => $thread->connection(),
-            'external_id' => $thread->externalId(),
-        ];
     }
 
     /**
@@ -516,10 +503,8 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function withLockedThreadRow(Thread $thread, Closure $callback): mixed
     {
-        $query = ConverseManager::threadModel()::query();
-
-        return $query->getConnection()->transaction(
-            fn (): mixed => $callback($query->where($this->threadAttributes($thread))->lockForUpdate()->first()),
+        return ConverseManager::threadModel()::query()->getConnection()->transaction(
+            fn (): mixed => $callback($this->threadQuery($thread)->lockForUpdate()->first()),
         );
     }
 

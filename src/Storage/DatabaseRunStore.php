@@ -23,10 +23,13 @@ use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
+use Laravel\Converse\Storage\Concerns\InteractsWithThreadRows;
 use Laravel\Converse\Thread;
 
 class DatabaseRunStore implements RunStore
 {
+    use InteractsWithThreadRows;
+
     public function claim(Thread $thread, string $runId, int $timeoutSeconds): bool
     {
         $threadRow = $this->threadRow($thread);
@@ -145,7 +148,7 @@ class DatabaseRunStore implements RunStore
 
     public function liveRun(Thread $thread): ?RunState
     {
-        $threadRow = $this->findThreadRow($thread);
+        $threadRow = $this->threadQuery($thread)->first();
 
         if (! $threadRow instanceof ThreadModel) {
             return null;
@@ -158,7 +161,7 @@ class DatabaseRunStore implements RunStore
 
     public function findRun(Thread $thread, string $runId): ?RunState
     {
-        $threadRow = $this->findThreadRow($thread);
+        $threadRow = $this->threadQuery($thread)->first();
 
         if (! $threadRow instanceof ThreadModel) {
             return null;
@@ -169,7 +172,7 @@ class DatabaseRunStore implements RunStore
 
     public function lastInterruptedRun(Thread $thread): ?RunState
     {
-        $threadRow = $this->findThreadRow($thread);
+        $threadRow = $this->threadQuery($thread)->first();
 
         if (! $threadRow instanceof ThreadModel) {
             return null;
@@ -314,37 +317,12 @@ class DatabaseRunStore implements RunStore
         return ConverseManager::runEventModel()::query();
     }
 
-    /**
-     * @return Builder<ThreadModel>
-     */
-    protected function newThreadQuery(): Builder
-    {
-        return ConverseManager::threadModel()::query();
-    }
-
     protected function threadRow(Thread $thread): ThreadModel
     {
-        return $this->newThreadQuery()->firstOrCreate(
+        return ConverseManager::threadModel()::query()->firstOrCreate(
             $this->threadAttributes($thread),
             ['type' => ThreadType::fromDirectMessage($thread->isDirectMessage())],
         );
-    }
-
-    protected function findThreadRow(Thread $thread): ?ThreadModel
-    {
-        return $this->newThreadQuery()->where($this->threadAttributes($thread))->first();
-    }
-
-    /**
-     * @return array{bot: string, connection: string, external_id: string}
-     */
-    protected function threadAttributes(Thread $thread): array
-    {
-        return [
-            'bot' => $thread->bot() ?? '',
-            'connection' => $thread->connection(),
-            'external_id' => $thread->externalId(),
-        ];
     }
 
     protected function state(?Run $run): ?RunState
