@@ -653,7 +653,7 @@ export class ChatEngine implements ChatStore {
 
     return this.config.connection({
       signal,
-      body: runAgentInput(input, { threadId: this.threadId, runId: this.localId('run') }),
+      body: runAgentInput(input, { threadId: this.threadId }),
       onEvent,
       onSessionChange,
     })

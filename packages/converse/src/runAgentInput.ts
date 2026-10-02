@@ -10,19 +10,13 @@ export type TurnFields = { message: string; messageId: string } | { decisions: R
  */
 export type TurnContext = {
   threadId: string | null
-  runId: string
 }
 
 /**
- * Encode one turn as AG-UI's `RunAgentInput`.
+ * Encode one turn as the body the send route reads.
  */
-export function runAgentInput(fields: TurnFields, { threadId, runId }: TurnContext): Record<string, unknown> {
-  return {
-    ...turnInput(fields),
-    threadId,
-    // A plain AG-UI backend echoes this back on `RUN_STARTED`; the durable route names the run itself.
-    runId,
-  }
+export function runAgentInput(fields: TurnFields, { threadId }: TurnContext): Record<string, unknown> {
+  return { ...turnInput(fields), threadId }
 }
 
 /**

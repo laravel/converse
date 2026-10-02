@@ -29,7 +29,7 @@ function chat(source: ChatSource = { endpoint: '/chat', threadId: 'conv-1' }) {
 }
 
 describe('the request body', () => {
-  it('carries only the newest message, the thread and the run for a new turn', async () => {
+  it('carries only the newest message and the thread for a new turn', async () => {
     const { bodies, store } = chat()
 
     await store.send('Hello')
@@ -37,7 +37,6 @@ describe('the request body', () => {
     expect(bodies[0]).toEqual({
       messages: [{ id: expect.any(String), role: 'user', content: 'Hello' }],
       threadId: 'conv-1',
-      runId: expect.any(String),
     })
   })
 
@@ -59,7 +58,6 @@ describe('the request body', () => {
       messages: [],
       resume: [{ interruptId: 'call-1', status: 'resolved', payload: { approved: true } }],
       threadId: 'conv-1',
-      runId: expect.any(String),
     })
   })
 

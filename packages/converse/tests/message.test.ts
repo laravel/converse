@@ -1169,6 +1169,18 @@ describe('a whole turn, as the server actually sends it', () => {
     ])
     expect(message.toolCalls[0].state).toBe('awaiting_approval')
   })
+
+  it('ignores an interrupt that names no tool call', () => {
+    const { message } = accumulate(
+      ...toolCall('call-1', 'SaveDemoNote', { filename: 'a.txt' }),
+      runFinished({
+        outcome: { type: 'interrupt', interrupts: [{ id: 'call-1', reason: 'tool_call' }] },
+      }),
+    )
+
+    expect(message.status).toBe('complete')
+    expect(message.approvals).toEqual([])
+  })
 })
 
 describe('a tool call its run never answered', () => {

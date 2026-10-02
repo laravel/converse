@@ -135,7 +135,7 @@ export function applySnapshotApprovals(messages: ChatMessage[], interrupts: AgUi
 
   const rendered = [...messages]
 
-  for (const interrupt of interrupts) {
+  for (const interrupt of withToolCall(interrupts)) {
     const id = interrupt.toolCallId
     const index = indexOfCall(rendered, id)
 
@@ -160,18 +160,23 @@ export function applySnapshotApprovals(messages: ChatMessage[], interrupts: AgUi
 }
 
 /**
- * Get the id of the call an interrupt paused on.
+ * An interrupt that names the tool call it paused on.
  */
-function interruptedCallId(interrupt: AgUiInterrupt): string {
-  return interrupt.toolCallId ?? interrupt.id
+type ToolCallInterrupt = AgUiInterrupt & { toolCallId: string }
+
+/**
+ * Keep the interrupts that name the tool call they paused on, which every approval the server sends does.
+ */
+function withToolCall(interrupts: AgUiInterrupt[]): ToolCallInterrupt[] {
+  return interrupts.filter((interrupt): interrupt is ToolCallInterrupt => typeof interrupt.toolCallId === 'string')
 }
 
 /**
  * Build the approval an interrupt asks for, preferring what the call itself announced.
  */
-function approvalFrom(interrupt: AgUiInterrupt, call: ChatToolCall | undefined): PendingApproval {
+function approvalFrom(interrupt: ToolCallInterrupt, call: ChatToolCall | undefined): PendingApproval {
   return {
-    id: interruptedCallId(interrupt),
+    id: interrupt.toolCallId,
     tool: call?.name || (interrupt.metadata?.toolName ?? ''),
     arguments: call?.arguments ?? interrupt.metadata?.input ?? {},
     reason: interrupt.message ?? null,
@@ -181,7 +186,7 @@ function approvalFrom(interrupt: AgUiInterrupt, call: ChatToolCall | undefined):
 /**
  * Get the message that announced a call.
  */
-function indexOfCall(messages: ChatMessage[], toolCallId: string | null | undefined): number {
+function indexOfCall(messages: ChatMessage[], toolCallId: string): number {
   for (let index = messages.length - 1; index >= 0; index--) {
     if (messages[index].toolCalls.some((call) => call.id === toolCallId)) {
       return index
@@ -496,7 +501,7 @@ export class StreamedMessage {
       this.message.model = usage.model ?? this.message.model
     }
 
-    const interrupts = event.outcome?.interrupts ?? []
+    const interrupts = withToolCall(event.outcome?.interrupts ?? [])
 
     if (interrupts.length === 0) {
       // A run that paused also finishes; only one that answered is complete.
@@ -508,7 +513,7 @@ export class StreamedMessage {
     }
 
     this.message.approvals = interrupts.map((interrupt) =>
-      approvalFrom(interrupt, this.toolCallFor(interruptedCallId(interrupt))),
+      approvalFrom(interrupt, this.toolCallFor(interrupt.toolCallId)),
     )
 
     this.message.status = 'awaiting_approval'
