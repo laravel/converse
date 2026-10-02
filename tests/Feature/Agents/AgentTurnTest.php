@@ -37,7 +37,6 @@ use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
@@ -129,14 +128,6 @@ it('refuses a conversation that belongs to someone else', function (): void {
 
     webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', new GenericUser(['id' => 8]))->recordPrompt();
 })->throws(AuthorizationException::class, 'This conversation belongs to someone else.');
-
-it('records nothing for an agent that does not remember conversations', function (): void {
-    $events = webAgentTurn(new SupportAgent, agentInput(), $this->thread, 'run-1', $this->user)->recordPrompt();
-
-    expect(DB::table('agent_conversations')->count())->toBe(0)
-        ->and($events[1])->toMatchArray(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'Hi there'])
-        ->and($events[0]['messageId'])->toBeString();
-});
 
 it('records no prompt for a turn that resumes approvals', function (): void {
     $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'runId' => 'run-1', 'messages' => [], 'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]]]);

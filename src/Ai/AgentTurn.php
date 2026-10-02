@@ -31,6 +31,9 @@ class AgentTurn implements Turn
 
     protected ?string $promptMessageId = null;
 
+    /**
+     * @param  Agent&RemembersConversations  $agent
+     */
     public function __construct(
         protected Agent $agent,
         protected Chat $input,
@@ -48,7 +51,7 @@ class AgentTurn implements Turn
      */
     public function recordPrompt(): array
     {
-        $this->continueConversation();
+        $conversationId = $this->continueConversation();
 
         $message = $this->input->message();
 
@@ -56,8 +59,8 @@ class AgentTurn implements Turn
             return [];
         }
 
-        $this->userMessageId = $this->storePrompt($message);
-        $this->promptMessageId = $this->userMessageId ?? (string) Str::uuid7();
+        $this->userMessageId = $this->storePrompt($conversationId, $message);
+        $this->promptMessageId = $this->userMessageId;
 
         return TurnEvents::message($this->promptMessageId, 'user', $message->content ?? '');
     }
@@ -109,19 +112,15 @@ class AgentTurn implements Turn
 
     protected function continueRecordedConversation(): void
     {
-        if ($this->conversationId === null || ! $this->remembersConversations()) {
+        if ($this->conversationId === null) {
             return;
         }
 
         $this->agent->continue($this->conversationId, as: $this->participant);
     }
 
-    protected function continueConversation(): void
+    protected function continueConversation(): string
     {
-        if (! $this->remembersConversations()) {
-            return;
-        }
-
         $conversationId = $this->mappedConversation() ?? $this->startConversation();
 
         if (! $this->belongsToParticipant($conversationId)) {
@@ -130,15 +129,7 @@ class AgentTurn implements Turn
 
         $this->agent->continue($conversationId, as: $this->participant);
 
-        $this->conversationId = $conversationId;
-    }
-
-    /**
-     * @phpstan-assert-if-true RemembersConversations $this->agent
-     */
-    protected function remembersConversations(): bool
-    {
-        return AgentResolver::remembers($this->agent);
+        return $this->conversationId = $conversationId;
     }
 
     protected function mappedConversation(): ?string
@@ -155,20 +146,16 @@ class AgentTurn implements Turn
         return $conversationId;
     }
 
-    protected function storePrompt(UserMessage $message): ?string
+    protected function storePrompt(string $conversationId, UserMessage $message): string
     {
-        if ($this->conversationId === null) {
-            return null;
-        }
-
-        $unanswered = $this->unansweredPrompt($this->conversationId, $message);
+        $unanswered = $this->unansweredPrompt($conversationId, $message);
 
         if ($unanswered !== null) {
             return $unanswered;
         }
 
         return $this->aiConversations()->storeUserMessage(
-            $this->conversationId, $this->participantType(), $this->participantKey(), $this->agent::class, $message,
+            $conversationId, $this->participantType(), $this->participantKey(), $this->agent::class, $message,
         );
     }
 

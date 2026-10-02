@@ -47,7 +47,10 @@ function turn(events: unknown[], sessions: ChatSession[]) {
   }
 }
 
-const connection = resumableConnection('/chat/assistant', (threadId) => `/chat/assistant/${threadId}/stream`)
+const connection = resumableConnection({
+  endpoint: '/chat/assistant',
+  streamEndpoint: '/chat/assistant/:thread/stream',
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()

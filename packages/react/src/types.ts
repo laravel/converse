@@ -1,12 +1,4 @@
-import type {
-  AgUiEvent,
-  ChatAttachment,
-  ChatConnection,
-  ChatMessage,
-  ChatQueue,
-  ChatSession,
-  ChatSource,
-} from '@laravel/converse'
+import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSession, ChatSource } from '@laravel/converse'
 import type { CSSProperties, ReactNode, RefCallback } from 'react'
 import type { UseChatReturn } from './hooks/use-chat'
 
@@ -24,10 +16,6 @@ export type UseChatOptions = {
    * The transcript, when it does not come from the payload.
    */
   history?: ValueOrGetter<ChatMessage[] | undefined>
-  /**
-   * Files to send with the next turn, already uploaded.
-   */
-  attachments?: ValueOrGetter<ChatAttachment[] | undefined>
   /**
    * What to do with a message typed while an answer is streaming.
    */
@@ -86,10 +74,6 @@ export type ChatRenderProps = Omit<UseChatReturn, 'store'> & {
  */
 export type ChatProps = {
   chat: ChatSource
-  /**
-   * Files to send with the next turn, already uploaded.
-   */
-  attachments?: ChatAttachment[]
   /**
    * What to do with a message typed while an answer is streaming.
    */

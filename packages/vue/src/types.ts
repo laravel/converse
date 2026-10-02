@@ -1,4 +1,4 @@
-import type { AgUiEvent, ChatAttachment, ChatConnection, ChatMessage, ChatQueue, ChatSession } from '@laravel/converse'
+import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSession } from '@laravel/converse'
 import type { ComputedRef, CSSProperties, MaybeRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { UseChatReturn } from './composables/useChat'
 
@@ -14,10 +14,6 @@ export type UseChatOptions = {
    * The transcript, when it does not come from the payload.
    */
   history?: MaybeRefOrGetter<ChatMessage[] | undefined>
-  /**
-   * Files to send with the next turn, already uploaded.
-   */
-  attachments?: MaybeRefOrGetter<ChatAttachment[] | undefined>
   /**
    * What to do with a message typed while an answer is streaming.
    */

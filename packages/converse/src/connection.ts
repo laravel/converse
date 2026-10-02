@@ -4,7 +4,6 @@ import {
   createResumableConnection,
   resumableConnectionConfig,
   type ResumableConnectionOptions,
-  type ResumableConnectionSource,
 } from './resumableConnection'
 import {
   resumableReaderFor,
@@ -24,16 +23,12 @@ export type StreamAdapter = {
 }
 
 /**
- * Builds the resumable transport, from the payload the server rendered or from the two routes.
+ * Builds the resumable transport from the payload the server rendered.
  */
-export interface ResumableConnectionFactory {
-  (source: ChatSource | (() => ChatSource), options?: ResumableConnectionOptions): ChatConnection
-  (
-    url: string | (() => string),
-    streamUrl: (threadId: string) => string,
-    options?: ResumableConnectionOptions,
-  ): ChatConnection
-}
+export type ResumableConnectionFactory = (
+  source: ChatSource | (() => ChatSource),
+  options?: ResumableConnectionOptions,
+) => ChatConnection
 
 /**
  * The transports built against one stream reader.
@@ -52,13 +47,9 @@ export type AdapterConnections = {
 export function connectionsFor(adapter: StreamAdapter): AdapterConnections {
   const read = resumableReaderFor(adapter.read)
 
-  const resumableConnection = (
-    source: ResumableConnectionSource,
-    streamUrl?: ((threadId: string) => string) | ResumableConnectionOptions,
-    options: ResumableConnectionOptions = {},
-  ): ChatConnection =>
+  const resumableConnection: ResumableConnectionFactory = (source, options = {}) =>
     createResumableConnection({
-      ...resumableConnectionConfig(source, streamUrl, options),
+      ...resumableConnectionConfig(source, options),
       read,
       csrf: adapter.csrf,
       isResponseFailure: adapter.isResponseFailure,

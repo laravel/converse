@@ -55,8 +55,7 @@ return new class extends Migration
             $table->unsignedInteger('last_sequence')->default(0);
             $table->string('prompt_message_id', 64)->nullable();
             $table->timestamp('finished_at')->nullable();
-            $table->timestamp('expires_at');
-            $table->unsignedInteger('timeout_seconds');
+            $table->timestamp('expires_at')->nullable();
             $table->timestamps();
 
             $table->index(['thread_id', 'status']);

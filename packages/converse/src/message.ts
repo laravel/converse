@@ -4,7 +4,7 @@ import type {
   AgUiInterrupt,
   AgUiMessage,
   AgUiStoredPart,
-  ChatAttachment,
+  ChatFilePart,
   ChatMessage,
   ChatMessagePart,
   ChatToolCall,
@@ -86,23 +86,12 @@ export function isAwaitingContent(message: ChatMessage): boolean {
 /**
  * Create the message for a turn this browser is sending.
  */
-export function createUserMessage(id: string, content: string, attachments: ChatAttachment[] = []): ChatMessage {
+export function createUserMessage(id: string, content: string, files: ChatFilePart[] = []): ChatMessage {
   return {
     ...emptyMessage(id, 'user'),
     content,
     status: 'complete',
-    // Attachments first, as they are for a stored row, so a sent turn looks like the one that comes back.
-    parts: [
-      ...attachments.map(
-        (attachment): ChatMessagePart => ({
-          type: 'file',
-          filename: attachment.filename,
-          mediaType: attachment.mediaType,
-          url: attachment.url,
-        }),
-      ),
-      ...(content === '' ? [] : [{ type: 'text' as const, text: content }]),
-    ],
+    parts: [...files, ...(content === '' ? [] : [{ type: 'text' as const, text: content }])],
   }
 }
 
@@ -115,7 +104,7 @@ export function messagesFromSnapshot(messages: AgUiMessage[] | undefined): ChatM
   for (const message of messages ?? []) {
     if (message.role === 'user') {
       rendered.push({
-        ...createUserMessage(message.id, textOf(message.content), attachmentsOf(message)),
+        ...createUserMessage(message.id, textOf(message.content), filesOf(message)),
         createdAt: message.createdAt ?? null,
       })
 
@@ -147,7 +136,7 @@ export function applySnapshotApprovals(messages: ChatMessage[], interrupts: AgUi
   const rendered = [...messages]
 
   for (const interrupt of interrupts) {
-    const id = interruptedCallId(interrupt)
+    const id = interrupt.toolCallId
     const index = indexOfCall(rendered, id)
 
     if (index === -1) {
@@ -190,22 +179,16 @@ function approvalFrom(interrupt: AgUiInterrupt, call: ChatToolCall | undefined):
 }
 
 /**
- * Get the message that announced a call, or the last assistant message where none did.
+ * Get the message that announced a call.
  */
-function indexOfCall(messages: ChatMessage[], toolCallId: string): number {
-  let lastAssistant = -1
-
+function indexOfCall(messages: ChatMessage[], toolCallId: string | null | undefined): number {
   for (let index = messages.length - 1; index >= 0; index--) {
     if (messages[index].toolCalls.some((call) => call.id === toolCallId)) {
       return index
     }
-
-    if (lastAssistant === -1 && messages[index].role === 'assistant') {
-      lastAssistant = index
-    }
   }
 
-  return lastAssistant
+  return -1
 }
 
 /**
@@ -807,30 +790,29 @@ function textOf(content: AgUiMessage['content']): string {
 /**
  * Get the files a message carried.
  */
-function attachmentsOf(message: AgUiMessage): ChatAttachment[] {
+function filesOf(message: AgUiMessage): ChatFilePart[] {
   if (!Array.isArray(message.content)) {
     return []
   }
 
-  const attachments: ChatAttachment[] = []
+  const files: ChatFilePart[] = []
 
-  message.content.forEach((part, index) => {
+  for (const part of message.content) {
     const source = part.source
 
     if (part.type === 'text' || source === null || source === undefined) {
-      return
+      continue
     }
 
-    attachments.push({
-      // The parts carry no id of their own, and the position is stable for as long as the row is.
-      id: `${message.id}-${index}`,
+    files.push({
+      type: 'file',
       filename: part.metadata?.filename ?? '',
       mediaType: source.mimeType ?? null,
       url: source.type === 'url' ? source.value : dataUrl(source),
     })
-  })
+  }
 
-  return attachments
+  return files
 }
 
 /**

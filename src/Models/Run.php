@@ -23,8 +23,7 @@ use Laravel\Converse\Enums\RunStatus;
  * @property RunStatus $status
  * @property int $last_sequence
  * @property CarbonImmutable|null $finished_at
- * @property CarbonImmutable $expires_at
- * @property int $timeout_seconds
+ * @property CarbonImmutable|null $expires_at
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  * @property-read Thread $thread
@@ -53,7 +52,6 @@ class Run extends Model
         return [
             'status' => RunStatus::class,
             'last_sequence' => 'integer',
-            'timeout_seconds' => 'integer',
             'finished_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
@@ -89,7 +87,7 @@ class Run extends Model
 
     public function isStale(): bool
     {
-        return ! $this->status->finished() && $this->timeout_seconds > 0 && $this->expires_at->isPast();
+        return ! $this->status->finished() && $this->expires_at !== null && $this->expires_at->isPast();
     }
 
     /**
@@ -116,7 +114,7 @@ class Run extends Model
     #[Scope]
     protected function staleAt(Builder $query, CarbonInterface $moment): void
     {
-        $query->live()->where('timeout_seconds', '>', 0)->where('expires_at', '<=', $moment);
+        $query->live()->where('expires_at', '<=', $moment);
     }
 
     /**

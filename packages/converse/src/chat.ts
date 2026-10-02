@@ -7,7 +7,6 @@ import type {
   AgUiEvent,
   ApprovalDecision,
   ChatAbilities,
-  ChatAttachment,
   ChatConnection,
   ChatMessage,
   ChatQueue,
@@ -51,7 +50,6 @@ export type ChatStoreConfig = {
   source: () => ChatSource
   connection: ChatConnection
   history?: () => ChatMessage[] | undefined
-  attachments?: () => ChatAttachment[] | undefined
   queue?: ChatQueue
   scope?: string
   onEvent?: (event: AgUiEvent) => void
@@ -319,18 +317,12 @@ export class ChatEngine implements ChatStore {
       return false
     }
 
-    // Read once, since a page clears its pending uploads as soon as `send` returns.
-    const attachments = this.config.attachments?.() ?? []
     const messageId = this.localId('user')
     const turn = this.transcript.openTurn()
 
-    turn.messages = [createUserMessage(messageId, content, attachments)]
+    turn.messages = [createUserMessage(messageId, content)]
 
-    const fields: QueuedMessage['fields'] = {
-      message: content,
-      messageId,
-      ...(attachments.length === 0 ? {} : { attachments: attachments.map((file) => file.id) }),
-    }
+    const fields: QueuedMessage['fields'] = { message: content, messageId }
 
     if (!this.isBusy()) {
       this.notify()
@@ -1054,7 +1046,6 @@ export class ChatEngine implements ChatStore {
 
     return {
       approve: !blocked && capabilities.approvals === true,
-      attach: !blocked && capabilities.attachments === true,
       stream: !blocked && capabilities.streaming !== false,
       retry: !this.isBusy() && (this.retryableRun() !== null || unansweredPrompt(messages) !== null),
     }

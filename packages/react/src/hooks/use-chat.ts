@@ -92,7 +92,6 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
         () => current().options,
       ),
       history: () => valueOf(current().options.history),
-      attachments: () => valueOf(current().options.attachments),
       queue: options.queue,
       scope,
       onEvent: (event) => current().options.onEvent?.(event),

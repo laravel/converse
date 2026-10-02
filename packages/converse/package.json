@@ -46,7 +46,6 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@ag-ui/core": "^0.0.59",
     "@types/node": "^22.14.0",
     "jsdom": "^30.0.1",
     "typescript": "^5.9.0",

@@ -295,7 +295,6 @@ export type ChatFilePart = {
   type: 'file'
   filename: string
   mediaType: string | null
-  // Null until the server has written the row.
   url: string | null
 }
 
@@ -323,7 +322,6 @@ export type ApprovalDecision = { action: 'approve' } | { action: 'reject' }
 export type ChatCapabilities = {
   streaming?: boolean
   approvals?: boolean
-  attachments?: boolean
   [capability: string]: boolean | undefined
 }
 
@@ -332,7 +330,6 @@ export type ChatCapabilities = {
  */
 export type ChatAbilities = {
   approve: boolean
-  attach: boolean
   stream: boolean
   retry: boolean
 }
@@ -433,13 +430,6 @@ export type ChatQueue = 'queue' | 'drop' | 'interrupt'
 export type ChatQueuedMessage = {
   id: string
   content: string
-}
-
-export type ChatAttachment = {
-  id: string
-  filename: string
-  mediaType: string | null
-  url: string | null
 }
 
 /**

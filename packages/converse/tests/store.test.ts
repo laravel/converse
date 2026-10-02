@@ -216,11 +216,6 @@ function chatWith(source: Payload | ChatSource, options: Options = { connection:
   }
 }
 
-/** A mutable cell, standing in for whatever reactive value an adapter would hold. */
-function ref<T>(value: T): { value: T } {
-  return { value }
-}
-
 /** Let queued listeners and pending promises run, as a render would. */
 function settle(): Promise<void> {
   return Promise.resolve()
@@ -363,24 +358,6 @@ describe('send', () => {
     expect(promptIn(requests[1])).toBe('Again')
   })
 
-  it('posts a valid RunAgentInput envelope', async () => {
-    const { connection, requests } = transport()
-    const chat = chatWith(sourceRef(), { connection })
-
-    await chat.send('Hello')
-
-    // Required by the schema even when empty, so any AG-UI backend accepts it.
-    expect(requests[0].body).toMatchObject({
-      threadId: null,
-      tools: [],
-      context: [],
-      forwardedProps: {},
-      messages: [{ role: 'user', content: 'Hello' }],
-    })
-    expect(requests[0].body.runId).toEqual(expect.any(String))
-    expect(requests[0].body.resume).toBeUndefined()
-  })
-
   it('sends only the newest message, leaving history to the server', async () => {
     const { connection, requests } = transport()
     const chat = chatWith(
@@ -416,31 +393,6 @@ describe('send', () => {
 
     held.resolve()
     await running
-  })
-
-  it('sends attachment ids and renders the files immediately', async () => {
-    const { connection, requests } = transport()
-    const attachments = ref([
-      {
-        id: 'file-1',
-        filename: 'notes.txt',
-        mediaType: 'text/plain',
-        url: null,
-      },
-    ])
-
-    const chat = chatWith(sourceRef(), {
-      connection,
-      attachments: () => attachments.value,
-    })
-
-    await chat.send('Read this')
-
-    expect(requests[0].body.attachments).toEqual(['file-1'])
-    expect(chat.messages[0].parts[0]).toMatchObject({
-      type: 'file',
-      filename: 'notes.txt',
-    })
   })
 })
 
@@ -682,7 +634,7 @@ describe('resumable replay', () => {
       sourceRef({
         messages: [pausedPayloadMessage()],
         interrupts: [saveNoteInterrupt],
-        capabilities: { approvals: true, attachments: true },
+        capabilities: { approvals: true },
         resume: { threadId: 'conv-1', runId: 'run-1' },
       }),
       { connection },
@@ -695,7 +647,6 @@ describe('resumable replay', () => {
     expect(chat.pendingApprovals).toEqual([])
     expect(chat.can).toEqual({
       approve: false,
-      attach: false,
       stream: false,
       retry: false,
     })
@@ -870,7 +821,7 @@ describe('attach', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        capabilities: { approvals: true, attachments: false },
+        capabilities: { approvals: true },
       }),
       {
         connection,
@@ -1705,34 +1656,6 @@ describe('the queue', () => {
 
     held.resolve()
     await running
-  })
-
-  it('keeps the files a queued message was sent with', async () => {
-    const { connection, next, requests } = transport()
-    const held = deferred()
-    const attachments = ref([{ id: 'file-1', filename: 'a.txt', mediaType: null, url: null }])
-
-    next(async () => {
-      await held.promise
-    })
-
-    const chat = chatWith(sourceRef(), {
-      connection,
-      attachments: () => attachments.value,
-    })
-
-    const running = chat.send('First')
-
-    await settle()
-    void chat.send('Second')
-
-    // The composer clears its pending uploads as soon as `send` returns.
-    attachments.value = []
-
-    held.resolve()
-    await running
-
-    expect(requests[1].body.attachments).toEqual(['file-1'])
   })
 
   it('drops on the floor when asked to', async () => {
@@ -2654,7 +2577,6 @@ describe('abilities', () => {
 
     expect(chat.can).toEqual({
       approve: true,
-      attach: false,
       stream: false,
       retry: false,
     })

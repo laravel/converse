@@ -10,7 +10,6 @@ import type { ChatComposerBindings, ChatProps } from './types'
  */
 export function Chat({
   chat,
-  attachments,
   queue,
   history,
   connection,
@@ -26,7 +25,6 @@ export function Chat({
   children,
 }: ChatProps): ReactNode {
   const thread = useChat(() => chat, {
-    attachments,
     queue,
     history,
     connection,

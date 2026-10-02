@@ -22,7 +22,7 @@ use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
-use Laravel\Converse\Tests\Fixtures\SupportAgent;
+use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\ThreadContext;
 
 beforeEach(function (): void {
@@ -70,9 +70,9 @@ function turnThatRuns(Closure $run): Turn
 }
 
 it('runs an agent turn into the log and completes the run', function (): void {
-    SupportAgent::fake(['Hello!']);
+    PersistentMemoryAgent::fake(['Hello!']);
 
-    $turn = new AgentTurn(new SupportAgent, chatInput(), webThread(), 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
+    $turn = new AgentTurn(new PersistentMemoryAgent, chatInput(), webThread(), 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
 
     expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Completed)
@@ -206,7 +206,7 @@ it('lets a batch wait without limit when there is no idle window', function (): 
     expect(RunEvent::query()->count())->toBe(0);
 });
 
-class ThrowingAgent extends SupportAgent
+class ThrowingAgent extends PersistentMemoryAgent
 {
     public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
     {

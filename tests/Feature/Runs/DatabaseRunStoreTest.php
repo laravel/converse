@@ -100,7 +100,6 @@ it('starts a claimed run with its own timeout from the moment it starts', functi
 
     expect($this->store->start('run-1', 600))->toBeTrue()
         ->and($this->store->status('run-1'))->toBe(RunStatus::Running)
-        ->and(Run::query()->findOrFail('run-1')->timeout_seconds)->toBe(600)
         ->and(Run::query()->findOrFail('run-1')->expires_at->timestamp)->toBe(now()->addSeconds(600)->timestamp);
 });
 
@@ -210,6 +209,7 @@ it('never expires a run without a timeout', function (): void {
     $this->travel(1)->day();
 
     expect($this->store->status('run-1'))->toBe(RunStatus::Queued)
+        ->and(Run::query()->findOrFail('run-1')->expires_at)->toBeNull()
         ->and($this->store->liveRun($this->thread))->toBeInstanceOf(RunState::class);
 });
 

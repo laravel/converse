@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\AgentTurn;
@@ -80,6 +81,9 @@ class WebTurnFactory
         return $this->router->matchMessage($bot, $event, $thread) !== null;
     }
 
+    /**
+     * @return Agent&RemembersConversations
+     */
     protected function agent(AgentBot $bot, Message|Command $event, Thread $thread): Agent
     {
         $agent = $this->agents->resolve($bot, $event, $thread);

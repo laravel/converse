@@ -29,7 +29,6 @@ describe('the options it forwards to useChat', () => {
   // A prop Vue does not know about is dropped silently, which is the failure this guards.
   it('declares the options it forwards', () => {
     const forwarded = [
-      'attachments',
       'queue',
       'history',
       'connection',

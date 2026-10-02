@@ -561,9 +561,9 @@ describe('a messages snapshot', () => {
   /*
    * A stored turn that carried files comes back as content parts rather than as a string. Read as a
    * string it renders as `[object Object]` and the files are gone, so the text is collected from the
-   * parts and the files become attachments — the same shape the composer sent.
+   * parts and the files become file parts.
    */
-  it('renders the attachments a stored turn carried', () => {
+  it('renders the files a stored turn carried', () => {
     const messages = messagesFromSnapshot([
       {
         id: 'user-1',
@@ -667,6 +667,17 @@ describe('a messages snapshot', () => {
 
     // Nothing else in the thread is touched.
     expect(paused[0]).toBe(messages[0])
+  })
+
+  it('ignores an interrupt that names no stored call', () => {
+    const messages = messagesFromSnapshot([{ ...announcing('call-1'), id: 'assistant-1' }])
+
+    const paused = applySnapshotApprovals(messages, [
+      { id: 'call-2', reason: 'approval_required', toolCallId: 'call-2' },
+      { id: 'call-1', reason: 'approval_required' },
+    ])
+
+    expect(paused).toEqual(messages)
   })
 
   it('renders a stored tool result that failed as an error', () => {

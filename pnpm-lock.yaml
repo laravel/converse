@@ -17,9 +17,6 @@ importers:
 
   packages/converse:
     devDependencies:
-      '@ag-ui/core':
-        specifier: ^0.0.59
-        version: 0.0.59
       '@types/node':
         specifier: ^22.14.0
         version: 22.20.4
@@ -114,9 +111,6 @@ importers:
         version: 2.2.12(typescript@5.9.3)
 
 packages:
-
-  '@ag-ui/core@0.0.59':
-    resolution: {integrity: sha512-hDgy4ipTqXieT8YG8Mr917Y+FD/f11VK1GefZ5CwTDCuNqS/oTwjJ5l/DZkicThgS8hQW/Y7wPylPBMBJ8BkUg==}
 
   '@asamuzakjp/css-color@7.0.1':
     resolution: {integrity: sha512-C9duntabagkBZ1LebM7FKmphR4Q1pBclLxVbZETQV0akkFjV0ooFxo8FlvAQyKj9F6l8rEnmidgcTlpyxFYizg==}
@@ -1560,14 +1554,7 @@ packages:
   xmlchars@2.2.0:
     resolution: {integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==}
 
-  zod@3.25.76:
-    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
-
 snapshots:
-
-  '@ag-ui/core@0.0.59':
-    dependencies:
-      zod: 3.25.76
 
   '@asamuzakjp/css-color@7.0.1':
     dependencies:
@@ -2771,5 +2758,3 @@ snapshots:
   xml-name-validator@5.0.0: {}
 
   xmlchars@2.2.0: {}
-
-  zod@3.25.76: {}

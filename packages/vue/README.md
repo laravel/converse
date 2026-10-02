@@ -109,8 +109,6 @@ if (url.searchParams.has("new")) {
 
 The routes run through the middleware of the connection in `config/converse.php`, so you should place the page route behind the same guard. Handler bots registered with `Converse::bot()` work the same way.
 
-You may also use this package with another server that accepts AG-UI input and streams AG-UI events.
-
 ## The `<Chat>` Component
 
 The `<Chat>` component takes the chat payload and hands you the thread in its default slot. Every option `useChat` accepts, except `onSessionChange`, is also a prop, so a page rarely needs to reach for the composable just to pass a single callback:
@@ -122,7 +120,6 @@ type ChatProps = {
     // Forwarded to `useChat`
     connection?: ChatConnection;
     history?: ChatMessage[];
-    attachments?: ChatAttachment[];
     queue?: "queue" | "drop" | "interrupt";
     headers?: Record<string, string>;
     csrfToken?: string;
@@ -171,7 +168,6 @@ The second argument given to `useChat` is an options object:
 type UseChatOptions = {
     connection?: MaybeRef<ChatConnection | undefined>;
     history?: MaybeRefOrGetter<ChatMessage[] | undefined>;
-    attachments?: MaybeRefOrGetter<ChatAttachment[] | undefined>;
     queue?: "queue" | "drop" | "interrupt";
     headers?: MaybeRefOrGetter<Record<string, string> | undefined>;
     csrfToken?: MaybeRefOrGetter<string | undefined>;
@@ -184,8 +180,6 @@ type UseChatOptions = {
 ```
 
 Every option except `queue` and the callbacks may be a plain value, a ref, or a getter, and `connection` a value or a ref. The `history` option supplies the transcript when it does not come from the payload, which is read again whenever it is absent.
-
-The `attachments` option is for a server that accepts uploaded files. The Converse web connection does not accept them yet, so `can.attach` is `false` and you should leave it unset.
 
 The `onEvent` callback receives every AG-UI event as it arrives, `onFinish` the completed message, and `onError` anything the transport threw.
 
@@ -211,7 +205,7 @@ You may use the `status` value to disable submit controls:
 | `resuming`  | Rejoined a run already in flight, replaying the events it already wrote |
 | `error`     | The last request failed                                      |
 
-A separate `streaming` boolean is also returned. The `can` object exposes the chat's capabilities: `can.approve`, `can.attach`, `can.stream`, and `can.retry`.
+A separate `streaming` boolean is also returned. The `can` object exposes the chat's capabilities: `can.approve`, `can.stream`, and `can.retry`.
 
 ## Messages
 

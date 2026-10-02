@@ -81,7 +81,7 @@ Each turn is sent as a JSON `POST` request to the payload's `endpoint`, which cl
 
 `transportFor` wraps it for an adapter: it takes a getter for `connection`, `headers`, `csrfToken` and `credentials`, and reads it at the start of every request, so a changed option reaches the next turn.
 
-`resumableConnection` builds the same transport from the payload or from the two routes, and takes the options `connectionFor` does not, such as `cancelUrl` and `idleAttempts`.
+`resumableConnection` builds the same transport from the payload, and takes the options `connectionFor` does not, such as `idleAttempts` and `readIdleTimeout`.
 
 ## Markdown
 

@@ -1290,18 +1290,6 @@ describe('stopping a run', () => {
     expect(fetch.mock.calls[0][0]).toBe('https://chat.test/chat/agent/conv-1/runs/run%201/cancel')
   })
 
-  it('takes a cancel route it was given over the one beside the stream route', async () => {
-    const fetch = vi.fn().mockResolvedValue(accepted())
-
-    vi.stubGlobal('fetch', fetch)
-
-    await cancellable({
-      cancelUrl: (threadId, runId) => `/stop/${threadId}/${runId}`,
-    }).cancel?.({ threadId: 'conv-1', runId: 'run-1' })
-
-    expect(fetch.mock.calls[0][0]).toBe('/stop/conv-1/run-1')
-  })
-
   it('refuses to guess a cancel route for a stream route that is not this package’s', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(accepted()))
 
@@ -1310,7 +1298,7 @@ describe('stopping a run', () => {
         threadId: 'conv-1',
         runId: 'run-1',
       }),
-    ).rejects.toThrow('The chat stream route is not one a cancel route can be derived from. Pass [cancelUrl].')
+    ).rejects.toThrow('The chat stream route is not one a cancel route can be derived from.')
   })
 
   it('reports a refused cancel as a request error, so the read is not told the run stopped', async () => {
@@ -1537,18 +1525,6 @@ describe('the routes a resumable connection is built from', () => {
         endpoint: '/chat/assistant',
       }).streamUrl('conv-1'),
     ).toThrow('The chat payload does not carry a stream endpoint to resume from.')
-  })
-
-  it('keeps the two routes a non-Laravel server is driven with', () => {
-    const config = resumableConnectionConfig(
-      () => '/chat/assistant',
-      (threadId) => `/stream/${threadId}`,
-      { csrfToken: 'token-1' },
-    )
-
-    expect(typeof config.url === 'function' ? config.url() : config.url).toBe('/chat/assistant')
-    expect(config.streamUrl('conv-1')).toBe('/stream/conv-1')
-    expect(config).toMatchObject({ csrfToken: 'token-1' })
   })
 
   it('drives a turn from the payload, posting to one route and reading the other', async () => {

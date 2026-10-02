@@ -35,6 +35,8 @@ class AgentResolver
 
     /**
      * @param  Agent|class-string<Agent>  $agent
+     *
+     * @phpstan-assert RemembersConversations|class-string<RemembersConversations> $agent
      */
     public static function assertRemembersOnWeb(string $bot, Agent|string $agent): void
     {

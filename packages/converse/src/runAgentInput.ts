@@ -3,9 +3,7 @@ import type { ApprovalDecision } from './types'
 /**
  * A turn either says something or answers a pause, never both.
  */
-export type TurnFields =
-  | { message: string; messageId: string; attachments?: string[] }
-  | { decisions: Record<string, ApprovalDecision> }
+export type TurnFields = { message: string; messageId: string } | { decisions: Record<string, ApprovalDecision> }
 
 /**
  * What one turn is encoded against, beyond the turn itself.
@@ -20,9 +18,6 @@ export type TurnContext = {
  */
 export function runAgentInput(fields: TurnFields, { threadId, runId }: TurnContext): Record<string, unknown> {
   return {
-    tools: [],
-    context: [],
-    forwardedProps: {},
     ...turnInput(fields),
     threadId,
     // A plain AG-UI backend echoes this back on `RUN_STARTED`; the durable route names the run itself.
@@ -39,11 +34,7 @@ function turnInput(fields: TurnFields): Record<string, unknown> {
   }
 
   // Only the newest message travels, since the server loads the rest of the transcript itself.
-  return {
-    messages: [{ id: fields.messageId, role: 'user', content: fields.message }],
-    // Not part of `RunAgentInput`, which inlines files as content parts rather than posting ids.
-    ...(fields.attachments === undefined ? {} : { attachments: fields.attachments }),
-  }
+  return { messages: [{ id: fields.messageId, role: 'user', content: fields.message }] }
 }
 
 /**

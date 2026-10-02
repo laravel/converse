@@ -34,13 +34,9 @@ export type ResumableConnectionConfig = ResumableConnectionOptions & {
 }
 
 /**
- * The options a resumable connection takes beside its two routes.
+ * The options a resumable connection takes beside its payload.
  */
 export type ResumableConnectionOptions = ConnectionOptions & {
-  /**
-   * The route a run is stopped on, which defaults to the one this package registers beside its stream route.
-   */
-  cancelUrl?: (threadId: string, runId: string) => string
   onCursor?: (session: ChatSession) => void
   idleAttempts?: number
   /**
@@ -49,11 +45,6 @@ export type ResumableConnectionOptions = ConnectionOptions & {
    */
   readIdleTimeout?: number
 }
-
-/**
- * What a resumable connection may be pointed at, being the payload the server rendered or the send route itself.
- */
-export type ResumableConnectionSource = ChatSource | (() => ChatSource) | string | (() => string)
 
 /**
  * Where a read starts, with a null run for a thread this browser has never read.
@@ -91,25 +82,16 @@ const THREAD_PLACEHOLDER = ':thread'
 const STREAM_SUFFIX = '/stream'
 
 /**
- * Build the configuration for a resumable connection, from either a payload or the two routes.
+ * Build the configuration for a resumable connection from the payload the server rendered.
  */
 export function resumableConnectionConfig(
-  source: ResumableConnectionSource,
-  streamUrl?: ((threadId: string) => string) | ResumableConnectionOptions,
+  source: ChatSource | (() => ChatSource),
   options: ResumableConnectionOptions = {},
 ): Omit<ResumableConnectionConfig, 'read' | 'csrf' | 'isResponseFailure'> {
-  const read = (): ChatSource => {
-    const resolved = typeof source === 'function' ? source() : source
-
-    return typeof resolved === 'string' ? { endpoint: resolved } : resolved
-  }
-
-  if (typeof streamUrl === 'function') {
-    return { ...options, url: () => read().endpoint, streamUrl }
-  }
+  const read = (): ChatSource => (typeof source === 'function' ? source() : source)
 
   return {
-    ...streamUrl,
+    ...options,
     url: () => read().endpoint,
     streamUrl: (threadId) => streamEndpointFor(read(), threadId),
   }
@@ -121,7 +103,6 @@ export function resumableConnectionConfig(
 export function createResumableConnection({
   url,
   streamUrl,
-  cancelUrl = (threadId, runId) => cancelEndpointFor(streamUrl(threadId), runId),
   read,
   csrf,
   isResponseFailure = isStreamResponseError,
@@ -333,7 +314,7 @@ export function createResumableConnection({
   connection.cancel = async ({ threadId, runId }: ChatRunRef): Promise<void> => {
     // No signal: a page that is going away still wants the run it started to stop.
     const response = await fetch(
-      cancelUrl(threadId, runId),
+      cancelEndpointFor(streamUrl(threadId), runId),
       requestInit({ method: 'POST', accept: 'application/json', headers, credentials, csrfToken, csrf }),
     )
 
@@ -381,7 +362,7 @@ function streamEndpointFor(source: ChatSource, threadId: string): string {
 function cancelEndpointFor(streamEndpoint: string, runId: string): string {
   return rewriteUrl(streamEndpoint, (parsed) => {
     if (!parsed.pathname.endsWith(STREAM_SUFFIX)) {
-      throw new Error('The chat stream route is not one a cancel route can be derived from. Pass [cancelUrl].')
+      throw new Error('The chat stream route is not one a cancel route can be derived from.')
     }
 
     parsed.pathname = `${parsed.pathname.slice(0, -STREAM_SUFFIX.length)}/runs/${encodeURIComponent(runId)}/cancel`

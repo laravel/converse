@@ -42,7 +42,6 @@ class DatabaseRunStore implements RunStore
                 'thread_id' => $threadRow->id,
                 'thread_lock' => Run::threadLockFor($threadRow->id),
                 'status' => RunStatus::Queued,
-                'timeout_seconds' => max(0, $timeoutSeconds),
                 'expires_at' => $this->deadline($timeoutSeconds),
             ]);
         } catch (UniqueConstraintViolationException) {
@@ -63,7 +62,6 @@ class DatabaseRunStore implements RunStore
             ->whereNull('finished_at')
             ->update([
                 'status' => RunStatus::Running,
-                'timeout_seconds' => max(0, $timeoutSeconds),
                 'expires_at' => $this->deadline($timeoutSeconds),
             ]) > 0;
     }
@@ -384,8 +382,8 @@ class DatabaseRunStore implements RunStore
         ];
     }
 
-    protected function deadline(int $seconds): DateTimeInterface
+    protected function deadline(int $seconds): ?DateTimeInterface
     {
-        return Date::now()->addSeconds(max(0, $seconds));
+        return $seconds > 0 ? Date::now()->addSeconds($seconds) : null;
     }
 }

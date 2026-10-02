@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AgUiEvent, ChatAttachment, ChatConnection, ChatMessage, ChatSource } from '@laravel/converse'
+import type { AgUiEvent, ChatConnection, ChatMessage, ChatSource } from '@laravel/converse'
 import { isAwaitingContent } from '@laravel/converse'
 import { computed } from 'vue'
 import { useChat } from './composables/useChat'
@@ -13,10 +13,6 @@ const props = withDefaults(
      * The payload `Converse::chat()` puts in the page.
      */
     chat: ChatSource
-    /**
-     * Files to send with the next turn, already uploaded.
-     */
-    attachments?: ChatAttachment[]
     /**
      * What to do with a message typed while an answer is streaming.
      */
@@ -55,7 +51,6 @@ const props = withDefaults(
 )
 
 const thread = useChat(() => props.chat, {
-  attachments: () => props.attachments,
   queue: props.queue,
   history: () => props.history,
   connection: computed(() => props.connection),

@@ -397,12 +397,13 @@ it('releases the thread when the prompt cannot be recorded', function (): void {
 it("gives runs the connection's run timeout plus one idle window", function (): void {
     config()->set('converse.connections.web.run_timeout', 120);
     config()->set('converse.connections.web.idle_timeout', 5);
+    $this->freezeTime();
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/support/web', webTurn());
 
-    expect(Run::query()->sole()->timeout_seconds)->toBe(125);
+    expect(Run::query()->sole()->expires_at->timestamp)->toBe(now()->addSeconds(125)->timestamp);
 });
 
 class ThrowingWebAgent extends PersistentMemoryAgent

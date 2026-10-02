@@ -32,8 +32,7 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
         'thread_id' => $thread->id,
         'thread_lock' => $status->finished() ? Run::releasedLockFor($id) : Run::threadLockFor($thread->id),
         'status' => $status,
-        'expires_at' => $expiresAt ?? now()->addSeconds($timeout),
-        'timeout_seconds' => $timeout,
+        'expires_at' => $expiresAt ?? ($timeout > 0 ? now()->addSeconds($timeout) : null),
     ]);
 }
 
@@ -84,7 +83,7 @@ it('scopes live and stale runs', function (): void {
 
     startRun($this->thread, 'fresh');
     startRun($other, 'expired', expiresAt: now()->subSecond());
-    startRun($forever, 'unleased', timeout: 0, expiresAt: now()->subDay());
+    startRun($forever, 'unleased', timeout: 0);
     startRun($this->thread, 'completed', RunStatus::Completed, expiresAt: now()->subDay());
 
     expect(Run::query()->live()->pluck('id')->sort()->values()->all())->toBe(['expired', 'fresh', 'unleased'])
