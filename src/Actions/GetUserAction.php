@@ -30,16 +30,15 @@ class GetUserAction extends Action
         }
 
         $key = $this->cacheKey('user-info', null, $thread->connection(), $id);
-        $cached = $this->cache->get($key);
 
-        if ($cached !== null) {
-            return is_array($cached) ? User::fromStoredArray($cached) : null;
-        }
+        $cached = $this->cache->get($key, function () use ($key, $driver, $id): array|false {
+            $found = $driver->getUser($id)?->toArray() ?? false;
 
-        $found = $driver->getUser($id);
+            $this->cache->put($key, $found, $found === false ? static::MISSING_SECONDS : static::FOUND_SECONDS);
 
-        $this->cache->put($key, $found?->toArray() ?? false, $found instanceof User ? static::FOUND_SECONDS : static::MISSING_SECONDS);
+            return $found;
+        });
 
-        return $found;
+        return is_array($cached) ? User::fromStoredArray($cached) : null;
     }
 }
