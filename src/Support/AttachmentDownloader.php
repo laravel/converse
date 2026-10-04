@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Laravel\Converse\Attachments;
+namespace Laravel\Converse\Support;
 
 use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Http\Client\Response;

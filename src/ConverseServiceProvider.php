@@ -10,7 +10,6 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Actions\GetUserAction;
-use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
@@ -26,6 +25,7 @@ use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Scheduling\DestinationResolver;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
+use Laravel\Converse\Support\AttachmentDownloader;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
 class ConverseServiceProvider extends ServiceProvider
