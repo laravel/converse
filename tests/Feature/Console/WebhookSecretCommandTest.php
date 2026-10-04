@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -110,11 +109,6 @@ it('refuses to generate a secret Slack issues itself', function (): void {
 it('refuses to generate a secret an extended driver issues itself', function (): void {
     Converse::extend('acme', fn (): IssuesWebhookSecrets => new class(['name' => 'acme']) extends TerminalDriver implements IssuesWebhookSecrets
     {
-        public function verify(Request $request): bool
-        {
-            return true;
-        }
-
         public function webhookSecretHint(): string
         {
             return 'Acme issues its own secret.';
