@@ -15,6 +15,7 @@ use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Transcribable;
+use Laravel\Converse\Exceptions\InterruptedException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
@@ -204,6 +205,10 @@ class ConcurrencyManager
                 $this->route($bot, $message, $others);
             } catch (SteeredException) {
                 continue;
+            } catch (InterruptedException $interruptedException) {
+                $this->complete($others->concat([$message]));
+
+                throw $interruptedException;
             } catch (Throwable $throwable) {
                 $this->giveUp($bot, $message, $others);
 

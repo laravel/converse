@@ -2,8 +2,20 @@
 
 declare(strict_types=1);
 
+use Illuminate\Console\Signals;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Promptable;
+use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\TextUsage;
+use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Ai\Responses\TextResponse;
+use Laravel\Ai\Tools\Request;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -11,10 +23,13 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\LinkButton;
+use Laravel\Converse\Console\ChatCommand;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Prompts\Key;
+use Laravel\Prompts\Prompt;
 
 class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
 {
@@ -35,6 +50,14 @@ class TerminalBot implements HandlesActions, HandlesCommands, HandlesMessages
                 Button::make('approve')->withLabel('Approve')->withValue('yes'),
                 LinkButton::make('Docs', 'https://laravel.com/docs'),
             )));
+
+            return;
+        }
+
+        if ($message->text() === 'slow') {
+            posix_kill(getmypid(), SIGINT);
+
+            $message->thread()->send('Too late.');
 
             return;
         }
@@ -223,3 +246,283 @@ it('names an agent bot as an agent in the header', function (): void {
     expect(Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Hello']))->toBe(0)
         ->and(Artisan::output())->toContain('agent · terminal');
 });
+
+it('shows each tool the agent calls with its arguments and result', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([
+        new ToolCall('call-1', 'LookupOrder', ['order' => '1234']),
+        'Your order shipped.',
+    ]);
+
+    expect(Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where is my order?']))->toBe(0)
+        ->and(Artisan::output())
+        ->toContain('LookupOrder(order: "1234")', 'Order 1234 shipped on Monday.')
+        ->toContain('Your order shipped.');
+});
+
+it('shows a failing tool call with its error', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([
+        new ToolCall('call-1', 'LookupOrder', ['order' => 'missing']),
+        'I could not find it.',
+    ]);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where is my order?']);
+
+    expect(Artisan::output())->toContain('LookupOrder(order: "missing")', 'Order [missing] does not exist.');
+});
+
+it('pretty prints a json tool result', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new ToolCall('call-1', 'LookupOrder', ['order' => 'json']), 'Done.']);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where is my order?']);
+
+    expect(Artisan::output())->toContain('⎿ {', '"status": "shipped",', '"sku": "A1",', '"quantity": 2');
+});
+
+it('shows structured arguments as json', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new ToolCall('call-1', 'LookupOrder', ['order' => '7', 'rush' => true, 'note' => null, 'items' => ['A1', 'B2']]), 'Done.']);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where is my order?']);
+
+    expect(Artisan::output())->toContain('LookupOrder(order: "7", rush: true, note: null,', 'items: ["A1","B2"])');
+});
+
+it('cuts a long tool result short', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new ToolCall('call-1', 'LookupOrder', ['order' => 'long']), 'Done.']);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where is my order?']);
+
+    expect(Artisan::output())->toContain('⎿ 1', '… +12 lines')->not->toContain('20');
+});
+
+it('marks an empty tool result', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new ToolCall('call-1', 'LookupOrder', ['order' => '']), 'Done.']);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where is my order?']);
+
+    expect(Artisan::output())->toContain('⎿ (empty)');
+});
+
+it('prints how many tokens the reply took', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new TextResponse('Hello.', new TextUsage(outputTokens: 42), new Meta)]);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Hi']);
+
+    expect(Artisan::output())->toContain('42 tokens · ');
+});
+
+it('collapses tool calls to their call line', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new ToolCall('call-1', 'LookupOrder', ['order' => '1234']), 'Done.']);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where?', '--tools' => 'collapsed']);
+
+    expect(Artisan::output())->toContain('LookupOrder(order: "1234")')->not->toContain('shipped on Monday');
+});
+
+it('hides tool calls', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new ToolCall('call-1', 'LookupOrder', ['order' => '1234']), 'Done.']);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Where?', '--tools' => 'hidden']);
+
+    expect(Artisan::output())->toContain('Done.')->not->toContain('LookupOrder(');
+});
+
+it('rejects an unknown display mode', function (): void {
+    $this->artisan('converse:chat support --tools=loud')
+        ->expectsOutputToContain('accept [full], [collapsed], or [hidden]')
+        ->assertFailed();
+});
+
+it('rejects a context window that is not a positive number', function (): void {
+    $this->artisan('converse:chat support --context=lots')
+        ->expectsOutputToContain('must be a positive number of tokens')
+        ->assertFailed();
+});
+
+it('shows how much of the context window a reply used', function (): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new TextResponse('Hello.', new TextUsage(inputTokens: 158, outputTokens: 42), new Meta)]);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Hi', '--context' => '1000']);
+
+    expect(Artisan::output())->toContain('42 tokens · ', ' · 20% of context');
+});
+
+it('shows reasoning collapsed, in full, or not at all', function (string $display, array $shown, array $missing): void {
+    Converse::agent('concierge', OrderAgent::class);
+
+    OrderAgent::fake([new AgentResponse('run-1', 'Hello.', new TextUsage, new Meta)->withReasoning('The user greeted me warmly.')]);
+
+    Artisan::call('converse:chat', ['bot' => 'concierge', 'prompt' => 'Hi', '--reasoning' => $display]);
+
+    expect(Artisan::output())->toContain('Hello.', ...$shown)->not->toContain(...$missing);
+})->with([
+    'collapsed' => ['collapsed', ['∴ Thought · 5 words'], ['greeted me warmly']],
+    'full' => ['full', ['∴ Thought · 5 words', 'The user greeted me warmly.'], ['∴ Thought · 1']],
+    'hidden' => ['hidden', [], ['∴ Thought']],
+]);
+
+it('resumes an earlier conversation and replays it', function (): void {
+    $this->artisan('converse:chat support --thread=t-1')
+        ->expectsQuestion('You', 'Remember me')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('Resume this conversation with --thread=t-1')
+        ->assertSuccessful();
+
+    $this->artisan('converse:chat support --thread=t-1')
+        ->expectsOutputToContain('You said: Remember me')
+        ->expectsQuestion('You', 'exit')
+        ->assertSuccessful();
+
+    expect(TerminalBot::$threads)->toBe(['t-1']);
+});
+
+it('answers the built-in commands without bothering the bot', function (): void {
+    $this->artisan('converse:chat support --thread=t-1')
+        ->expectsQuestion('You', '/help')
+        ->expectsOutputToContain('/tools full|collapsed|hidden')
+        ->expectsQuestion('You', '/id')
+        ->expectsOutputToContain('Resume this conversation with --thread=t-1')
+        ->expectsQuestion('You', '/tools collapsed')
+        ->expectsOutputToContain('Showing tools collapsed.')
+        ->expectsQuestion('You', '/reasoning loud')
+        ->expectsOutputToContain('Choose /reasoning full, collapsed, or hidden.')
+        ->expectsQuestion('You', '/exit')
+        ->assertSuccessful();
+
+    expect(TerminalBot::$threads)->toBeEmpty();
+});
+
+it('starts a new conversation on /new', function (): void {
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'Hello')
+        ->expectsQuestion('You', '/new')
+        ->expectsOutputToContain('Started a new conversation.')
+        ->expectsQuestion('You', 'Again')
+        ->expectsQuestion('You', 'exit')
+        ->assertSuccessful();
+
+    expect(TerminalBot::$threads)->toHaveCount(2)
+        ->and(TerminalBot::$threads[0])->not->toBe(TerminalBot::$threads[1]);
+});
+
+it('sends a doubled slash to the bot as its own command', function (): void {
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', '//help me')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('Ran help with [me].')
+        ->assertSuccessful();
+});
+
+it('stops a reply on ctrl+c and keeps talking', function (): void {
+    Signals::resolveAvailabilityUsing(fn (): bool => true);
+
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'slow')
+        ->expectsOutputToContain('Stopped.')
+        ->expectsQuestion('You', 'Hello')
+        ->expectsOutputToContain('You said: Hello')
+        ->expectsQuestion('You', 'exit')
+        ->doesntExpectOutputToContain('Too late.')
+        ->assertSuccessful();
+});
+
+it('does not retry a stopped reply', function (): void {
+    Signals::resolveAvailabilityUsing(fn (): bool => true);
+
+    $this->artisan('converse:chat support')
+        ->expectsQuestion('You', 'slow')
+        ->expectsQuestion('You', 'slow')
+        ->expectsQuestion('You', 'slow')
+        ->expectsQuestion('You', 'exit')
+        ->doesntExpectOutputToContain('Something went wrong')
+        ->assertSuccessful();
+});
+
+it('leaves when escape is pressed at the prompt', function (): void {
+    Prompt::fake(['h', 'i', Key::ESCAPE]);
+    (fn (): bool => static::$shouldFallback = false)->bindTo(null, Prompt::class)();
+
+    $command = new class extends ChatCommand
+    {
+        public function typed(): ?string
+        {
+            return $this->read();
+        }
+    };
+
+    expect($command->typed())->toBeNull();
+});
+
+it('reads what is typed at the prompt', function (): void {
+    Prompt::fake(['h', 'i', Key::ENTER]);
+    (fn (): bool => static::$shouldFallback = false)->bindTo(null, Prompt::class)();
+
+    $command = new class extends ChatCommand
+    {
+        public function typed(): ?string
+        {
+            return $this->read();
+        }
+    };
+
+    expect($command->typed())->toBe('hi');
+});
+
+class OrderAgent implements Agent, HasTools
+{
+    use Promptable;
+
+    public function instructions(): string
+    {
+        return 'Track orders.';
+    }
+
+    public function tools(): iterable
+    {
+        return [new LookupOrder];
+    }
+}
+
+class LookupOrder implements Tool
+{
+    public function description(): string
+    {
+        return 'Look up an order.';
+    }
+
+    public function handle(Request $request): string
+    {
+        throw_if($request['order'] === 'missing', RuntimeException::class, 'Order [missing] does not exist.');
+
+        return match ($request['order']) {
+            'json' => (string) json_encode(['status' => 'shipped', 'items' => [['sku' => 'A1', 'quantity' => 2]]]),
+            'long' => implode("\n", range(1, 20)),
+            '' => '',
+            default => "Order {$request['order']} shipped on Monday.",
+        };
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return ['order' => $schema->string()->required()];
+    }
+}

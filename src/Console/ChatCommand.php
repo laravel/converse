@@ -10,38 +10,62 @@ use Illuminate\Console\Command;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Laravel\Ai\Events\AgentStreamed;
+use Laravel\Ai\Events\ToolFailed;
+use Laravel\Ai\Events\ToolInvoked;
+use Laravel\Ai\Tools\ToolNameResolver;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command as BotCommand;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Drivers\Terminal\Screen;
 use Laravel\Converse\Drivers\Terminal\TerminalAction;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Drivers\Terminal\TerminalRenderer;
+use Laravel\Converse\Enums\TerminalDisplay;
 use Laravel\Converse\Exceptions\ConverseException;
+use Laravel\Converse\Exceptions\InterruptedException;
+use Laravel\Converse\Thread;
+use Laravel\Prompts\Key;
+use Laravel\Prompts\TextPrompt;
 use Throwable;
 
 use function Laravel\Prompts\select;
-use function Laravel\Prompts\text;
 use function Laravel\Prompts\title;
 
 #[Signature('converse:chat {bot? : The bot to talk to, optional when a single bot is registered}
                           {prompt? : Send a single message, print the reply, and leave}
-                          {--connection=terminal : The connection to talk through}')]
+                          {--connection=terminal : The connection to talk through}
+                          {--thread= : Resume an earlier conversation by its id}
+                          {--tools=full : How tool calls are shown: full, collapsed, or hidden}
+                          {--reasoning=collapsed : How reasoning is shown: full, collapsed, or hidden}
+                          {--context= : The model context window in tokens, to show how much of it each reply used}')]
 #[Description('Talk to one of your bots from the terminal')]
 class ChatCommand extends Command
 {
     /** @var array<int, string> */
-    protected const array PARTING = ['exit', 'quit'];
+    protected const array PARTING = ['exit', 'quit', '/exit', '/quit'];
 
     protected const int KEEP_TALKING = -1;
+
+    protected const int REPLAYED = 50;
 
     protected TerminalOutput $screen;
 
     protected string $thread;
+
+    /** @var array{tools: TerminalDisplay, reasoning: TerminalDisplay} */
+    protected array $displays;
+
+    protected ?int $window = null;
+
+    protected int $tokens = 0;
+
+    protected ?int $context = null;
 
     public function handle(BotRegistrar $registrar): int
     {
@@ -68,9 +92,33 @@ class ChatCommand extends Command
             return static::FAILURE;
         }
 
+        $tools = TerminalDisplay::tryFrom((string) $this->option('tools'));
+        $reasoning = TerminalDisplay::tryFrom((string) $this->option('reasoning'));
+
+        if (! $tools instanceof TerminalDisplay || ! $reasoning instanceof TerminalDisplay) {
+            $this->components->error('The [--tools] and [--reasoning] options accept [full], [collapsed], or [hidden].');
+
+            return static::FAILURE;
+        }
+
+        $window = $this->option('context') === null ? null : filter_var($this->option('context'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($window === false) {
+            $this->components->error('The [--context] option must be a positive number of tokens.');
+
+            return static::FAILURE;
+        }
+
+        $this->displays = ['tools' => $tools, 'reasoning' => $reasoning];
+        $this->window = $window;
+
         $this->laravel->instance(TerminalOutput::class, $this->screen = new TerminalOutput($this->output));
 
-        $this->thread = (string) Str::uuid();
+        $resumed = filled($this->option('thread'));
+
+        $this->thread = $resumed ? (string) $this->option('thread') : (string) Str::uuid();
+
+        $this->listen();
 
         config(['converse.queue.connection' => 'sync']);
 
@@ -84,6 +132,10 @@ class ChatCommand extends Command
 
         $this->open($registrar->get($bot), is_string($prompt));
 
+        if ($resumed) {
+            $this->replay($bot, $connection);
+        }
+
         if (is_string($prompt)) {
             $this->say($prompt);
 
@@ -95,6 +147,8 @@ class ChatCommand extends Command
         while (($event = $this->event($driver)) !== null) {
             $this->deliver($registrar, $bot, $event);
         }
+
+        $this->identify();
 
         return static::SUCCESS;
     }
@@ -123,9 +177,45 @@ class ChatCommand extends Command
             ($bot instanceof AgentBot ? 'agent' : 'handler').' · '.$bot->connectionsWithTerminal()->implode(', '),
             $preview
                 ? 'Previewing a single message.'
-                : 'Type a message, /command for a command, or exit to leave.',
+                : 'Type a message, /help for commands, or Esc to leave.',
             $this->screen->width(),
         ));
+    }
+
+    protected function replay(string $bot, string $connection): void
+    {
+        $thread = new Thread($connection, TerminalDriver::CHANNEL, $this->thread, directMessage: true)->withBot($bot);
+
+        $this->laravel->make(ConversationStore::class)
+            ->messages($thread, static::REPLAYED)
+            ->reverse()
+            ->each(function (Message $message) use ($bot): void {
+                $message->user()->isSelf()
+                    ? $this->turn($bot, 'text-cyan', $message->text())
+                    : $this->say($message->text());
+            });
+    }
+
+    protected function listen(): void
+    {
+        $events = $this->laravel->make('events');
+
+        $events->listen(ToolInvoked::class, fn (ToolInvoked $event) => $this->screen->render(Screen::tool(
+            ToolNameResolver::resolve($event->tool), $event->arguments, $event->result, $event->time, false, $this->displays['tools'], $this->screen->width(),
+        )));
+
+        $events->listen(ToolFailed::class, fn (ToolFailed $event) => $this->screen->render(Screen::tool(
+            ToolNameResolver::resolve($event->tool), $event->arguments, $event->exception->getMessage(), $event->time, true, $this->displays['tools'], $this->screen->width(),
+        )));
+
+        $events->listen(AgentStreamed::class, function (AgentStreamed $event): void {
+            $usage = $event->response->steps->last()->usage ?? $event->response->usage;
+
+            $this->tokens += $event->response->usage->outputTokens;
+            $this->context = $usage->inputTokens + $usage->outputTokens;
+
+            $this->screen->render(Screen::reasoning($event->response->reasoning, $this->displays['reasoning'], $this->screen->width()));
+        });
     }
 
     protected function say(string $prompt): void
@@ -135,12 +225,26 @@ class ChatCommand extends Command
 
     protected function deliver(BotRegistrar $registrar, string $bot, Message|Action|BotCommand $event): void
     {
+        $this->tokens = 0;
+        $this->context = null;
+        $startedAt = microtime(true);
+
+        $this->trap(fn (): array => [SIGINT], fn () => throw new InterruptedException('The reply was stopped.'));
+
         try {
             $registrar->incoming($bot, $event);
+        } catch (InterruptedException) {
+            $this->screen->render(Screen::status('Stopped.'));
         } catch (Throwable $throwable) {
             report($throwable);
 
             $this->turn('error', 'text-red', $this->explain($throwable));
+        } finally {
+            $this->untrap();
+        }
+
+        if ($this->tokens > 0) {
+            $this->screen->render(Screen::stats($this->tokens, microtime(true) - $startedAt, $this->context, $this->window));
         }
     }
 
@@ -173,11 +277,78 @@ class ChatCommand extends Command
             return $this->decode($driver, ['action' => ['id' => $chosen->id(), 'value' => $chosen->value()]]);
         }
 
-        $text = $this->read();
+        while (($text = $this->read()) !== null && ! in_array(Str::lower(Str::trim($text)), static::PARTING, true)) {
+            $text = Str::trim($text);
 
-        return in_array(Str::lower(Str::trim($text)), static::PARTING, true)
-            ? null
-            : $this->decode($driver, ['text' => $text]);
+            if (! $this->builtIn($text)) {
+                return $this->decode($driver, ['text' => Str::startsWith($text, '//') ? Str::substr($text, 1) : $text]);
+            }
+        }
+
+        return null;
+    }
+
+    protected function builtIn(string $text): bool
+    {
+        [$name, $argument] = array_pad(explode(' ', $text, 2), 2, '');
+
+        return match (Str::lower($name)) {
+            '/help' => $this->help(),
+            '/new' => $this->restart(),
+            '/id' => $this->identify(),
+            '/tools' => $this->display('tools', $argument),
+            '/reasoning' => $this->display('reasoning', $argument),
+            default => false,
+        };
+    }
+
+    protected function help(): bool
+    {
+        $this->turn('help', 'text-gray', implode("\n", [
+            '/new — start a new conversation',
+            '/id — show the id to resume this conversation with --thread',
+            '/tools full|collapsed|hidden — choose how tool calls show',
+            '/reasoning full|collapsed|hidden — choose how reasoning shows',
+            '//command — send /command to the bot',
+            '/exit or Esc — leave',
+            'Ctrl+C — stop a reply',
+        ]));
+
+        return true;
+    }
+
+    protected function restart(): bool
+    {
+        $this->thread = (string) Str::uuid();
+
+        $this->screen->render(Screen::status('Started a new conversation.'));
+
+        return true;
+    }
+
+    protected function identify(): bool
+    {
+        $this->screen->render(Screen::status("Resume this conversation with --thread={$this->thread}"));
+
+        return true;
+    }
+
+    /** @param  'tools'|'reasoning'  $section */
+    protected function display(string $section, string $mode): bool
+    {
+        $display = TerminalDisplay::tryFrom(Str::lower(Str::trim($mode)));
+
+        if (! $display instanceof TerminalDisplay) {
+            $this->screen->render(Screen::status("Choose /{$section} full, collapsed, or hidden."));
+
+            return true;
+        }
+
+        $this->displays[$section] = $display;
+
+        $this->screen->render(Screen::status("Showing {$section} {$display->value}."));
+
+        return true;
     }
 
     protected function chosen(TerminalDriver $driver): ?TerminalAction
@@ -218,14 +389,27 @@ class ChatCommand extends Command
         return $chosen;
     }
 
-    protected function read(): string
+    protected function read(): ?string
     {
-        return text(
+        $prompt = new TextPrompt(
             label: 'You',
-            placeholder: 'Ask something, or start with a slash to run a command',
+            placeholder: 'Ask something, or type /help',
             required: true,
-            hint: 'Type exit to leave.',
+            hint: 'Esc to leave · Ctrl+C stops a reply',
         );
+
+        $left = false;
+
+        $prompt->on('key', function (string $key) use ($prompt, &$left): void {
+            if ($key === Key::ESCAPE) {
+                $left = true;
+                $prompt->state = 'submit';
+            }
+        });
+
+        $text = (string) $prompt->prompt();
+
+        return $left ? null : $text;
     }
 
     /** @param  array<string, mixed>  $payload */
