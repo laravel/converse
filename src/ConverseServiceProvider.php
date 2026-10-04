@@ -10,6 +10,7 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Actions\GetUserAction;
+use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
@@ -40,6 +41,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(ScheduleRegistrar::class);
         $this->app->singleton(ThreadContext::class);
+        $this->app->singleton(AttachmentDownloader::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));

@@ -6,7 +6,6 @@ namespace Laravel\Converse\Drivers\Telegram;
 
 use Carbon\CarbonImmutable;
 use Closure;
-use Illuminate\Container\Container;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
@@ -16,7 +15,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Converse\Attachment;
-use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -166,7 +164,7 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
                 throw new AttachmentException("Telegram returned an unusable path for the attachment [{$fileId}].");
             }
 
-            return Container::getInstance()->make(AttachmentDownloader::class)->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
+            return $this->downloader()->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
         } catch (AttachmentException $attachmentException) {
             throw $this->scrubbed($attachmentException);
         } catch (Throwable) {

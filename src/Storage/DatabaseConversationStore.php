@@ -556,7 +556,7 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function pendingQuery(ThreadModel $threadRow): HasMany
     {
-        return $threadRow->messages()->where('role', 'user')->where('status', MessageStatus::Pending);
+        return $threadRow->messages()->where('role', MessageRole::User)->where('status', MessageStatus::Pending);
     }
 
     /**

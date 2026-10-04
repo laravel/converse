@@ -133,7 +133,7 @@ trait BuildsCards
 
             if ($request->filled('raw')) {
                 foreach ($this->decode($request->string('raw')->value()) as $platform => $payload) {
-                    $card = $card->withRaw($platform, $this->payload($platform, $payload));
+                    $card = $card->withRaw((string) $platform, $this->payload((string) $platform, $payload));
                 }
             }
 

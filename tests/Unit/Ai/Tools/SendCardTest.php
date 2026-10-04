@@ -141,6 +141,7 @@ it('reports raw payloads that are not keyed by platform', function (string $raw,
 })->with([
     'list' => ['[{"blocks": []}]', 'The raw payload must be a JSON object keyed by platform.'],
     'scalar payload' => ['{"slack": "blocks"}', 'The raw [slack] payload must be a JSON object.'],
+    'numeric platform' => ['{"1": "blocks"}', 'The raw [1] payload must be a JSON object.'],
 ]);
 
 it('reports an invalid card instead of sending', function (): void {

@@ -6,7 +6,6 @@ namespace Laravel\Converse\Drivers\Slack;
 
 use Carbon\CarbonImmutable;
 use Generator;
-use Illuminate\Container\Container;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -15,7 +14,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Attachment;
-use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -351,11 +349,6 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, SupportsAddRea
         }
 
         return $downloader->read($response, $maxBytes);
-    }
-
-    protected function downloader(): AttachmentDownloader
-    {
-        return Container::getInstance()->make(AttachmentDownloader::class);
     }
 
     public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage

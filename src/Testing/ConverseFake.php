@@ -451,7 +451,7 @@ class ConverseFake implements ReceivesWebhooks, SupportsAddReactions, SupportsDe
     public function assertStatus(ThreadStatus|string $status): void
     {
         Assert::assertTrue(
-            $this->statuses->contains(fn (array $record): bool => $record['status'] === $status),
+            $this->statuses->contains(fn (array $record): bool => $this->statusText($record['status']) === $this->statusText($status)),
             'An expected status was not shown.',
         );
     }
@@ -492,6 +492,11 @@ class ConverseFake implements ReceivesWebhooks, SupportsAddReactions, SupportsDe
             $this->matches($records, 'content', $expected),
             "An expected direct message was not sent to [{$recipient}] on [{$connection}].",
         );
+    }
+
+    protected function statusText(ThreadStatus|string|null $status): string
+    {
+        return $status instanceof ThreadStatus ? $status->value : (string) $status;
     }
 
     protected function wasDeleted(?string $messageId): bool

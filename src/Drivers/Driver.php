@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers;
 use Closure;
 use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Container\Container;
+use Laravel\Converse\Attachments\AttachmentDownloader;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Markdown;
@@ -56,6 +57,11 @@ abstract class Driver implements DriverContract
     protected function handler(): CurlHandler
     {
         return $this->handler ??= new CurlHandler;
+    }
+
+    protected function downloader(): AttachmentDownloader
+    {
+        return Container::getInstance()->make(AttachmentDownloader::class);
     }
 
     protected function token(string $configKey): string

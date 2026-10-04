@@ -8,6 +8,7 @@ use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
@@ -119,10 +120,13 @@ it('asserts statuses and approvals', function (): void {
     $this->fake->assertNoApprovalRequested();
 
     $thread->updateStatus('Searching');
+    $thread->updateStatus(ThreadStatus::Thinking);
     $request = $thread->requestApproval($approval);
     $thread->resolveApproval($approval, $request, $approval->decisions(true));
 
     $this->fake->assertStatus('Searching');
+    $this->fake->assertStatus(ThreadStatus::Thinking);
+    $this->fake->assertStatus(ThreadStatus::Thinking->value);
     $this->fake->assertApprovalRequested('refund');
     $this->fake->assertApprovalResolved(approved: true);
 
