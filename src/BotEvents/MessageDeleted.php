@@ -7,12 +7,13 @@ namespace Laravel\Converse\BotEvents;
 use DateTimeImmutable;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Concerns\InteractsWithEvent;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Transcribable;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class MessageDeleted implements Transcribable
+class MessageDeleted implements BotEvent, Transcribable
 {
     use InteractsWithEvent;
 
