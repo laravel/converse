@@ -34,7 +34,8 @@ it('wraps paragraphs at the width without splitting styled words', function (): 
 });
 
 it('splits a word longer than the width', function (): void {
-    expect(terminal(str_repeat('a', 12), 5))->toContain("aaaaa\n", "aaaaa\n", 'aa');
+    expect(terminal(str_repeat('a', 12), 5))->toContain("aaaaa\n", "aaaaa\n", 'aa')
+        ->and(terminal(str_repeat('日', 5), 4))->toContain("日日\n", "日日\n", '日');
 });
 
 it('keeps every line break the way chat platforms do', function (): void {
@@ -42,7 +43,9 @@ it('keeps every line break the way chat platforms do', function (): void {
 });
 
 it('renders headings in bold', function (): void {
-    expect(MarkdownRenderer::render('## Setup', 40))->toContain('<span class="font-bold">Setup</span>');
+    expect(MarkdownRenderer::render('## Setup', 40))->toContain('<span class="font-bold">Setup</span>')
+        ->and(terminal('## Learn C#'))->toContain('Learn C#')
+        ->and(terminal('## Closed ##'))->toContain('Closed')->not->toContain('#');
 });
 
 it('renders bullet, ordered, nested, and task lists with hanging indents', function (): void {

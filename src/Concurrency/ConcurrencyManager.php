@@ -206,6 +206,7 @@ class ConcurrencyManager
             } catch (SteeredException) {
                 continue;
             } catch (InterruptedException $interruptedException) {
+                $this->coordinator->clearFailure($thread);
                 $this->complete($others->concat([$message]));
 
                 throw $interruptedException;

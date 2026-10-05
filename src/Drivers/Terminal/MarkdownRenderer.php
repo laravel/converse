@@ -12,7 +12,7 @@ class MarkdownRenderer
 
     protected const string FENCE = '/^\s*(`{3,}|~{3,})\s*([\w+#.-]*)/';
 
-    protected const string HEADING = '/^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/';
+    protected const string HEADING = '/^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/';
 
     protected const string RULE = '/^\s{0,3}([-*_])(\s*\1){2,}\s*$/';
 
@@ -60,7 +60,7 @@ class MarkdownRenderer
 
             [$block, $index] = $this->block($lines, $index, $width);
 
-            $output = [...$output, ...($gap ? [''] : []), ...$block];
+            array_push($output, ...($gap ? [''] : []), ...$block);
             $gap = false;
         }
 
@@ -235,7 +235,7 @@ class MarkdownRenderer
         $offset = 0;
 
         foreach ($matches as $match) {
-            $segments = [...$segments, [substr($text, $offset, $match[0][1] - $offset), $classes, $href], ...$this->token($match, $classes, $href)];
+            array_push($segments, [substr($text, $offset, $match[0][1] - $offset), $classes, $href], ...$this->token($match, $classes, $href));
             $offset = $match[0][1] + strlen((string) $match[0][0]);
         }
 
@@ -277,7 +277,14 @@ class MarkdownRenderer
     /** @return array<int, string> */
     protected static function chunks(string $text, int $width): array
     {
-        return mb_strwidth($text) <= $width ? [$text] : mb_str_split($text, max($width, 1));
+        $chunks = [];
+
+        while (mb_strwidth($text) > $width && ($chunk = mb_strimwidth($text, 0, max($width, 1)) ?: mb_substr($text, 0, 1)) !== $text) {
+            $chunks[] = $chunk;
+            $text = mb_substr($text, mb_strlen($chunk));
+        }
+
+        return [...$chunks, $text];
     }
 
     /**

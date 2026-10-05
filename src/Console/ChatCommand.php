@@ -240,7 +240,7 @@ class ChatCommand extends Command
             $usage = $event->response->steps->last()->usage ?? $event->response->usage;
 
             $this->tokens += $event->response->usage->outputTokens;
-            $this->context = $usage->inputTokens + $usage->outputTokens;
+            $this->context = $usage->totalTokens();
 
             $this->screen->render(Screen::reasoning($event->response->reasoning, $this->displays['reasoning'], $this->screen->width()));
         });
