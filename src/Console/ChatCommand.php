@@ -29,11 +29,15 @@ use Laravel\Converse\Drivers\Terminal\TerminalRenderer;
 use Laravel\Converse\Enums\TerminalDisplay;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\InterruptedException;
+use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
+use Laravel\Prompts\AutoCompletePrompt;
+use Laravel\Prompts\Elements\Element;
 use Laravel\Prompts\Key;
-use Laravel\Prompts\TextPrompt;
 use Throwable;
 
+use function Laravel\Prompts\callout;
+use function Laravel\Prompts\clear;
 use function Laravel\Prompts\select;
 use function Laravel\Prompts\title;
 
@@ -52,6 +56,21 @@ class ChatCommand extends Command
 
     protected const int KEEP_TALKING = -1;
 
+    /** @var array<string, string> */
+    protected const array COMMANDS = [
+        '/new' => 'Start a new conversation',
+        '/id' => 'Show the id to resume this conversation with --thread',
+        '/clear' => 'Clear the screen',
+        '/tools full' => 'Show tool calls with their results',
+        '/tools collapsed' => 'Show only the tool call',
+        '/tools hidden' => 'Hide tool calls',
+        '/reasoning full' => 'Show the reasoning text',
+        '/reasoning collapsed' => 'Show only how long the reasoning was',
+        '/reasoning hidden' => 'Hide reasoning',
+        '/help' => 'List these commands',
+        '/exit' => 'Leave, or press Esc',
+    ];
+
     protected const int REPLAYED = 50;
 
     protected TerminalOutput $screen;
@@ -62,6 +81,9 @@ class ChatCommand extends Command
     protected array $displays;
 
     protected ?int $window = null;
+
+    /** @var array<int, string> */
+    protected array $history = [];
 
     protected int $tokens = 0;
 
@@ -119,6 +141,12 @@ class ChatCommand extends Command
         $this->thread = $resumed ? (string) $this->option('thread') : (string) Str::uuid();
 
         $this->listen();
+
+        AutoCompletePrompt::fallbackUsing(fn (AutoCompletePrompt $prompt): mixed => $this->promptUntilValid(
+            fn (): mixed => $this->components->ask($prompt->label) ?? '',
+            $prompt->required,
+            $prompt->validate,
+        ));
 
         config(['converse.queue.connection' => 'sync']);
 
@@ -191,7 +219,7 @@ class ChatCommand extends Command
             ->reverse()
             ->each(function (Message $message) use ($bot): void {
                 $message->user()->isSelf()
-                    ? $this->turn($bot, 'text-cyan', $message->text())
+                    ? $this->turn($bot, 'text-cyan', Markdown::make($message->text()))
                     : $this->say($message->text());
             });
     }
@@ -238,7 +266,7 @@ class ChatCommand extends Command
         } catch (Throwable $throwable) {
             report($throwable);
 
-            $this->turn('error', 'text-red', $this->explain($throwable));
+            callout('Error', $this->explain($throwable), 'error');
         } finally {
             $this->untrap();
         }
@@ -262,7 +290,7 @@ class ChatCommand extends Command
         return $throwable->getMessage();
     }
 
-    protected function turn(string $label, string $classes, string $body): void
+    protected function turn(string $label, string $classes, Markdown|string $body): void
     {
         $width = $this->screen->width();
 
@@ -281,6 +309,8 @@ class ChatCommand extends Command
             $text = Str::trim($text);
 
             if (! $this->builtIn($text)) {
+                $this->history[] = $text;
+
                 return $this->decode($driver, ['text' => Str::startsWith($text, '//') ? Str::substr($text, 1) : $text]);
             }
         }
@@ -296,6 +326,7 @@ class ChatCommand extends Command
             '/help' => $this->help(),
             '/new' => $this->restart(),
             '/id' => $this->identify(),
+            '/clear' => $this->clear(),
             '/tools' => $this->display('tools', $argument),
             '/reasoning' => $this->display('reasoning', $argument),
             default => false,
@@ -304,15 +335,17 @@ class ChatCommand extends Command
 
     protected function help(): bool
     {
-        $this->turn('help', 'text-gray', implode("\n", [
-            '/new — start a new conversation',
-            '/id — show the id to resume this conversation with --thread',
-            '/tools full|collapsed|hidden — choose how tool calls show',
-            '/reasoning full|collapsed|hidden — choose how reasoning shows',
-            '//command — send /command to the bot',
-            '/exit or Esc — leave',
-            'Ctrl+C — stop a reply',
-        ]));
+        callout('Commands', [
+            Element::keyValueList(static::COMMANDS),
+            '//command sends /command to the bot. Ctrl+C stops a reply.',
+        ]);
+
+        return true;
+    }
+
+    protected function clear(): bool
+    {
+        clear();
 
         return true;
     }
@@ -391,11 +424,17 @@ class ChatCommand extends Command
 
     protected function read(): ?string
     {
-        $prompt = new TextPrompt(
+        $prompt = new AutoCompletePrompt(
             label: 'You',
-            placeholder: 'Ask something, or type /help',
+            options: fn (string $typed): array => $typed === '' ? [] : collect(array_keys(static::COMMANDS))
+                ->concat(array_reverse($this->history))
+                ->filter(fn (string $option): bool => Str::startsWith(Str::lower($option), Str::lower($typed)))
+                ->unique()
+                ->values()
+                ->all(),
+            placeholder: 'Ask something, or type / for commands',
             required: true,
-            hint: 'Esc to leave · Ctrl+C stops a reply',
+            hint: 'Tab completes · Esc leaves · Ctrl+C stops a reply',
         );
 
         $left = false;

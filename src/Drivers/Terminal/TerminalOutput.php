@@ -17,6 +17,10 @@ class TerminalOutput
 
     public function render(string $html): void
     {
+        if ($html === '') {
+            return;
+        }
+
         $this->output->writeln(parse('<div>'.$html.'</div>'));
     }
 

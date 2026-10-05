@@ -42,8 +42,12 @@ class TerminalRenderer implements ActionRenderer, CardRenderer
 
     public static function render(Card|Markdown|string $content, int $width): string
     {
-        if (! $content instanceof Card) {
-            return static::text((string) $content, $width);
+        if ($content instanceof Markdown) {
+            return MarkdownRenderer::render($content->content(), $width);
+        }
+
+        if (is_string($content)) {
+            return static::text($content, $width);
         }
 
         $renderer = new static($width);
@@ -70,7 +74,9 @@ class TerminalRenderer implements ActionRenderer, CardRenderer
 
     public function renderText(Text $text): string
     {
-        return static::text($text->text(), $this->width);
+        return $text->isRaw()
+            ? static::text($text->text(), $this->width)
+            : MarkdownRenderer::render($text->text(), $this->width);
     }
 
     public function renderDivider(Divider $divider): string

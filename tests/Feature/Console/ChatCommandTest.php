@@ -398,7 +398,8 @@ it('resumes an earlier conversation and replays it', function (): void {
 it('answers the built-in commands without bothering the bot', function (): void {
     $this->artisan('converse:chat support --thread=t-1')
         ->expectsQuestion('You', '/help')
-        ->expectsOutputToContain('/tools full|collapsed|hidden')
+        ->expectsOutputToContain('Show only the tool call')
+        ->expectsQuestion('You', '/clear')
         ->expectsQuestion('You', '/id')
         ->expectsOutputToContain('Resume this conversation with --thread=t-1')
         ->expectsQuestion('You', '/tools collapsed')
@@ -471,6 +472,27 @@ it('leaves when escape is pressed at the prompt', function (): void {
 
     expect($command->typed())->toBeNull();
 });
+
+it('completes commands and earlier messages as you type', function (array $keys, string $expected): void {
+    Prompt::fake($keys);
+    (fn (): bool => static::$shouldFallback = false)->bindTo(null, Prompt::class)();
+
+    $command = new class extends ChatCommand
+    {
+        public function typed(): ?string
+        {
+            $this->history = ['hello world', 'how are you'];
+
+            return $this->read();
+        }
+    };
+
+    expect($command->typed())->toBe($expected);
+})->with([
+    'a command' => [['/', 't', Key::TAB, Key::ENTER], '/tools full'],
+    'the latest matching message' => [['h', Key::TAB, Key::ENTER], 'how are you'],
+    'nothing until something is typed' => [[Key::TAB, 'h', 'i', Key::ENTER], 'hi'],
+]);
 
 it('reads what is typed at the prompt', function (): void {
     Prompt::fake(['h', 'i', Key::ENTER]);
