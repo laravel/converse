@@ -21,6 +21,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
@@ -44,7 +45,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     /** @var array<string, string> */
     protected const array MEDIA = [
@@ -108,18 +109,17 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
             return;
         }
 
-        yield new Message(
+        yield Message::make(
             thread: $thread,
             text: $text,
             user: $user,
             sentAt: $this->timestamp($message['date']),
-            isMention: $this->isMention($text),
-            isDirectMessage: $isDirectMessage,
-            id: $this->messageId($thread, (string) ($message['message_id'] ?? '')),
-            eventId: $eventId,
-            editedAt: isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null,
-            attachments: $this->attachments($message),
-        );
+        )->withMention($this->isMention($text))
+            ->withDirectMessage($isDirectMessage)
+            ->withId($this->messageId($thread, (string) ($message['message_id'] ?? '')))
+            ->withEventId($eventId)
+            ->withEditedAt(isset($message['edit_date']) ? $this->timestamp($message['edit_date']) : null)
+            ->withAttachments($this->attachments($message));
     }
 
     /**
@@ -164,7 +164,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
                 throw new AttachmentException("Telegram returned an unusable path for the attachment [{$fileId}].");
             }
 
-            return $this->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
+            return $this->downloader()->fetch($this->fileUrl($path), [], $maxBytes, $timeout);
         } catch (AttachmentException $attachmentException) {
             throw $this->scrubbed($attachmentException);
         } catch (Throwable) {
@@ -599,16 +599,6 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         return [Str::ltrim(Str::before($command, '@'), '/'), Str::trim($arguments)];
     }
 
-    /**
-     * @return array{0: string, 1: string}
-     */
-    protected function splitCommand(string $text): array
-    {
-        $length = strcspn($text, " \t\n\r\0\x0B");
-
-        return [substr($text, 0, $length), substr($text, $length)];
-    }
-
     protected function isPrivateChat(mixed $chat): bool
     {
         return data_get($chat, 'type') === 'private';
@@ -655,7 +645,7 @@ class TelegramDriver extends Driver implements SupportsAddReactions, SupportsDel
         $token = $this->token('bot_token');
 
         try {
-            $response = Http::timeout(30)
+            $response = Http::timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
                 ->asJson()
                 ->post("https://api.telegram.org/bot{$token}/{$method}", $params)

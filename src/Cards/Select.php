@@ -10,6 +10,8 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Select implements ActionElement
 {
+    public const int MAX_OPTIONS = 100;
+
     protected ?string $label = null;
 
     protected ?string $placeholder = null;
@@ -82,8 +84,8 @@ class Select implements ActionElement
     {
         $this->validateId();
 
-        if ($this->label === '' || $this->placeholder === '' || $this->options->isEmpty() || $this->options->count() > 100) {
-            throw new InvalidCardException('Portable selects require between 1 and 100 options and non-empty presentation text.');
+        if ($this->label === '' || $this->placeholder === '' || $this->options->isEmpty() || $this->options->count() > static::MAX_OPTIONS) {
+            throw new InvalidCardException('Portable selects require between 1 and '.static::MAX_OPTIONS.' options and non-empty presentation text.');
         }
 
         $this->options->each->validate();
@@ -91,8 +93,8 @@ class Select implements ActionElement
 
     protected function validateId(): void
     {
-        if ($this->id === '' || str_contains($this->id, '|')) {
-            throw new InvalidCardException('A portable select ID must not be empty and may not contain [|].');
+        if ($this->id === '') {
+            throw new InvalidCardException('A portable select ID must not be empty.');
         }
     }
 

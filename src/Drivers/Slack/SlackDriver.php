@@ -6,7 +6,6 @@ namespace Laravel\Converse\Drivers\Slack;
 
 use Carbon\CarbonImmutable;
 use Generator;
-use Illuminate\Container\Container;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -23,8 +22,9 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\BotEvent;
+use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -53,7 +53,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
@@ -111,6 +111,11 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
+    }
+
+    public function webhookSecretHint(): string
+    {
+        return 'Slack issues its own signing secret. Copy it from your Slack application under Basic Information.';
     }
 
     public function createInlineResponse(Request $request): ?Response
@@ -289,7 +294,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
         $botId = (string) ($message['bot_id'] ?? '');
         $appId = (string) (data_get($message, 'bot_profile.app_id') ?? $message['app_id'] ?? '');
 
-        return new Message(
+        return Message::make(
             thread: $thread,
             text: (string) ($message['text'] ?? ''),
             user: new User(
@@ -299,13 +304,12 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
                 isSelf: $this->isSelf($userId, $botId, $appId, $authorizedUserId),
             ),
             sentAt: $this->timestamp($ts),
-            isMention: $isMention,
-            isDirectMessage: $isDirectMessage,
-            id: $ts !== '' ? $ts : null,
-            eventId: $eventId,
-            editedAt: $this->editedAt($message),
-            attachments: $this->attachments($message),
-        );
+        )->withMention($isMention)
+            ->withDirectMessage($isDirectMessage)
+            ->withId($ts !== '' ? $ts : null)
+            ->withEventId($eventId)
+            ->withEditedAt($this->editedAt($message))
+            ->withAttachments($this->attachments($message));
     }
 
     /**
@@ -333,17 +337,19 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
     {
         $url = (string) $attachment->url();
 
-        if (! $this->trusted($url, static::FILE_HOSTS)) {
+        $downloader = $this->downloader();
+
+        if (! $downloader->trusted($url, static::FILE_HOSTS)) {
             throw new AttachmentException('Refusing to download a Slack attachment from an untrusted host.');
         }
 
-        $response = $this->request($url, ['Authorization' => 'Bearer '.$this->token('bot_token')], $maxBytes, $timeout);
+        $response = $downloader->request($url, ['Authorization' => 'Bearer '.$this->token('bot_token')], $maxBytes, $timeout);
 
         if (Str::contains(Str::lower((string) $response->header('Content-Type')), 'text/html')) {
             throw new AttachmentException('Slack returned a sign-in page instead of file bytes. Add the [files:read] scope and reinstall the app.');
         }
 
-        return $this->read($response, $maxBytes);
+        return $downloader->read($response, $maxBytes);
     }
 
     public function sendAttachment(Thread $thread, Attachment $attachment, Card|Markdown|string|null $caption = null): SentMessage
@@ -358,7 +364,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
 
         $uploadUrl = (string) ($upload['upload_url'] ?? '');
 
-        if (! $this->trusted($uploadUrl, static::UPLOAD_HOSTS)) {
+        if (! $this->downloader()->trusted($uploadUrl, static::UPLOAD_HOSTS)) {
             throw new AttachmentException('Slack returned an untrusted attachment upload URL.');
         }
 
@@ -553,6 +559,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             'channel_id' => $thread->channel()->id(),
             'thread_ts' => $thread->id(),
             'status' => $status instanceof ThreadStatus ? $status->value : $status,
+            ...is_string($status) ? ['loading_messages' => [$status]] : [],
         ]);
     }
 
@@ -728,7 +735,6 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
             name: isset($found['name']) ? (string) $found['name'] : null,
             isDirectMessage: (bool) ($found['is_im'] ?? false),
             memberCount: isset($found['num_members']) ? (int) $found['num_members'] : null,
-            resolver: null,
         );
     }
 
@@ -804,29 +810,10 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
 
     public function getUser(string $id): ?User
     {
-        $coordinator = Container::getInstance()->make(ThreadCoordinator::class);
-        $store = $coordinator->store();
-        $key = $coordinator->cacheKey('user-info', $this->connection(), $id);
-        $cached = $store->get($key);
-
-        if ($cached !== null) {
-            return is_array($cached) ? User::fromStoredArray($cached) : null;
-        }
-
         $result = rescue(fn (): array => $this->api('users.info', ['user' => $id], asForm: true), [], report: false);
         $user = (array) ($result['user'] ?? []);
 
-        if ($user === []) {
-            $store->put($key, false, 300);
-
-            return null;
-        }
-
-        $resolved = $this->member([...$user, 'id' => $user['id'] ?? $id]);
-
-        $store->put($key, $resolved->toArray(), 3600);
-
-        return $resolved;
+        return $user === [] ? null : $this->member([...$user, 'id' => $user['id'] ?? $id]);
     }
 
     /**
@@ -851,6 +838,7 @@ class SlackDriver extends Driver implements SupportsAddReactions, SupportsCreate
     protected function api(string $method, array $params, bool $asForm = false): array
     {
         $request = Http::withToken($this->token('bot_token'))
+            ->timeout(static::API_TIMEOUT)
             ->setHandler($this->handler());
 
         $response = ($asForm ? $request->asForm() : $request->asJson())

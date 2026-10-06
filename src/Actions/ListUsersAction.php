@@ -19,7 +19,7 @@ class ListUsersAction extends Action
     public function handle(Thread $thread): Collection
     {
         return collect($this->listMessagesAction->handle($thread))
-            ->reject(fn (Message $message): bool => $message->user()->isBot() || $message->user()->id() === '')
+            ->reject(fn (Message $message): bool => $message->user()->isBot() || $message->user()->isAnonymous())
             ->map(fn (Message $message): User => $message->user())
             ->unique(fn (User $user): string => $user->id())
             ->values();

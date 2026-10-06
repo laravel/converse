@@ -145,7 +145,7 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
     /** @return array<int, array<int, array<string, string>>> */
     public function renderButton(Button $button): array
     {
-        return [[['text' => $button->label(), ...($button->url() === null ? ['callback_data' => static::callback($button->id(), $button->value())] : ['url' => $button->url()])]]];
+        return [[['text' => $button->label(), 'callback_data' => static::callback($button->id(), $button->value())]]];
     }
 
     /** @return array<int, array<int, array<string, string>>> */
@@ -168,6 +168,10 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
 
     protected static function callback(string $id, ?string $value): string
     {
+        if (str_contains($id, '|')) {
+            throw new InvalidCardException("Telegram card action [{$id}] may not contain [|].");
+        }
+
         $callback = $id.($value === null ? '' : '|'.$value);
 
         if (strlen($callback) > 64) {

@@ -17,19 +17,15 @@ use Laravel\Converse\User;
 it('serializes message data without its resolved thread', function (): void {
     config()->set('converse.connections.telegram.bot_token', 'test-token');
 
-    $message = new Message(
+    $message = Message::make(
         thread: new Thread('telegram', '12345'),
         text: 'Latest',
         user: new User('1', isBot: true),
         sentAt: new DateTimeImmutable('@1700000000'),
-        isDirectMessage: true,
-        id: '12345:55',
-        eventId: '100001',
-        editedAt: new DateTimeImmutable('@1700000010'),
-    );
+    )->withDirectMessage()->withId('12345:55')->withEventId('100001')->withEditedAt(new DateTimeImmutable('@1700000010'));
     $thread = new Thread('telegram', '12345');
     $message = $message
-        ->withOthers(collect([new Message($message->thread(), 'Earlier', new User('2'), new DateTimeImmutable)]))
+        ->withOthers(collect([Message::make($message->thread(), 'Earlier', new User('2'), new DateTimeImmutable)]))
         ->withThread($thread);
 
     $serialized = serialize($message);
@@ -48,25 +44,22 @@ it('serializes message data without its resolved thread', function (): void {
 
 it('assembles the turn it covers, driving message last', function (): void {
     $thread = new Thread('telegram', '12345');
-    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable)->withOthers(collect([
-        new Message($thread, 'First', new User('1'), new DateTimeImmutable),
-        new Message($thread, 'Second', new User('1'), new DateTimeImmutable),
+    $message = Message::make($thread, 'Newest', new User('1'), new DateTimeImmutable)->withOthers(collect([
+        Message::make($thread, 'First', new User('1'), new DateTimeImmutable),
+        Message::make($thread, 'Second', new User('1'), new DateTimeImmutable),
     ]));
 
     expect($message->batch()->map(fn (Message $message): string => $message->text())->all())->toBe(['First', 'Second', 'Newest'])
-        ->and(new Message($thread, 'Only', new User('1'), new DateTimeImmutable)->batch()->map(fn (Message $message): string => $message->text())->all())->toBe(['Only']);
+        ->and(Message::make($thread, 'Only', new User('1'), new DateTimeImmutable)->batch()->map(fn (Message $message): string => $message->text())->all())->toBe(['Only']);
 });
 
 it('converts messages to Laravel arrays and JSON', function (): void {
-    $message = new Message(
+    $message = Message::make(
         thread: new Thread('telegram', '12345', '9'),
         text: 'Hello',
         user: new User('1', 'Jane', 'jane'),
         sentAt: new DateTimeImmutable('2026-08-09T10:20:30+00:00'),
-        isMention: true,
-        id: '12345:55',
-        eventId: '100001',
-    );
+    )->withMention()->withId('12345:55')->withEventId('100001');
 
     $array = $message->toArray();
     $json = json_encode($message, JSON_THROW_ON_ERROR);
@@ -86,13 +79,13 @@ it('converts messages to Laravel arrays and JSON', function (): void {
 
 it('derives a new message instead of rewriting the one it was given', function (): void {
     $thread = new Thread('telegram', '12345');
-    $message = new Message($thread, 'Newest', new User('1'), new DateTimeImmutable);
+    $message = Message::make($thread, 'Newest', new User('1'), new DateTimeImmutable);
 
     $derived = $message
         ->withText('Rewritten')
         ->withThread(new Thread('telegram', '67890'))
         ->withStorageId(7)
-        ->withOthers(collect([new Message($thread, 'Earlier', new User('1'), new DateTimeImmutable)]))
+        ->withOthers(collect([Message::make($thread, 'Earlier', new User('1'), new DateTimeImmutable)]))
         ->withAttachments(collect(), collect([new Attachment(AttachmentType::Audio, name: 'voice.ogg', unavailable: 'unreadable')]));
 
     expect($message->text())->toBe('Newest')
@@ -112,7 +105,7 @@ it('reacts to itself through its own thread', function (): void {
     $driver = new ReactingDriver(['name' => 'custom']);
     bindConnection($driver, 'custom');
     $thread = new Thread('custom', 'C1');
-    $message = new Message($thread, 'Deploy?', new User('U1'), new DateTimeImmutable, id: 'M1');
+    $message = Message::make($thread, 'Deploy?', new User('U1'), new DateTimeImmutable)->withId('M1');
 
     $message->addReaction(Emoji::ThumbsUp);
     $message->removeReaction(Emoji::ThumbsUp);
@@ -123,7 +116,7 @@ it('reacts to itself through its own thread', function (): void {
 
 it('reports unsupported reactions through the driver capabilities', function (): void {
     bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
-    $message = new Message(new Thread('bare', 'C1'), 'Deploy?', new User('U1'), new DateTimeImmutable, id: 'M1');
+    $message = Message::make(new Thread('bare', 'C1'), 'Deploy?', new User('U1'), new DateTimeImmutable)->withId('M1');
 
     expect(fn () => $message->addReaction(Emoji::ThumbsUp))
         ->toThrow(UnsupportedCapabilityException::class, 'The [bare] connection does not support adding reactions.')
@@ -134,7 +127,7 @@ it('reports unsupported reactions through the driver capabilities', function ():
 it('refuses to react to a message the platform never identified', function (): void {
     $driver = new ReactingDriver(['name' => 'custom']);
     bindConnection($driver, 'custom');
-    $message = new Message(new Thread('custom', 'C1'), 'Summarize yesterday', new User(''), new DateTimeImmutable, isScheduled: true);
+    $message = Message::make(new Thread('custom', 'C1'), 'Summarize yesterday', User::anonymous(), new DateTimeImmutable)->withScheduled();
 
     expect(fn () => $message->addReaction(Emoji::ThumbsUp))
         ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')
@@ -142,4 +135,29 @@ it('refuses to react to a message the platform never identified', function (): v
         ->toThrow(InvalidIdentifierException::class, 'Cannot reference a message without an ID.')
         ->and($driver->reactions)->toBeEmpty()
         ->and($driver->removedReactions)->toBeEmpty();
+});
+
+it('builds a scheduled message from the system', function (): void {
+    $message = Message::scheduled(new Thread('slack', 'D1', directMessage: true), 'Summarize yesterday', 'schedule:support:digest');
+
+    expect($message->user()->isAnonymous())->toBeTrue()
+        ->and($message->isScheduled())->toBeTrue()
+        ->and($message->isDirectMessage())->toBeTrue()
+        ->and($message->id())->toBe('schedule:support:digest');
+});
+
+it('derives message flags and identifiers without rewriting the original', function (): void {
+    $message = Message::make(new Thread('slack', 'C1'), 'Hi', new User('U1'), new DateTimeImmutable);
+
+    $derived = $message->withMention()->withDirectMessage()->withScheduled()->withId('M1')->withEventId('E1')->withEditedAt(new DateTimeImmutable);
+
+    expect($message->isMention())->toBeFalse()
+        ->and($message->id())->toBeNull()
+        ->and($message->isEdited())->toBeFalse()
+        ->and($derived->isMention())->toBeTrue()
+        ->and($derived->isDirectMessage())->toBeTrue()
+        ->and($derived->isScheduled())->toBeTrue()
+        ->and($derived->id())->toBe('M1')
+        ->and($derived->eventId())->toBe('E1')
+        ->and($derived->isEdited())->toBeTrue();
 });

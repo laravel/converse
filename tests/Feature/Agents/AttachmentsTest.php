@@ -49,14 +49,12 @@ function staged(AttachmentType $type, string $path, string $name, string $mimeTy
 
 function agentMessage(string $text, Attachment ...$attachments): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('telegram', 'C1', 'T1'),
         text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        isDirectMessage: true,
-        attachments: collect($attachments),
-    );
+    )->withDirectMessage()->withAttachments(collect($attachments));
 }
 
 it('hands staged attachments to the agent as stored files', function (): void {

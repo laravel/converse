@@ -6,6 +6,8 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Laravel\Converse\Ai\ApprovalContinuation;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
@@ -25,9 +27,9 @@ function pausedTurn(Thread $thread, ?string $user = 'U1'): ApprovalContinuation
 {
     return new ApprovalContinuation(
         $user,
-        new Message($thread, 'Hello', new User('U1'), new DateTimeImmutable),
+        Message::make($thread, 'Hello', new User('U1'), new DateTimeImmutable),
         'conversation-one',
-        collect(['approval-one']),
+        new Approval('secret', [new ApprovalTool('approval-one', 'refund', [])]),
         new SentMessage($thread, 'M1'),
     );
 }

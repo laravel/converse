@@ -129,7 +129,7 @@ it('handles reactions across platform emoji formats', function (): void {
 });
 
 it('subscribes the thread on a mention', function (): void {
-    $message = new Message($this->thread, 'hey there', $this->user, new DateTimeImmutable, isMention: true);
+    $message = Message::make($this->thread, 'hey there', $this->user, new DateTimeImmutable)->withMention();
 
     Converse::incoming('knowledge', $message);
 
@@ -141,8 +141,8 @@ it('reports queued messages batched into one turn', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
     Converse::bot('knowledge')->thread('slack', 'C123', '1700.1')->subscribe();
 
-    Converse::incoming('knowledge', new Message($this->thread, 'first', $this->user, new DateTimeImmutable));
-    Converse::incoming('knowledge', new Message($this->thread, 'second', $this->user, new DateTimeImmutable));
+    Converse::incoming('knowledge', Message::make($this->thread, 'first', $this->user, new DateTimeImmutable));
+    Converse::incoming('knowledge', Message::make($this->thread, 'second', $this->user, new DateTimeImmutable));
 
     Bus::assertDispatchedTimes(ProcessPendingMessages::class, 1);
     app(ConcurrencyManager::class)->processPending($this->thread->withBot('knowledge'), 0);
@@ -153,17 +153,17 @@ it('reports queued messages batched into one turn', function (): void {
 });
 
 it('answers direct messages', function (): void {
-    Converse::incoming('knowledge', new Message($this->thread, 'hello', $this->user, new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('knowledge', Message::make($this->thread, 'hello', $this->user, new DateTimeImmutable)->withDirectMessage());
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'direct message handler'));
 });
 
 it('only answers unsubscribed messages that match', function (): void {
-    Converse::incoming('knowledge', new Message($this->thread, 'unrelated chatter', $this->user, new DateTimeImmutable));
+    Converse::incoming('knowledge', Message::make($this->thread, 'unrelated chatter', $this->user, new DateTimeImmutable));
 
     $this->fake->assertNothingSent();
 
-    Converse::incoming('knowledge', new Message($this->thread, 'converse help', $this->user, new DateTimeImmutable));
+    Converse::incoming('knowledge', Message::make($this->thread, 'converse help', $this->user, new DateTimeImmutable));
 
     $this->fake->assertSent(fn (string $content): bool => str_contains($content, 'Send /help'));
 });

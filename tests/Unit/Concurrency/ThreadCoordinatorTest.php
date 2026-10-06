@@ -77,7 +77,7 @@ it('uses the configured cache store', function (): void {
 
     config()->set('converse.cache.store', 'array');
 
-    expect($coordination->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeFalse();
+    expect(app(ThreadCoordinator::class)->wasProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1'))->toBeFalse();
 });
 
 it('counts arrivals on a cache store that returns numerics as strings', function (): void {

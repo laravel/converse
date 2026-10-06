@@ -24,6 +24,6 @@ it('serializes every property it holds', function (Arrayable&JsonSerializable $o
     'user' => [new User('U1', 'Uma', 'uma', true, true), [], []],
     'thread' => [new Thread('fake', 'C1', 'T1', new User('U1'), true, 'demo'), [], []],
     'sent message' => [new SentMessage(new Thread('fake', 'C1'), '10', ['ok' => true]), ['thread' => 'thread_id'], []],
-    'message' => [new Message(new Thread('fake', 'C1'), 'Hi', new User('U1'), new DateTimeImmutable), ['thread' => 'thread_id'], []],
+    'message' => [Message::make(new Thread('fake', 'C1'), 'Hi', new User('U1'), new DateTimeImmutable), ['thread' => 'thread_id'], []],
     'attachment' => [Attachment::fromContents('bytes', 'a.txt'), [], ['contents']],
 ]);

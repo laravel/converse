@@ -9,6 +9,8 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 
 class Option
 {
+    public const int MAX_LENGTH = 75;
+
     public function __construct(protected string $label, protected string $value, protected ?string $description = null)
     {
         $this->validate();
@@ -35,8 +37,8 @@ class Option
             throw new InvalidCardException('Portable select option labels and values must not be empty.');
         }
 
-        if (Str::length($this->label) > 75 || Str::length($this->value) > 75 || Str::length((string) $this->description) > 75) {
-            throw new InvalidCardException('Portable select option text must not exceed 75 characters.');
+        if (Str::length($this->label) > static::MAX_LENGTH || Str::length($this->value) > static::MAX_LENGTH || Str::length((string) $this->description) > static::MAX_LENGTH) {
+            throw new InvalidCardException('Portable select option text must not exceed '.static::MAX_LENGTH.' characters.');
         }
     }
 }

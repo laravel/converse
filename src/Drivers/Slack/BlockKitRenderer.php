@@ -27,6 +27,7 @@ use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\PlaceholderTokens;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
 
@@ -36,6 +37,8 @@ use Laravel\Converse\Routing\CallbackRegistry;
  */
 class BlockKitRenderer implements ActionRenderer, CardRenderer
 {
+    protected const int FIELDS_PER_SECTION = 10;
+
     public const string LINK_ACTION_PREFIX = 'link_';
 
     protected const string MENTION = '/<[@#][A-Z0-9]+(?:\|[^<>|]*)?>/';
@@ -109,7 +112,7 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
     public function renderFields(Fields $fields): array
     {
         return $fields->children()
-            ->chunk(10)
+            ->chunk(static::FIELDS_PER_SECTION)
             ->map(fn (Collection $chunk): array => [
                 'type' => 'section',
                 'fields' => $chunk->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())])->values()->all(),
@@ -151,9 +154,8 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             'type' => 'button',
             'action_id' => $button->id(),
             'text' => ['type' => 'plain_text', 'text' => $button->label(), 'emoji' => true],
-            ...($button->url() === null ? [] : ['url' => $button->url()]),
             ...($button->value() === null ? [] : ['value' => $button->value()]),
-            ...($button->style() === 'default' ? [] : ['style' => $button->style()]),
+            ...($button->style() === ButtonStyle::Default ? [] : ['style' => $button->style()->value]),
         ];
     }
 

@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Scheduling;
 
 use Closure;
+use Illuminate\Contracts\Cache\Repository;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Contracts\Drivers\SupportsFindChannels;
 use Laravel\Converse\Contracts\Drivers\SupportsFindUsers;
 use Laravel\Converse\Enums\Capability;
@@ -19,28 +20,27 @@ use Laravel\Converse\User;
 
 class DestinationResolver
 {
+    use BuildsCacheKeys;
+
     public function __construct(
         protected BotRegistrar $registrar,
-        protected ThreadCoordinator $coordinator,
+        protected Repository $cache,
     ) {}
 
-    public function thread(Bot $bot, Thread $destination): Thread
+    public function thread(Bot $bot, Destination $destination): Thread
     {
-        if (str_starts_with($destination->channel()->id(), '@')) {
-            return $this->directMessage($bot, $destination->connection(), $destination->channel()->id());
+        if ($destination->isUsername()) {
+            return $this->directMessage($bot, $destination->connection(), $destination->target());
         }
 
-        return $bot->thread(
-            $destination->connection(),
-            $this->channel($bot, $destination->connection(), $destination->channel()->id()),
-        );
+        return $bot->thread($destination->connection(), $this->channel($bot, $destination));
     }
 
     protected function directMessage(Bot $bot, string $connection, string $username): Thread
     {
         $user = new User($this->user($bot, $connection, $username));
-        $key = $this->coordinator->cacheKey('schedule-conversation', $connection, $user->id());
-        $cached = $this->coordinator->store()->get($key);
+        $key = $this->cacheKey('schedule-conversation', null, $connection, $user->id());
+        $cached = $this->cache->get($key);
 
         if (is_string($cached) && $cached !== '') {
             return Thread::decode($cached, $user, directMessage: true, bot: $bot->name());
@@ -48,14 +48,16 @@ class DestinationResolver
 
         $thread = $bot->directMessage($connection, $user);
 
-        $this->coordinator->store()->put($key, $thread->encode(), $this->seconds());
+        $this->cache->put($key, $thread->encode(), $this->seconds());
 
         return $thread;
     }
 
-    protected function channel(Bot $bot, string $connection, string $channel): string
+    protected function channel(Bot $bot, Destination $destination): string
     {
-        if (! str_starts_with($channel, '#')) {
+        [$connection, $channel] = [$destination->connection(), $destination->target()];
+
+        if (! $destination->isChannelName()) {
             return $channel;
         }
 
@@ -73,7 +75,7 @@ class DestinationResolver
         return $this->remember('schedule-user', $connection, $username, function () use ($bot, $connection, $username): string {
             $found = $this->findUser($bot, $connection, $username);
 
-            return $found instanceof User && $found->id() !== ''
+            return $found instanceof User && ! $found->isAnonymous()
                 ? $found->id()
                 : throw new InvalidBotException("Unable to resolve [{$username}] on the [{$connection}] connection. A username resolves through the people the bot may look up.");
         });
@@ -81,14 +83,14 @@ class DestinationResolver
 
     protected function find(Bot $bot, string $connection, string $name): ?Channel
     {
-        $driver = $this->registrar->driverFor($bot->name(), $connection);
+        $driver = $this->registrar->connection($connection, $bot->name());
 
         return $driver instanceof SupportsFindChannels ? $driver->findChannel($name) : null;
     }
 
     protected function findUser(Bot $bot, string $connection, string $username): ?User
     {
-        $driver = $this->registrar->driverFor($bot->name(), $connection);
+        $driver = $this->registrar->connection($connection, $bot->name());
 
         if (! $driver instanceof SupportsFindUsers) {
             throw UnsupportedCapabilityException::for($connection, Capability::FindUser);
@@ -102,8 +104,8 @@ class DestinationResolver
      */
     protected function remember(string $prefix, string $connection, string $name, Closure $callback): string
     {
-        $key = $this->coordinator->cacheKey($prefix, $connection, $name);
-        $cached = $this->coordinator->store()->get($key);
+        $key = $this->cacheKey($prefix, null, $connection, $name);
+        $cached = $this->cache->get($key);
 
         if (is_string($cached) && $cached !== '') {
             return $cached;
@@ -111,7 +113,7 @@ class DestinationResolver
 
         $resolved = $callback();
 
-        $this->coordinator->store()->put($key, $resolved, $this->seconds());
+        $this->cache->put($key, $resolved, $this->seconds());
 
         return $resolved;
     }

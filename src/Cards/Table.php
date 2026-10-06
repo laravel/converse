@@ -10,6 +10,10 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Table implements CardElement
 {
+    public const int MAX_COLUMNS = 20;
+
+    public const int MAX_ROWS = 100;
+
     /** @var array<int, string> */
     protected array $headers = [];
 
@@ -17,8 +21,6 @@ class Table implements CardElement
     protected Collection $rows;
 
     protected ?string $caption = null;
-
-    protected ?int $pageSize = null;
 
     public function __construct()
     {
@@ -47,11 +49,6 @@ class Table implements CardElement
         return $this->caption;
     }
 
-    public function pageSize(): ?int
-    {
-        return $this->pageSize;
-    }
-
     /** @param  array<int, string>  $headers */
     public function withHeaders(array $headers): static
     {
@@ -78,14 +75,6 @@ class Table implements CardElement
         return $table;
     }
 
-    public function withPageSize(int $pageSize): static
-    {
-        $table = clone $this;
-        $table->pageSize = $pageSize;
-
-        return $table;
-    }
-
     public function fallbackText(): string
     {
         return $this->rows()
@@ -98,16 +87,16 @@ class Table implements CardElement
     {
         $columns = count($this->headers);
 
-        if ($columns === 0 || $columns > 20 || $this->rows->count() > 100 || in_array('', $this->headers, true)) {
-            throw new InvalidCardException('Portable tables require between 1 and 20 non-empty headers and at most 100 rows.');
+        if ($columns === 0 || $columns > static::MAX_COLUMNS || $this->rows->count() > static::MAX_ROWS || in_array('', $this->headers, true)) {
+            throw new InvalidCardException('Portable tables require between 1 and '.static::MAX_COLUMNS.' non-empty headers and at most '.static::MAX_ROWS.' rows.');
         }
 
         if ($this->rows->contains(fn (array $row): bool => count($row) !== $columns)) {
             throw new InvalidCardException('Every portable table row must match the header column count.');
         }
 
-        if ($this->caption === '' || ($this->pageSize !== null && $this->pageSize < 1)) {
-            throw new InvalidCardException('Portable table captions must not be empty and page size must be positive.');
+        if ($this->caption === '') {
+            throw new InvalidCardException('Portable table captions must not be empty.');
         }
     }
 

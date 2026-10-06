@@ -24,7 +24,7 @@ class Schedule
     use ManagesAttributes;
     use ManagesFrequencies;
 
-    /** @var Collection<int, Thread> */
+    /** @var Collection<int, Destination> */
     protected Collection $destinations;
 
     /** @var array<int, array{string, array<int|string, mixed>}> */
@@ -52,7 +52,7 @@ class Schedule
 
     public function in(string $connection, string $target): static
     {
-        $this->destinations->push(new Thread($this->addressable($connection), $target));
+        $this->destinations->push(new Destination($this->addressable($connection), $target));
 
         return $this;
     }
@@ -110,17 +110,15 @@ class Schedule
     {
         $resolver = Container::getInstance()->make(DestinationResolver::class);
 
-        return $this->destinations->map(fn (Thread $destination): Thread => $resolver->thread($this->bot, $destination));
+        return $this->destinations->map(fn (Destination $destination): Thread => $resolver->thread($this->bot, $destination));
     }
 
     /**
-     * @return Collection<int, non-falsy-string>
+     * @return Collection<int, string>
      */
     public function destinations(): Collection
     {
-        return $this->destinations->map(
-            fn (Thread $destination): string => $destination->connection().':'.$destination->channel()->id(),
-        );
+        return $this->destinations->map(fn (Destination $destination): string => (string) $destination);
     }
 
     public function withoutOverlapping(int $expiresAt = 1440, bool $releaseOnTerminationSignals = true): static

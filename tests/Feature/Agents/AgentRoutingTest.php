@@ -33,7 +33,7 @@ it('rejects an agent class on a classic bot', function (): void {
 
 it('rejects an agent closure on a classic bot', function (): void {
     Converse::bot('support', fn (): SupportAgent => new SupportAgent);
-})->throws(InvalidBotException::class, 'may not register an agent');
+})->throws(TypeError::class);
 
 it('prefers a catch-all message handler over the agent', function (): void {
     $handled = false;
@@ -44,13 +44,12 @@ it('prefers a catch-all message handler over the agent', function (): void {
     Converse::agent('support', SupportAgent::class)->handler(MessageHandler::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     expect($handled)->toBeTrue();
 
@@ -66,13 +65,12 @@ it('prefers explicit handlers over the agent', function (): void {
     Converse::agent('support', SupportAgent::class)->handler(DirectMessageHandler::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     expect($handled)->toBeTrue();
 
@@ -88,17 +86,16 @@ it('runs the fallback only when the agent does not handle the message', function
     Converse::agent('support', SupportAgent::class)->handler(FallbackHandler::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(new Thread('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
+    Converse::incoming('support', Message::make(new Thread('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
 
     expect($handled)->toBeTrue();
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 });
@@ -107,20 +104,18 @@ it('accepts multiple drivers and answers direct messages with one complete messa
     Converse::agent('support', SupportAgent::class)
         ->connection('slack', 'telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
-    Converse::incoming('support', new Message(
+    )->withDirectMessage());
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'again',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nagain\n</content>"));
@@ -133,15 +128,15 @@ it('accepts multiple drivers and answers direct messages with one complete messa
 it('runs the agent on mentions without subscribing the thread when opted out', function (): void {
     $thread = new Thread('telegram', 'C1', 'T1');
 
-    Converse::agent('support', SupportAgent::class)->connection('telegram')->unsubscribeMentions();
+    Converse::agent('support', SupportAgent::class)->connection('telegram')->unsubscribeFromMentions();
 
-    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withMention());
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 
     expect(app(ConversationStore::class)->isSubscribed($thread->withBot('support')))->toBeFalse();
 
-    Converse::incoming('support', new Message($thread, 'follow up', new User('U1'), new DateTimeImmutable));
+    Converse::incoming('support', Message::make($thread, 'follow up', new User('U1'), new DateTimeImmutable));
 
     SupportAgent::assertNotPrompted('follow up');
 });
@@ -151,7 +146,7 @@ it('subscribes mentioned threads by default', function (): void {
 
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isMention: true));
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withMention());
 
     expect(app(ConversationStore::class)->isSubscribed($thread->withBot('support')))->toBeTrue();
 });
@@ -159,7 +154,7 @@ it('subscribes mentioned threads by default', function (): void {
 it('drops plain channel messages by default', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(new Thread('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
+    Converse::incoming('support', Message::make(new Thread('telegram', 'C1', 'T1'), 'hello', new User('U1'), new DateTimeImmutable));
 
     SupportAgent::assertNeverPrompted();
     $this->converse->assertNothingSent();
@@ -177,14 +172,13 @@ it('routes subscribed follow-ups by default', function (): void {
     Converse::agent('support', SupportAgent::class)
         ->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isMention: true,
-    ));
-    Converse::incoming('support', new Message(new Thread('telegram', 'C1', 'T1'), 'follow up', new User('U1'), new DateTimeImmutable));
+    )->withMention());
+    Converse::incoming('support', Message::make(new Thread('telegram', 'C1', 'T1'), 'follow up', new User('U1'), new DateTimeImmutable));
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nfollow up\n</content>"));
 });
@@ -202,13 +196,12 @@ it('handles reactions manually through a handler class', function (): void {
 it('updates the typing status while running', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     expect($this->converse->statuses())->not->toBeEmpty()
         ->and($this->converse->statuses()[0]['status'])->toBeNull();
@@ -217,13 +210,12 @@ it('updates the typing status while running', function (): void {
 it('clears the typing status once the run is over', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     expect($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });
@@ -231,12 +223,11 @@ it('clears the typing status once the run is over', function (): void {
 it('clears the typing status when the run throws', function (): void {
     Converse::agent('support', fn (): never => throw new RuntimeException('provider unavailable'))->connection('telegram');
 
-    expect(fn () => Converse::incoming('support', new Message(
+    expect(fn () => Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    )))->toThrow(RuntimeException::class, 'provider unavailable')
+    )->withDirectMessage()))->toThrow(RuntimeException::class, 'provider unavailable')
         ->and($this->converse->statuses()->last()['status'])->toBe(ThreadStatus::Idle);
 });

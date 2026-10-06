@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\Repository;
-use Illuminate\Contracts\Cache\Factory;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Drivers\Slack\BlockKitRenderer;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Facades\Converse;
@@ -166,21 +164,15 @@ it('refuses to render a callback button outside of a thread', function (): void 
 })->throws(InvalidActionCallbackException::class);
 
 it('discards a cached callback that can no longer be unserialized', function (): void {
-    $factory = new class implements Factory
+    $repository = new Repository(new class extends ArrayStore
     {
-        public function store($name = null): Repository
+        public function get($key): never
         {
-            return new Repository(new class extends ArrayStore
-            {
-                public function get($key): never
-                {
-                    throw new TypeError('Cannot assign __PHP_Incomplete_Class to property');
-                }
-            });
+            throw new TypeError('Cannot assign __PHP_Incomplete_Class to property');
         }
-    };
+    });
 
-    $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
+    $registry = new CallbackRegistry($repository, app(ThreadContext::class));
 
     expect($registry->resolve(click('__cb:stale-token')))->toBeNull();
 });
@@ -196,17 +188,7 @@ it('does not resolve a single use callback the cache no longer held', function (
         }
     });
 
-    $factory = new class($repository) implements Factory
-    {
-        public function __construct(protected Repository $repository) {}
-
-        public function store($name = null): Repository
-        {
-            return $this->repository;
-        }
-    };
-
-    $registry = new CallbackRegistry(new ThreadCoordinator($factory), app(ThreadContext::class));
+    $registry = new CallbackRegistry($repository, app(ThreadContext::class));
 
     $card = app(ThreadContext::class)->for(threadId(), fn (): Card => $registry->prepare(
         Card::make('Approval')->withChildren(Actions::make(

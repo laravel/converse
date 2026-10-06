@@ -16,6 +16,7 @@ use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -87,11 +88,11 @@ it('hydrates every element into a portable card', function (): void {
         ->and($approve->id())->toBe('approve')
         ->and($approve->label())->toBe('Approve')
         ->and($approve->value())->toBe('1042')
-        ->and($approve->style())->toBe('primary')
+        ->and($approve->style())->toBe(ButtonStyle::Primary)
         ->and($approve->isOnce())->toBeTrue()
         ->and($reject->label())->toBe('Reject')
         ->and($reject->value())->toBeNull()
-        ->and($reject->style())->toBe('danger')
+        ->and($reject->style())->toBe(ButtonStyle::Danger)
         ->and($reject->isOnce())->toBeFalse()
         ->and($link)->toBeInstanceOf(LinkButton::class)
         ->and($link->url())->toBe('https://example.com/orders/1042')
@@ -109,25 +110,39 @@ it('attaches raw driver payloads decoded from JSON', function (): void {
     ($this->send)([
         'title' => 'Release notes',
         'elements' => [['type' => 'text', 'text' => 'Version 2.0 has shipped.']],
-        'raw_slack' => '{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*2.0*"}}]}',
-        'raw_telegram' => '{"text":"2.0 shipped"}',
+        'raw' => '{"slack":{"blocks":[{"type":"section","text":{"type":"mrkdwn","text":"*2.0*"}}]},"telegram":{"text":"2.0 shipped"},"acme":{"text":"2.0"}}',
     ]);
 
     expect($this->fake->sent()[0]['content']->raw())->toBe([
         'slack' => ['blocks' => [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*2.0*']]]],
         'telegram' => ['text' => '2.0 shipped'],
+        'acme' => ['text' => '2.0'],
     ]);
 });
 
 it('reports invalid raw JSON instead of sending', function (): void {
     $result = ($this->send)([
         'elements' => [['type' => 'text', 'text' => 'Hello']],
-        'raw_slack' => '{"blocks": [',
+        'raw' => '{"slack": {"blocks": [',
     ]);
 
-    expect($result)->toStartWith('The card is invalid: The raw_slack payload is not valid JSON')
+    expect($result)->toStartWith('The card is invalid: The raw payload is not valid JSON')
         ->and($this->fake->sent())->toBeEmpty();
 });
+
+it('reports raw payloads that are not keyed by platform', function (string $raw, string $error): void {
+    $result = ($this->send)([
+        'elements' => [['type' => 'text', 'text' => 'Hello']],
+        'raw' => $raw,
+    ]);
+
+    expect($result)->toBe("The card is invalid: {$error}")
+        ->and($this->fake->sent())->toBeEmpty();
+})->with([
+    'list' => ['[{"blocks": []}]', 'The raw payload must be a JSON object keyed by platform.'],
+    'scalar payload' => ['{"slack": "blocks"}', 'The raw [slack] payload must be a JSON object.'],
+    'numeric platform' => ['{"1": "blocks"}', 'The raw [1] payload must be a JSON object.'],
+]);
 
 it('reports an invalid card instead of sending', function (): void {
     $result = ($this->send)([

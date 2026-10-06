@@ -9,13 +9,13 @@ use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Collection;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
-use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
-use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Contracts\Transcribable;
+use Laravel\Converse\Exceptions\InterruptedException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Routing\EventRouter;
@@ -128,16 +128,13 @@ class ConcurrencyManager
                 return;
             }
 
-            match (true) {
-                $event instanceof MessageUpdated => $this->listens($bot, $event->message())
-                    ? $this->conversations->storeUserMessage($event)
-                    : $this->conversations->updateUserMessage($event),
-                $event instanceof MessageDeleted => $this->conversations->deleteUserMessage($event),
-                $event instanceof Command => $this->conversations->storeCommand($event),
-                default => null,
-            };
+            $thread = $this->threadFor($bot, $event);
 
-            $this->router->route($bot, $event, $this->threadFor($bot, $event));
+            if ($event instanceof Transcribable) {
+                $event->transcribe($this->conversations, $bot, $thread);
+            }
+
+            $this->router->route($bot, $event, $thread);
 
             if ($event->eventId() !== null) {
                 $this->coordinator->markProcessed($event->thread(), $event->eventId());
@@ -208,6 +205,11 @@ class ConcurrencyManager
                 $this->route($bot, $message, $others);
             } catch (SteeredException) {
                 continue;
+            } catch (InterruptedException $interruptedException) {
+                $this->coordinator->clearFailure($thread);
+                $this->complete($others->concat([$message]));
+
+                throw $interruptedException;
             } catch (Throwable $throwable) {
                 $this->giveUp($bot, $message, $others);
 

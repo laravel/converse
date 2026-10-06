@@ -14,6 +14,7 @@ use Laravel\Converse\BotEvents\Message as MessageEvent;
 use Laravel\Converse\Casts\AsAttachment;
 use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Exceptions\ShouldNotHappenException;
@@ -22,7 +23,7 @@ use Laravel\Converse\User;
 /**
  * @property int $id
  * @property int $thread_id
- * @property string $role
+ * @property MessageRole $role
  * @property MessageType $type
  * @property string|null $external_id
  * @property array<string, mixed>|null $external_user
@@ -58,6 +59,7 @@ class Message extends Model
             'type' => MessageType::class,
             'external_sent_at' => UtcMicrosecondTimestamp::class,
             'external_edited_at' => UtcMicrosecondTimestamp::class,
+            'role' => MessageRole::class,
             'status' => MessageStatus::class,
         ];
     }
@@ -80,17 +82,16 @@ class Message extends Model
             throw new ShouldNotHappenException("Message [{$this->getKey()}] has no thread [{$this->thread_id}].");
         }
 
-        $message = new MessageEvent(
+        $message = MessageEvent::make(
             thread: $thread->toThread(),
             text: $this->text,
-            user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : new User(''),
+            user: is_array($this->external_user) ? User::fromStoredArray($this->external_user) : User::anonymous(),
             sentAt: $this->external_sent_at,
-            isMention: $this->type === MessageType::Mention,
-            isDirectMessage: $thread->isDirectMessage(),
-            isScheduled: $this->type === MessageType::Scheduled,
-            id: $this->external_id,
-            editedAt: $this->external_edited_at,
-        );
+        )->withMention($this->type === MessageType::Mention)
+            ->withDirectMessage($thread->isDirectMessage())
+            ->withScheduled($this->type === MessageType::Scheduled)
+            ->withId($this->external_id)
+            ->withEditedAt($this->external_edited_at);
 
         [$staged, $unavailableAttachments] = $this->attachments
             ->partition(fn (Attachment $attachment): bool => $attachment->unavailable() === null)

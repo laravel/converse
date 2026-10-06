@@ -175,7 +175,7 @@ it('falls back to the stored transcript when the driver has no history', functio
     bindConnection(new EmptyHistoryThreadDriver(['name' => 'custom']), 'custom');
     Converse::bot('demo')->connection('custom');
     $thread = new Thread('custom', 'C1', 'T1');
-    app(ConversationStore::class)->queueUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    app(ConversationStore::class)->queueUserMessage(Message::make($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable)->withId('M1'));
 
     $thread = $thread->withBot('demo');
 
@@ -197,7 +197,7 @@ it('surfaces a history failure instead of falling back to a partial transcript',
     bindConnection(new FailingHistoryThreadDriver(['name' => 'custom']), 'custom');
     Converse::bot('demo')->connection('custom');
     $thread = new Thread('custom', 'C1', 'T1');
-    app(ConversationStore::class)->queueUserMessage(new Message($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable, id: 'M1'));
+    app(ConversationStore::class)->queueUserMessage(Message::make($thread->withBot('demo'), 'Stored', new User('U1'), new DateTimeImmutable)->withId('M1'));
 
     $thread = $thread->withBot('demo');
 
@@ -438,11 +438,11 @@ class HistoryThreadDriver extends ThreadDriver implements SupportsListMessages
     {
         $this->reads++;
 
-        yield new Message($thread, 'anonymous', new User(''), new DateTimeImmutable);
-        yield new Message($thread, 'me too', new User('U2'), new DateTimeImmutable);
-        yield new Message($thread, 'again', new User('U1'), new DateTimeImmutable);
-        yield new Message($thread, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
-        yield new Message($thread, 'hi', new User('U1'), new DateTimeImmutable);
+        yield Message::make($thread, 'anonymous', User::anonymous(), new DateTimeImmutable);
+        yield Message::make($thread, 'me too', new User('U2'), new DateTimeImmutable);
+        yield Message::make($thread, 'again', new User('U1'), new DateTimeImmutable);
+        yield Message::make($thread, 'hello', new User('bot', isBot: true), new DateTimeImmutable);
+        yield Message::make($thread, 'hi', new User('U1'), new DateTimeImmutable);
     }
 }
 
@@ -481,7 +481,7 @@ class FailingHistoryThreadDriver extends ThreadDriver implements SupportsListMes
     /** @return iterable<int, Message> */
     public function listMessages(Thread $thread, ?int $limit = null, ?string $before = null): iterable
     {
-        yield new Message($thread, 'partial', new User('U1'), new DateTimeImmutable);
+        yield Message::make($thread, 'partial', new User('U1'), new DateTimeImmutable);
 
         throw new RuntimeException('history unavailable');
     }

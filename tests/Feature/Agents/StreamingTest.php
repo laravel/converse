@@ -25,13 +25,12 @@ beforeEach(function (): void {
 it('tells the thread which tool the agent is running', function (): void {
     Converse::agent('support', ToolCallingAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'delete the old deployment',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     expect(collect($this->converse->statuses())->pluck('status')->all())
         ->toBe([null, 'Running deleteDeployment...', ThreadStatus::Idle]);

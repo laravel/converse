@@ -10,6 +10,8 @@ use Laravel\Converse\Exceptions\InvalidCardException;
 /** @phpstan-consistent-constructor */
 class Actions implements CardElement
 {
+    public const int MAX_CONTROLS = 25;
+
     /** @var Collection<int, ActionElement> */
     protected Collection $children;
 
@@ -46,8 +48,8 @@ class Actions implements CardElement
 
     public function validate(): void
     {
-        if ($this->children->isEmpty() || $this->children->count() > 25) {
-            throw new InvalidCardException('Portable card action groups require between 1 and 25 controls.');
+        if ($this->children->isEmpty() || $this->children->count() > static::MAX_CONTROLS) {
+            throw new InvalidCardException('Portable card action groups require between 1 and '.static::MAX_CONTROLS.' controls.');
         }
 
         $this->children->each->validate();

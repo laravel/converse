@@ -24,6 +24,7 @@ use Laravel\Converse\Casts\UtcMicrosecondTimestamp;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\MessageType;
 use Laravel\Converse\Enums\ThreadType;
@@ -80,7 +81,7 @@ class DatabaseConversationStore implements ConversationStore
 
         return $threadRow instanceof ThreadModel && $threadRow->messages()
             ->where('external_id', $thread->id())
-            ->where('role', 'bot')
+            ->where('role', MessageRole::Bot)
             ->exists();
     }
 
@@ -233,7 +234,7 @@ class DatabaseConversationStore implements ConversationStore
             }
         }
 
-        if ($row->role === 'bot' || ! $message->isEdited()) {
+        if ($row->role === MessageRole::Bot || ! $message->isEdited()) {
             return false;
         }
 
@@ -261,7 +262,7 @@ class DatabaseConversationStore implements ConversationStore
 
         try {
             $threadRow->messages()->create([
-                'role' => 'user',
+                'role' => MessageRole::User,
                 'external_id' => $command->eventId(),
                 'external_user' => $command->user()->toArray(),
                 'text' => trim('/'.$command->command().' '.$command->text()),
@@ -291,7 +292,7 @@ class DatabaseConversationStore implements ConversationStore
             }
 
             $threadRow->messages()->create([
-                'role' => 'bot',
+                'role' => MessageRole::Bot,
                 'external_id' => $sent->id() === '' ? null : $sent->id(),
                 'external_user' => new User(id: '', name: $sent->thread()->bot(), isBot: true, isSelf: true)->toArray(),
                 'text' => $text,
@@ -346,7 +347,7 @@ class DatabaseConversationStore implements ConversationStore
             ->withTrashed()
             ->whereIn('thread_id', $threadRows->keys()->all())
             ->where('external_id', $messageId)
-            ->where('role', 'bot')
+            ->where('role', MessageRole::Bot)
             ->exists();
     }
 
@@ -556,7 +557,7 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function pendingQuery(ThreadModel $threadRow): HasMany
     {
-        return $threadRow->messages()->where('role', 'user')->where('status', MessageStatus::Pending);
+        return $threadRow->messages()->where('role', MessageRole::User)->where('status', MessageStatus::Pending);
     }
 
     /**
@@ -573,7 +574,7 @@ class DatabaseConversationStore implements ConversationStore
     protected function userMessageAttributes(Message $message): array
     {
         return [
-            'role' => 'user',
+            'role' => MessageRole::User,
             'external_id' => $message->id(),
             'external_user' => $message->user()->toArray(),
             'text' => $message->text(),

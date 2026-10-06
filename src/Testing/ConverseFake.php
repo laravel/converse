@@ -9,10 +9,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
-use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
@@ -35,7 +36,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use PHPUnit\Framework\Assert;
 
-class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetUsers, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class ConverseFake implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetUsers, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
     use RendersApprovalCards {
         requestApproval as renderApprovalCard;
@@ -140,12 +141,11 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         return $this->userInfo->get($id);
     }
 
-    /**
-     * @param  array<string, string>  $channels
-     */
-    public function withChannels(array $channels): static
+    public function withChannels(Channel ...$channels): static
     {
-        $this->channels = [...$this->channels, ...$channels];
+        foreach ($channels as $channel) {
+            $this->channels[(string) $channel->name()] = $channel->id();
+        }
 
         return $this;
     }
@@ -154,7 +154,7 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
     {
         $id = $this->channels[$name] ?? null;
 
-        return $id === null ? null : new Channel($id, $name, null, null, null);
+        return $id === null ? null : new Channel($id, $name);
     }
 
     public function findUser(string $username): ?User
@@ -211,13 +211,11 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
 
     public function openDirectMessage(string $recipient): Thread
     {
-        return new Thread($this->connection(), 'direct-'.hash('sha256', $recipient), directMessage: true);
-    }
+        $thread = new Thread($this->connection(), 'direct-'.hash('sha256', $recipient), directMessage: true);
 
-    /** @internal */
-    public function recordDirectMessage(Thread $thread, string $recipient): void
-    {
-        $this->directMessageRecipients[$thread->encode()] = $recipient;
+        $this->directMessageRecipients[$thread->channel()->id()] = $recipient;
+
+        return $thread;
     }
 
     public function sendEphemeralMessage(Thread $thread, Card|Markdown|string $content, User $to): SentMessage
@@ -307,7 +305,7 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
     /**
      * @return Collection<int, array{thread: Thread, message_id: string, emoji: string}>
      */
-    public function reactions(): Collection
+    public function addedReactions(): Collection
     {
         return $this->reactions;
     }
@@ -365,6 +363,17 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
     /**
      * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
      */
+    public function assertAttachmentNotSent(Closure|string|null $expected = null): void
+    {
+        Assert::assertFalse(
+            $this->matches($this->attachments, 'content', $expected),
+            'An unexpected attachment was sent.',
+        );
+    }
+
+    /**
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
+     */
     public function assertNotSent(Closure|string|null $expected = null): void
     {
         Assert::assertFalse(
@@ -394,12 +403,25 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         );
     }
 
+    /**
+     * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
+     */
+    public function assertNotEdited(Closure|string|null $expected = null): void
+    {
+        Assert::assertFalse(
+            $this->matches($this->edited, 'content', $expected),
+            'An unexpected message was edited.',
+        );
+    }
+
     public function assertDeleted(?string $messageId = null): void
     {
-        Assert::assertTrue(
-            $this->deleted->contains(fn (array $record): bool => $messageId === null || $record['message_id'] === $messageId),
-            'An expected message was not deleted.',
-        );
+        Assert::assertTrue($this->wasDeleted($messageId), 'An expected message was not deleted.');
+    }
+
+    public function assertNotDeleted(?string $messageId = null): void
+    {
+        Assert::assertFalse($this->wasDeleted($messageId), 'An unexpected message was deleted.');
     }
 
     public function assertReactionAdded(Emoji|string|null $emoji = null): void
@@ -407,6 +429,14 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         Assert::assertTrue(
             $this->reactions->contains(fn (array $record): bool => $emoji === null || $record['emoji'] === Emoji::unicode($emoji)),
             'An expected reaction was not added.',
+        );
+    }
+
+    public function assertReactionNotAdded(Emoji|string|null $emoji = null): void
+    {
+        Assert::assertFalse(
+            $this->reactions->contains(fn (array $record): bool => $emoji === null || $record['emoji'] === Emoji::unicode($emoji)),
+            'An unexpected reaction was added.',
         );
     }
 
@@ -418,6 +448,35 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         );
     }
 
+    public function assertStatus(ThreadStatus|string $status): void
+    {
+        Assert::assertTrue(
+            $this->statuses->contains(fn (array $record): bool => $this->statusText($record['status']) === $this->statusText($status)),
+            'An expected status was not shown.',
+        );
+    }
+
+    public function assertApprovalRequested(?string $tool = null): void
+    {
+        Assert::assertTrue(
+            $this->approvals->contains(fn (array $record): bool => $tool === null || $record['approval']->tools()->contains(fn (ApprovalTool $approvalTool): bool => $approvalTool->name() === $tool)),
+            'An expected approval was not requested.',
+        );
+    }
+
+    public function assertNoApprovalRequested(): void
+    {
+        Assert::assertTrue($this->approvals->isEmpty(), 'An approval was unexpectedly requested.');
+    }
+
+    public function assertApprovalResolved(?bool $approved = null): void
+    {
+        Assert::assertTrue(
+            $this->decisions->contains(fn (array $record): bool => $approved === null || Approval::wasApproved($record['decisions']) === $approved),
+            'An expected approval was not resolved.',
+        );
+    }
+
     /**
      * @param  Closure(Card|Markdown|string, Thread): bool|string|null  $expected
      */
@@ -426,13 +485,23 @@ class ConverseFake implements Driver, SupportsAddReactions, SupportsDeleteMessag
         $recipient = $recipient instanceof User ? $recipient->id() : $recipient;
         $records = $this->sent->filter(
             fn (array $record): bool => $record['thread']->connection() === $connection
-                && ($this->directMessageRecipients[$record['thread']->encode()] ?? null) === $recipient,
+                && ($this->directMessageRecipients[$record['thread']->channel()->id()] ?? null) === $recipient,
         );
 
         Assert::assertTrue(
             $this->matches($records, 'content', $expected),
             "An expected direct message was not sent to [{$recipient}] on [{$connection}].",
         );
+    }
+
+    protected function statusText(ThreadStatus|string|null $status): string
+    {
+        return $status instanceof ThreadStatus ? $status->value : (string) $status;
+    }
+
+    protected function wasDeleted(?string $messageId): bool
+    {
+        return $this->deleted->contains(fn (array $record): bool => $messageId === null || $record['message_id'] === $messageId);
     }
 
     /**

@@ -33,7 +33,7 @@ beforeEach(function (): void {
 });
 
 it('lets the driver present the approval its own way', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     expect(ApprovalDriver::$sent)->toBeEmpty()
         ->and(ApprovalDriver::$approvals)->toHaveCount(1);
@@ -48,7 +48,7 @@ it('lets the driver present the approval its own way', function (): void {
 });
 
 it('resolves the approval through the driver when the user approves', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $token = ApprovalDriver::$approvals[0]->token();
 
@@ -61,7 +61,7 @@ it('resolves the approval through the driver when the user approves', function (
 });
 
 it('resolves the approval through the driver when the user rejects', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $token = ApprovalDriver::$approvals[0]->token();
 
@@ -77,7 +77,7 @@ it('exposes approvals to handlers through the thread', function (): void {
     $approval = new Approval('token', [new ApprovalTool('call-1', 'refund', ['order' => 42], 'Large refund')]);
 
     $request = $thread->requestApproval($approval);
-    $thread->resolveApproval($request, $approval->decisions(true));
+    $thread->resolveApproval($approval, $request, $approval->decisions(true));
 
     expect($request->id())->toBe('approval-token')
         ->and(ApprovalDriver::$approvals[0]->toArray())->toBe([
@@ -90,7 +90,7 @@ it('exposes approvals to handlers through the thread', function (): void {
 it('dispatches approval events for a driver that renders its own approval', function (): void {
     Event::fake([ApprovalRequested::class, ApprovalResolved::class]);
 
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $token = ApprovalDriver::$approvals[0]->token();
 
@@ -99,51 +99,52 @@ it('dispatches approval events for a driver that renders its own approval', func
 
     Converse::incoming('support', new Action(thread: $this->thread, actionId: Approval::REJECT_ACTION, user: new User('U1'), value: $token, isDirectMessage: true));
 
-    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->decisions() === ['tool-1' => false]
+    Event::assertDispatched(ApprovalResolved::class, fn (ApprovalResolved $event): bool => $event->approval()->token() === $token
+        && $event->decisions() === ['tool-1' => false]
         && ! $event->isApproved());
 });
 
 it('resolves a pending approval from a plain text reply', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $token = ApprovalDriver::$approvals[0]->token();
 
-    Converse::incoming('support', new Message($this->thread, 'yes', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'yes', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => true]]])
         ->and((string) ApprovalDriver::$sent[0])->toContain('Deployment deleted.');
 });
 
 it('rejects a pending approval from a plain text reply', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $token = ApprovalDriver::$approvals[0]->token();
 
-    Converse::incoming('support', new Message($this->thread, 'cancel', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'cancel', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     expect(ApprovalDriver::$resolutions)->toBe([['request' => 'approval-'.$token, 'decisions' => ['tool-1' => false]]]);
 });
 
 it('leaves a message that is not a decision to the agent', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
-    Converse::incoming('support', new Message($this->thread, 'what would that delete?', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'what would that delete?', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     expect(ApprovalDriver::$resolutions)->toBeEmpty()
         ->and(ApprovalDriver::$approvals)->toHaveCount(2);
 });
 
 it('treats a decision reply as an ordinary message when nothing is pending', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'yes', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'yes', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     expect(ApprovalDriver::$resolutions)->toBeEmpty()
         ->and(ApprovalDriver::$approvals)->toHaveCount(1);
 });
 
 it('ignores a decision reply from another user', function (): void {
-    Converse::incoming('support', new Message($this->thread, 'clean up', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
-    Converse::incoming('support', new Message($this->thread, 'yes', new User('U2'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($this->thread, 'yes', new User('U2'), new DateTimeImmutable)->withDirectMessage());
 
     expect(ApprovalDriver::$resolutions)->toBeEmpty();
 });

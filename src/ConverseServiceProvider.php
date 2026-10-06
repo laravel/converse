@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Converse\Actions\GetUserAction;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
 use Laravel\Converse\Console\BotMiddlewareMakeCommand;
@@ -28,9 +31,11 @@ use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Runs\RunWriters;
+use Laravel\Converse\Scheduling\DestinationResolver;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
 use Laravel\Converse\Storage\DatabaseConversationStore;
 use Laravel\Converse\Storage\DatabaseRunStore;
+use Laravel\Converse\Support\AttachmentDownloader;
 use Symfony\Component\Console\Output\ConsoleOutput;
 
 class ConverseServiceProvider extends ServiceProvider
@@ -46,11 +51,16 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(BotRegistrar::class);
         $this->app->singleton(ScheduleRegistrar::class);
         $this->app->singleton(ThreadContext::class);
+        $this->app->singleton(AttachmentDownloader::class);
         $this->app->singleton(CallbackRegistry::class);
         $this->app->singleton(ConversationStore::class, DatabaseConversationStore::class);
         $this->app->singleton(RunStore::class, DatabaseRunStore::class);
         $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
+
+        $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class])
+            ->needs(Repository::class)
+            ->give(fn (Application $app): Repository => $app->make('cache')->store(config('converse.cache.store')));
     }
 
     public function boot(): void

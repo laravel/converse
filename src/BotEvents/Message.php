@@ -7,6 +7,7 @@ namespace Laravel\Converse\BotEvents;
 use DateTimeImmutable;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
 use JsonSerializable;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Concerns\NeutralizesContext;
@@ -27,26 +28,45 @@ class Message implements Arrayable, BotEvent, JsonSerializable
     /** @var Collection<int, Attachment> */
     protected Collection $unavailableAttachments;
 
+    /** @var Collection<int, Attachment> */
+    protected Collection $attachments;
+
     protected ?int $storageId = null;
 
-    /**
-     * @param  Collection<int, Attachment>  $attachments
-     */
+    protected bool $isMention = false;
+
+    protected bool $isDirectMessage = false;
+
+    protected bool $isScheduled = false;
+
+    protected ?string $id = null;
+
+    protected ?string $eventId = null;
+
+    protected ?DateTimeImmutable $editedAt = null;
+
     public function __construct(
         protected Thread $thread,
         protected string $text,
         protected User $user,
         protected DateTimeImmutable $sentAt,
-        protected bool $isMention = false,
-        protected bool $isDirectMessage = false,
-        protected bool $isScheduled = false,
-        protected ?string $id = null,
-        protected ?string $eventId = null,
-        protected ?DateTimeImmutable $editedAt = null,
-        protected Collection $attachments = new Collection,
     ) {
+        $this->attachments = collect();
         $this->others = collect();
         $this->unavailableAttachments = collect();
+    }
+
+    public static function make(Thread $thread, string $text, User $user, DateTimeImmutable $sentAt): static
+    {
+        return new static($thread, $text, $user, $sentAt);
+    }
+
+    public static function scheduled(Thread $thread, string $prompt, ?string $id = null): static
+    {
+        return static::make($thread, $prompt, User::anonymous(), Date::now()->toDateTimeImmutable())
+            ->withDirectMessage($thread->isDirectMessage())
+            ->withScheduled()
+            ->withId($id);
     }
 
     public function thread(): Thread
@@ -90,9 +110,25 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->isMention;
     }
 
+    public function withMention(bool $isMention = true): static
+    {
+        $message = clone $this;
+        $message->isMention = $isMention;
+
+        return $message;
+    }
+
     public function isDirectMessage(): bool
     {
         return $this->isDirectMessage;
+    }
+
+    public function withDirectMessage(bool $isDirectMessage = true): static
+    {
+        $message = clone $this;
+        $message->isDirectMessage = $isDirectMessage;
+
+        return $message;
     }
 
     public function isScheduled(): bool
@@ -100,9 +136,25 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->isScheduled;
     }
 
+    public function withScheduled(bool $isScheduled = true): static
+    {
+        $message = clone $this;
+        $message->isScheduled = $isScheduled;
+
+        return $message;
+    }
+
     public function id(): ?string
     {
         return $this->id;
+    }
+
+    public function withId(?string $id): static
+    {
+        $message = clone $this;
+        $message->id = $id;
+
+        return $message;
     }
 
     public function eventId(): ?string
@@ -110,9 +162,25 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->eventId;
     }
 
+    public function withEventId(?string $eventId): static
+    {
+        $message = clone $this;
+        $message->eventId = $eventId;
+
+        return $message;
+    }
+
     public function editedAt(): ?DateTimeImmutable
     {
         return $this->editedAt;
+    }
+
+    public function withEditedAt(?DateTimeImmutable $editedAt): static
+    {
+        $message = clone $this;
+        $message->editedAt = $editedAt;
+
+        return $message;
     }
 
     /** @return Collection<int, Attachment> */
@@ -133,11 +201,13 @@ class Message implements Arrayable, BotEvent, JsonSerializable
         return $this->others;
     }
 
+    /** @internal */
     public function storageId(): ?int
     {
         return $this->storageId;
     }
 
+    /** @internal */
     public function withStorageId(?int $storageId): static
     {
         $message = clone $this;

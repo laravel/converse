@@ -17,22 +17,20 @@ it('rejects a table with an empty header', function (): void {
     Table::make()->withHeaders(['A', ''])->validate();
 })->throws(InvalidCardException::class, 'between 1 and 20 non-empty headers');
 
-it('rejects an empty caption or a non-positive page size', function (): void {
-    Table::make()->withHeaders(['A'])->withCaption('Rows')->withPageSize(0)->validate();
-})->throws(InvalidCardException::class, 'page size must be positive');
+it('rejects an empty caption', function (): void {
+    Table::make()->withHeaders(['A'])->withCaption('')->validate();
+})->throws(InvalidCardException::class, 'captions must not be empty');
 
 it('derives a new table instead of rewriting the one it was given', function (): void {
     $table = Table::make()->withHeaders(['Plan', 'Seats']);
 
-    $derived = $table->row(['Pro', '12'])->withCaption('Active plans')->withPageSize(5);
+    $derived = $table->row(['Pro', '12'])->withCaption('Active plans');
 
     expect($table->rows())->toBeEmpty()
         ->and($table->caption())->toBeNull()
-        ->and($table->pageSize())->toBeNull()
         ->and($derived)->not->toBe($table)
         ->and($derived->rows()->all())->toBe([['Pro', '12']])
-        ->and($derived->caption())->toBe('Active plans')
-        ->and($derived->pageSize())->toBe(5);
+        ->and($derived->caption())->toBe('Active plans');
 });
 
 it('builds fallback text without folding the headers into the rows', function (): void {

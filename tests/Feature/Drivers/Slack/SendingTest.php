@@ -119,7 +119,18 @@ it('sets an assistant status while typing in a thread', function (): void {
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
         && $request['channel_id'] === 'C123'
         && $request['thread_ts'] === '1700.0'
-        && $request['status'] === 'is thinking...');
+        && $request['status'] === 'is thinking...'
+        && ! isset($request['loading_messages']));
+});
+
+it('sends a custom assistant status as a loading message', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+
+    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'), 'Running get_weather...');
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
+        && $request['status'] === 'Running get_weather...'
+        && $request['loading_messages'] === ['Running get_weather...']);
 });
 
 it('clears the assistant status with an empty status', function (): void {

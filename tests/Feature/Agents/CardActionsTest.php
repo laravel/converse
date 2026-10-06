@@ -30,13 +30,12 @@ beforeEach(function (): void {
 it('turns a card click into an agent turn that continues the conversation', function (): void {
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),

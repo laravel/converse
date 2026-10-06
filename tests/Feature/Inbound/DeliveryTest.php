@@ -73,22 +73,18 @@ it('does not collapse fake events from different connections', function (): void
     $manager = app(ConcurrencyManager::class);
     $bot = Converse::bot('demo');
 
-    $manager->dispatch($bot, new Message(
+    $manager->dispatch($bot, Message::make(
         new Thread('slack', 'C1'),
         'Slack',
         new User('1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: 'same',
-    ));
-    $manager->dispatch($bot, new Message(
+    )->withDirectMessage()->withId('same'));
+    $manager->dispatch($bot, Message::make(
         new Thread('telegram', 'C1'),
         'Telegram',
         new User('1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-        id: 'same',
-    ));
+    )->withDirectMessage()->withId('same'));
 
     expect($this->handled)->toBe(['Slack', 'Telegram']);
 });
@@ -183,11 +179,11 @@ it('handles messages that arrive while a handler is running', function (): void 
         $this->handled[] = $message->text();
 
         if ($message->text() === 'First') {
-            $manager->dispatch($bot, new Message($thread, 'Second', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '2'));
+            $manager->dispatch($bot, Message::make($thread, 'Second', new User('1'), new DateTimeImmutable)->withDirectMessage()->withId('2'));
         }
     };
 
-    $manager->dispatch($bot, new Message($thread, 'First', new User('1'), new DateTimeImmutable, isDirectMessage: true, id: '1'));
+    $manager->dispatch($bot, Message::make($thread, 'First', new User('1'), new DateTimeImmutable)->withDirectMessage()->withId('1'));
 
     expect($this->handled)->toBe(['First', 'Second'])
         ->and(MessageModel::query()->where('external_id', '1')->sole()->status)->toBe(MessageStatus::Completed)

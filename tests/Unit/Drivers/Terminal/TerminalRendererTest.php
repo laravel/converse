@@ -31,9 +31,9 @@ function rendered(Card|Markdown|string $content, int $width = 60): string
     return (string) preg_replace('/ +$/m', '', str_replace("\u{a0}", ' ', $buffer->fetch()));
 }
 
-it('indents plain text and markdown beneath the bot that sent it', function (): void {
-    expect(rendered('Hello there'))->toBe("  Hello there\n")
-        ->and(rendered(Markdown::make('**Hello** there')))->toBe("  **Hello** there\n");
+it('indents plain text and formatted markdown beneath the bot that sent it', function (): void {
+    expect(rendered('**Hello** there'))->toBe("  **Hello** there\n")
+        ->and(rendered(Markdown::make('**Hello** there')))->toBe("  Hello there\n");
 });
 
 it('wraps long lines at the width it is given', function (): void {
@@ -128,12 +128,6 @@ it('collects buttons, link buttons, and select options in render order', functio
         ->and($actions->get(1)->url())->toBe('https://laravel.com/docs');
 });
 
-it('keeps the url of a button that opens a link', function (): void {
-    $card = Card::make()->add(Actions::make(Button::make('docs')->withLabel('Docs')->withUrl('https://laravel.com')));
-
-    expect(TerminalRenderer::actions($card)->first()->url())->toBe('https://laravel.com');
-});
-
 it('falls back to the card text when the card renders nothing', function (): void {
     expect(rendered(Card::make()->withFallback('Nothing to show')))->toBe("  Nothing to show\n");
 });
@@ -142,4 +136,9 @@ it('collects radio select options as actions', function (): void {
     $card = Card::make()->add(Actions::make(RadioSelect::make('size')->option('Large', 'lg')));
 
     expect(TerminalRenderer::actions($card)->first()->value())->toBe('lg');
+});
+
+it('formats card text as markdown unless it is raw', function (): void {
+    expect(rendered(Card::make()->add(Text::make('**Shipped** today'))))->toContain('Shipped today')
+        ->and(rendered(Card::make()->add(Text::make('**Shipped** today')->asRaw())))->toContain('**Shipped** today');
 });

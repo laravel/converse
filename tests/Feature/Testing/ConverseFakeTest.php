@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Request;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
+use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
@@ -14,13 +17,12 @@ use PHPUnit\Framework\AssertionFailedError;
 
 function directMessage(string $text): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('telegram', 'C1'),
         text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        isDirectMessage: true,
-    );
+    )->withDirectMessage();
 }
 
 beforeEach(function (): void {
@@ -88,6 +90,50 @@ it('asserts edits, deletions, and reactions', function (): void {
         ->and(fn () => $this->fake->assertDeleted('M1'))->toThrow(AssertionFailedError::class)
         ->and(fn () => $this->fake->assertReactionAdded(Emoji::Rocket))->toThrow(AssertionFailedError::class)
         ->and(fn () => $this->fake->assertReactionRemoved(Emoji::ThumbsUp))->toThrow(AssertionFailedError::class);
+});
+
+it('asserts the absence of edits, deletions, reactions, and attachments', function (): void {
+    $thread = new Thread('telegram', 'C9');
+
+    $this->fake->assertNotEdited();
+    $this->fake->assertNotDeleted();
+    $this->fake->assertReactionNotAdded();
+    $this->fake->assertAttachmentNotSent();
+
+    $thread->edit('M1', 'Updated');
+    $thread->delete('M2');
+    $thread->addReaction('M1', Emoji::ThumbsUp);
+
+    $this->fake->assertNotEdited('Original');
+    $this->fake->assertNotDeleted('M1');
+    $this->fake->assertReactionNotAdded(Emoji::Rocket);
+
+    expect(fn () => $this->fake->assertNotEdited('Updated'))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertNotDeleted())->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertReactionNotAdded(Emoji::ThumbsUp))->toThrow(AssertionFailedError::class);
+});
+
+it('asserts statuses and approvals', function (): void {
+    $thread = new Thread('telegram', 'C9');
+    $approval = new Approval('token', [new ApprovalTool('call-1', 'refund')]);
+
+    $this->fake->assertNoApprovalRequested();
+
+    $thread->updateStatus('Searching');
+    $thread->updateStatus(ThreadStatus::Thinking);
+    $request = $thread->requestApproval($approval);
+    $thread->resolveApproval($approval, $request, $approval->decisions(true));
+
+    $this->fake->assertStatus('Searching');
+    $this->fake->assertStatus(ThreadStatus::Thinking);
+    $this->fake->assertStatus(ThreadStatus::Thinking->value);
+    $this->fake->assertApprovalRequested('refund');
+    $this->fake->assertApprovalResolved(approved: true);
+
+    expect(fn () => $this->fake->assertStatus('Thinking'))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertApprovalRequested('delete'))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertApprovalResolved(approved: false))->toThrow(AssertionFailedError::class)
+        ->and(fn () => $this->fake->assertNoApprovalRequested())->toThrow(AssertionFailedError::class);
 });
 
 it('posts into a thread without an inbound event', function (): void {

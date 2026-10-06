@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Http\Request;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -10,6 +9,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Enums\Capability;
@@ -47,8 +47,8 @@ it('resolves the terminal connection shipped with the package', function (): voi
         ->and(terminalDriver()->connection())->toBe('terminal');
 });
 
-it('never verifies an inbound webhook request', function (): void {
-    expect(terminalDriver()->verify(Request::create('/converse/support/terminal', 'POST')))->toBeFalse();
+it('never receives webhooks', function (): void {
+    expect(terminalDriver())->not->toBeInstanceOf(ReceivesWebhooks::class);
 });
 
 it('turns typed text into a direct message event', function (): void {
@@ -62,15 +62,17 @@ it('turns typed text into a direct message event', function (): void {
         ->and($event->id())->not->toBeNull();
 });
 
-it('accepts a channel, user, and message id from the payload', function (): void {
+it('accepts a channel, thread, user, and message id from the payload', function (): void {
     [$event] = iterator_to_array(terminalDriver()->events([
         'text' => 'Hello',
         'channel' => 'local',
+        'thread' => 'session-1',
         'user' => 'nuno',
         'id' => 'message-1',
     ]));
 
     expect($event->thread()->channel()->id())->toBe('local')
+        ->and($event->thread()->id())->toBe('session-1')
         ->and($event->user()->id())->toBe('nuno')
         ->and($event->id())->toBe('message-1');
 });

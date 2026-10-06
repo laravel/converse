@@ -22,13 +22,12 @@ use Laravel\Converse\User;
 
 function stagedMessage(Attachment ...$attachments): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('fake', 'C1', 'T1'),
         text: 'Here you go',
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        attachments: collect($attachments),
-    );
+    )->withAttachments(collect($attachments));
 }
 
 function inbound(string $id, string $mimeType, ?int $size = null, ?string $name = null): Attachment

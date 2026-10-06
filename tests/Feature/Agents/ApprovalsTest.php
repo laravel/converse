@@ -44,13 +44,12 @@ beforeEach(function (): void {
 it('requests approval and resumes it for the original user', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     $card = $this->converse->sent()[0]['content'];
 
@@ -83,13 +82,12 @@ it('requests approval and resumes it for the original user', function (): void {
 it('acknowledges a rejection that the agent leaves unexplained', function (): void {
     Converse::agent('support', SilentApprovalAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
@@ -119,13 +117,12 @@ class SilentApprovalAgent extends ApprovalAgent
 it('leaves a rejection unacknowledged when the agent asks for another tool', function (): void {
     Converse::agent('support', InsistingApprovalAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
@@ -149,13 +146,12 @@ class InsistingApprovalAgent extends ApprovalAgent
 it('leaves a rejection unacknowledged when the agent explains it', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     Converse::incoming('support', new Action(
         thread: new Thread('telegram', 'C1', 'T1'),
@@ -173,13 +169,12 @@ it('leaves a rejection unacknowledged when the agent explains it', function (): 
 it('refuses an approval resumed by another user', function (): void {
     Converse::agent('support', ApprovalAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     $card = $this->converse->sent()[0]['content'];
 
@@ -220,7 +215,7 @@ it('keeps the approval usable when the resumed run fails', function (): void {
         return $failing ? new UnavailableApprovalAgent : new ApprovalAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $approval = new Action(
         thread: $thread,
@@ -261,7 +256,7 @@ it('refuses to resume an approval for an agent that cannot remember the conversa
         return $remembering ? new ApprovalAgent : new SupportAgent;
     })->connection('telegram');
 
-    Converse::incoming('support', new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true));
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage());
 
     $remembering = false;
 
@@ -280,13 +275,12 @@ it('refuses to resume an approval for an agent that cannot remember the conversa
 it('says so when a pending approval has no conversation to resume', function (): void {
     Converse::agent('support', MemorylessApprovalAgent::class)->connection('telegram');
 
-    Converse::incoming('support', new Message(
+    Converse::incoming('support', Message::make(
         new Thread('telegram', 'C1', 'T1'),
         'hello',
         new User('U1'),
         new DateTimeImmutable,
-        isDirectMessage: true,
-    ));
+    )->withDirectMessage());
 
     $this->converse->assertSent('Tool approval requires durable Laravel AI memory.');
 

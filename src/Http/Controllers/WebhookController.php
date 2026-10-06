@@ -6,6 +6,7 @@ namespace Laravel\Converse\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,7 @@ class WebhookController
 
         $driver = $this->registrar->connection($connection);
 
-        abort_unless($driver->verify($request), 404);
+        abort_unless($driver instanceof ReceivesWebhooks && $driver->verify($request), 404);
 
         $response = $driver instanceof SupportsCreateInlineResponses ? $driver->createInlineResponse($request) : null;
 

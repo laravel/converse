@@ -22,6 +22,7 @@ use Laravel\Converse\Cards\RadioSelect;
 use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Exceptions\InvalidCardException;
 
 trait BuildsCards
@@ -43,7 +44,7 @@ trait BuildsCards
             'label' => $schema->string()->description('Visible label for button and link_button, optional heading for selects.')->nullable()->required(),
             'value' => $schema->string()->description('Button only. Returned to you as the action value when clicked.')->nullable()->required(),
             'url' => $schema->string()->description('link_button only. Absolute http(s) URL to open.')->nullable()->required(),
-            'style' => $schema->string()->enum(['default', 'primary', 'danger'])->description('Button only.')->nullable()->required(),
+            'style' => $schema->string()->enum(array_column(ButtonStyle::cases(), 'value'))->description('Button only.')->nullable()->required(),
             'once' => $schema->boolean()->description('Button only. Disable the button after its first click.')->nullable()->required(),
             'placeholder' => $schema->string()->description('select and radio_select only.')->nullable()->required(),
             'options' => $schema->array()->items($option)->description('select and radio_select only. The chosen option value is returned to you as the action value.')->nullable()->required(),
@@ -69,8 +70,7 @@ trait BuildsCards
             'subtitle' => $schema->string()->nullable()->required(),
             'fallback' => $schema->string()->description('Plain text for notifications and surfaces that cannot render the card.')->nullable()->required(),
             'elements' => $schema->array()->items($element)->description('The card body, rendered top to bottom. Fill only the keys that belong to each element type and pass null for the rest.')->required(),
-            'raw_slack' => $schema->string()->description('Optional JSON string with a native Slack Block Kit payload, e.g. {"blocks": [...]}. Slack renders it instead of the portable elements.')->nullable()->required(),
-            'raw_telegram' => $schema->string()->description('Optional JSON string with a native Telegram sendMessage payload. Telegram renders it instead of the portable elements.')->nullable()->required(),
+            'raw' => $schema->string()->description('Optional JSON object of native payloads keyed by platform, e.g. {"slack": {"blocks": [...]}, "telegram": {"text": "..."}}. Each listed platform renders its payload instead of the portable elements.')->nullable()->required(),
         ];
     }
 
@@ -113,8 +113,7 @@ trait BuildsCards
             'elements.*.actions.*.options.*.label' => ['required', 'string'],
             'elements.*.actions.*.options.*.value' => ['required', 'string'],
             'elements.*.actions.*.options.*.description' => ['nullable', 'string'],
-            'raw_slack' => ['nullable', 'string', 'max:40000'],
-            'raw_telegram' => ['nullable', 'string', 'max:40000'],
+            'raw' => ['nullable', 'string', 'max:80000'],
         ];
     }
 
@@ -132,9 +131,9 @@ trait BuildsCards
                 $card = $card->withFallback($request->string('fallback')->value());
             }
 
-            foreach (['slack', 'telegram'] as $driver) {
-                if ($request->filled("raw_{$driver}")) {
-                    $card = $card->withRaw($driver, $this->decode($request->string("raw_{$driver}")->value(), $driver));
+            if ($request->filled('raw')) {
+                foreach ($this->decode($request->string('raw')->value()) as $platform => $payload) {
+                    $card = $card->withRaw((string) $platform, $this->payload((string) $platform, $payload));
                 }
             }
 
@@ -224,10 +223,10 @@ trait BuildsCards
             $button = $button->withValue($value);
         }
 
-        $button = match ($definition['style'] ?? 'default') {
-            'primary' => $button->primary(),
-            'danger' => $button->danger(),
-            default => $button,
+        $button = match (ButtonStyle::tryFrom((string) ($definition['style'] ?? '')) ?? ButtonStyle::Default) {
+            ButtonStyle::Primary => $button->primary(),
+            ButtonStyle::Danger => $button->danger(),
+            ButtonStyle::Default => $button,
         };
 
         return $button->once(($definition['once'] ?? false) === true);
@@ -260,15 +259,23 @@ trait BuildsCards
     /**
      * @return array<string, mixed>
      */
-    protected function decode(string $json, string $driver): array
+    protected function decode(string $json): array
     {
         try {
-            $payload = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+            $payloads = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $jsonException) {
-            throw new InvalidCardException("The raw_{$driver} payload is not valid JSON: {$jsonException->getMessage()}", $jsonException->getCode(), $jsonException);
+            throw new InvalidCardException("The raw payload is not valid JSON: {$jsonException->getMessage()}", $jsonException->getCode(), $jsonException);
         }
 
-        return is_array($payload) && ! array_is_list($payload) ? $payload : throw new InvalidCardException("The raw_{$driver} payload must be a JSON object.");
+        return is_array($payloads) && ! array_is_list($payloads) ? $payloads : throw new InvalidCardException('The raw payload must be a JSON object keyed by platform.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function payload(string $platform, mixed $payload): array
+    {
+        return is_array($payload) && ! array_is_list($payload) ? $payload : throw new InvalidCardException("The raw [{$platform}] payload must be a JSON object.");
     }
 
     /**

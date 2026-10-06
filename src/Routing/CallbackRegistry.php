@@ -15,16 +15,18 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Section;
-use Laravel\Converse\Concurrency\ThreadCoordinator;
+use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
 class CallbackRegistry
 {
+    use BuildsCacheKeys;
+
     public const string PREFIX = '__cb:';
 
-    public function __construct(protected ThreadCoordinator $coordinator, protected ThreadContext $context) {}
+    public function __construct(protected Repository $cache, protected ThreadContext $context) {}
 
     public function prepare(Card $card, ?string $platform = null): Card
     {
@@ -56,7 +58,7 @@ class CallbackRegistry
             return null;
         }
 
-        if ($callback->isOnce() && ! $this->cache()->forget($this->key($token))) {
+        if ($callback->isOnce() && ! $this->cache->forget($this->key($token))) {
             return null;
         }
 
@@ -70,7 +72,7 @@ class CallbackRegistry
 
     protected function get(string $token): ?ActionCallback
     {
-        $callback = rescue(fn (): mixed => $this->cache()->get($this->key($token)), report: false);
+        $callback = rescue(fn (): mixed => $this->cache->get($this->key($token)), report: false);
 
         return $callback instanceof ActionCallback ? $callback : null;
     }
@@ -108,7 +110,7 @@ class CallbackRegistry
 
         $token = Str::random(32);
 
-        $this->cache()->put(
+        $this->cache->put(
             $this->key($token),
             new ActionCallback($action->callbackUrl(), $action->value(), $channel, $action->id(), $bot, $action->isOnce()),
             config()->integer('converse.callbacks.ttl', 60 * 60 * 24 * 30),
@@ -119,11 +121,6 @@ class CallbackRegistry
 
     protected function key(string $token): string
     {
-        return 'laravel_converse:callback:'.hash('sha256', $token);
-    }
-
-    protected function cache(): Repository
-    {
-        return $this->coordinator->store();
+        return $this->cacheKey('callback', null, $token);
     }
 }

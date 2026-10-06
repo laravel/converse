@@ -21,13 +21,12 @@ beforeEach(function (): void {
     Converse::fake();
 
     $this->mention = function (): void {
-        Converse::incoming('support', new Message(
+        Converse::incoming('support', Message::make(
             new Thread('telegram', 'C1', 'T1'),
             'hello',
             new User('U1'),
             new DateTimeImmutable,
-            isDirectMessage: true,
-        ));
+        )->withDirectMessage());
     };
 });
 

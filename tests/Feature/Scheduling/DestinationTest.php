@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Converse\Channel;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunSchedule;
 use Laravel\Converse\Scheduling\ScheduleRegistrar;
@@ -77,14 +78,14 @@ it('delivers one turn for every destination', function (): void {
 });
 
 it('resolves a channel name to its canonical identifier once', function (): void {
-    $this->fake->withChannels(['#incidents' => 'C0123ABC']);
+    $this->fake->withChannels(new Channel('C0123ABC', '#incidents'));
 
     $this->bot->schedule('Summarize yesterday.', 'digest')->in('slack', '#incidents')->daily();
     $this->bot->schedule('Recap yesterday.', 'recap')->in('slack', '#incidents')->daily();
 
     fire();
 
-    $this->fake->withChannels(['#incidents' => 'C-RENAMED']);
+    $this->fake->withChannels(new Channel('C-RENAMED', '#incidents'));
 
     fire('recap');
 

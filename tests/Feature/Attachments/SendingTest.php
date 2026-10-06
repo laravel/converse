@@ -30,16 +30,12 @@ beforeEach(function (): void {
  */
 function fileMessage(?string $id = null, string $text = 'Send me the report', ?DateTimeImmutable $editedAt = null, Collection $attachments = new Collection): Message
 {
-    return new Message(
+    return Message::make(
         thread: new Thread('fake', 'C1', 'T1'),
         text: $text,
         user: new User('U1'),
         sentAt: new DateTimeImmutable,
-        isDirectMessage: true,
-        id: $id,
-        editedAt: $editedAt,
-        attachments: $attachments,
-    );
+    )->withDirectMessage()->withId($id)->withEditedAt($editedAt)->withAttachments($attachments);
 }
 
 it('sends a file through the thread and records it in the transcript', function (): void {

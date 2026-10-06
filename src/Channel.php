@@ -17,10 +17,10 @@ class Channel implements Arrayable, JsonSerializable, Stringable
      */
     public function __construct(
         protected string $id,
-        protected ?string $name,
-        protected ?bool $isDirectMessage,
-        protected ?int $memberCount,
-        protected ?Closure $resolver,
+        protected ?string $name = null,
+        protected ?bool $isDirectMessage = null,
+        protected ?int $memberCount = null,
+        protected ?Closure $resolver = null,
     ) {}
 
     public function id(): string
@@ -74,13 +74,9 @@ class Channel implements Arrayable, JsonSerializable, Stringable
         return once(function (): static {
             $channel = $this->resolver instanceof Closure ? ($this->resolver)() : null;
 
-            if ($channel instanceof static) {
-                $this->name ??= $channel->name;
-                $this->isDirectMessage ??= $channel->isDirectMessage;
-                $this->memberCount ??= $channel->memberCount;
-            }
-
-            return $this;
+            return $channel instanceof static
+                ? new static($this->id, $this->name ?? $channel->name, $this->isDirectMessage ?? $channel->isDirectMessage, $this->memberCount ?? $channel->memberCount)
+                : $this;
         });
     }
 }

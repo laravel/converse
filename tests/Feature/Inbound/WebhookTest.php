@@ -217,3 +217,11 @@ it('queues Slack slash commands posted as form data', function (): void {
         fn (HandleInboundEvent $job): bool => $job->payload()['command'] === '/status',
     );
 });
+
+it('rejects webhooks for a connection whose driver does not receive them', function (): void {
+    Converse::bot('demo')->connection('terminal');
+
+    $this->postJson('/converse/demo/terminal', ['text' => 'Hello'])->assertNotFound();
+
+    Bus::assertNotDispatched(HandleInboundEvent::class);
+});
