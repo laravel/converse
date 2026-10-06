@@ -21,7 +21,7 @@ beforeEach(function (): void {
 
 function routedMessage(Thread $thread, bool $directMessage = false, bool $mention = false): Message
 {
-    return new Message($thread, 'hi', new User('U1'), new DateTimeImmutable, isMention: $mention, isDirectMessage: $directMessage);
+    return Message::make($thread, 'hi', new User('U1'), new DateTimeImmutable)->withMention($mention)->withDirectMessage($directMessage);
 }
 
 it('answers a message a handler slot matches', function (): void {

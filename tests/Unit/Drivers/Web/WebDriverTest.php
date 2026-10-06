@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Illuminate\Http\Request;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Converse\BotEvents\Command;
+use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\DriverException;
@@ -19,7 +19,7 @@ it('is resolved for connections using the web driver', function (): void {
     expect($driver)->toBeInstanceOf(WebDriver::class)
         ->and($driver->connection())->toBe('web')
         ->and($driver->platform())->toBe('web')
-        ->and($driver->verify(Request::create('/converse/support/web', 'POST')))->toBeFalse()
+        ->and($driver)->not->toBeInstanceOf(ReceivesWebhooks::class)
         ->and($driver->events(['text' => 'hi']))->toBe([]);
 });
 

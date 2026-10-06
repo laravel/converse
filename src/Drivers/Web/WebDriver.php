@@ -6,7 +6,6 @@ namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
@@ -46,11 +45,6 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     public static function isWebConnection(string $name): bool
     {
         return array_key_exists($name, static::connections());
-    }
-
-    public function verify(Request $request): bool
-    {
-        return false;
     }
 
     /**
@@ -103,13 +97,13 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
             return $this->message($thread, $text, $user, $messageId);
         }
 
-        $length = strcspn($text, " \t");
+        [$command, $arguments] = $this->splitCommand($text);
 
         return new Command(
             thread: $thread,
-            command: Str::ltrim(substr($text, 0, $length), '/'),
+            command: Str::ltrim($command, '/'),
             user: $this->user($user),
-            text: Str::trim(substr($text, $length)),
+            text: Str::trim($arguments),
             eventId: $messageId,
             isDirectMessage: true,
         );
@@ -133,14 +127,13 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
 
     protected function message(Thread $thread, string $text, Authenticatable $user, ?string $messageId): Message
     {
-        return new Message(
+        return Message::make(
             thread: $thread,
             text: $text,
             user: $this->user($user),
             sentAt: Date::now()->toDateTimeImmutable(),
-            isDirectMessage: true,
-            id: $messageId,
-        );
+        )->withDirectMessage()
+            ->withId($messageId);
     }
 
     protected function user(Authenticatable $user): User
@@ -154,7 +147,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
 
     protected function isCommand(string $text): bool
     {
-        return Str::startsWith($text, '/') && strcspn($text, " \t") > 1;
+        return Str::startsWith($text, '/') && strlen($this->splitCommand($text)[0]) > 1;
     }
 
     protected function text(Card|Markdown|string $content): string

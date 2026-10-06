@@ -10,6 +10,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\HandlerTurn;
+use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
@@ -160,7 +161,7 @@ it("stores the user message as processed beside the handler's reply", function (
 
     $rows = Laravel\Converse\Models\Message::query()->orderBy('id')->get();
 
-    expect($rows->pluck('role')->all())->toBe(['user', 'bot'])
+    expect($rows->pluck('role')->all())->toBe([MessageRole::User, MessageRole::Bot])
         ->and($rows[0]->external_id)->toBe('m1')
         ->and($rows[0]->text)->toBe('hello')
         ->and($rows[0]->status)->toBe(MessageStatus::Completed)
@@ -208,7 +209,7 @@ it('starts the run before the error when a handler fails before it ran', functio
 
     $turn = new HandlerTurn(
         Converse::get('helper'),
-        new Message(webThread(bot: 'helper'), 'hi', new User('7'), new DateTimeImmutable, isDirectMessage: true),
+        Message::make(webThread(bot: 'helper'), 'hi', new User('7'), new DateTimeImmutable)->withDirectMessage(),
         'run-1',
         app(RunWriters::class),
         app(ThreadContext::class),

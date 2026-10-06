@@ -93,7 +93,7 @@ class AgentResolver
             /** @var AgentBot $bot */
             $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
 
-            $toolset = $bot->toolset();
+            $toolset = $bot->tools();
 
             return [
                 ...$declared,

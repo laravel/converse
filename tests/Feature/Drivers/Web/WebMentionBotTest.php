@@ -47,7 +47,7 @@ it('leaves direct messages on other platforms to a mention-only bot unanswered',
     $bot = Converse::bot('support', GeneratedStubBot::class)->connection('slack');
     $thread = new Thread('slack', 'D1', directMessage: true, bot: 'support');
 
-    expect(app(EventRouter::class)->answers($bot, new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true), $thread))->toBeFalse();
+    expect(app(EventRouter::class)->answers($bot, Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage(), $thread))->toBeFalse();
 });
 
 it('lets any driver that treats direct messages as mentions answer them with the mention handler', function (): void {
@@ -56,7 +56,7 @@ it('lets any driver that treats direct messages as mentions answer them with the
     $bot = Converse::bot('support', GeneratedStubBot::class)->connection('custom');
     $thread = new Thread('custom', 'D1', directMessage: true, bot: 'support');
 
-    expect(app(EventRouter::class)->answers($bot, new Message($thread, 'hello', new User('U1'), new DateTimeImmutable, isDirectMessage: true), $thread))->toBeTrue();
+    expect(app(EventRouter::class)->answers($bot, Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage(), $thread))->toBeTrue();
 });
 
 class DirectMessagesAsMentionsDriver extends BareReactingDriver implements TreatsDirectMessagesAsMentions {}

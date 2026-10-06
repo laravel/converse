@@ -143,7 +143,7 @@ it('ends a queued run with an error once the worker gives up on building its tur
 
     $job = new RunWebTurn(
         thread: webThread(bot: 'helper'),
-        event: new Message(thread: webThread(bot: 'helper'), text: 'hi', user: new User('7'), sentAt: new DateTimeImmutable, isDirectMessage: true, id: 'm1'),
+        event: Message::make(thread: webThread(bot: 'helper'), text: 'hi', user: new User('7'), sentAt: new DateTimeImmutable)->withDirectMessage()->withId('m1'),
         runId: 'run-1',
         input: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]],
         participant: new GenericUser(['id' => 7]),
