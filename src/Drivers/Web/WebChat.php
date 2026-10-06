@@ -48,20 +48,8 @@ class WebChat
             'messages' => $state['messages'],
             'interrupts' => $state['interrupts'],
             'transcriptPath' => null,
-            'capabilities' => $this->capabilities($bot),
+            'capabilities' => $bot instanceof AgentBot ? ['streaming' => true, 'approvals' => true] : ['streaming' => true],
         ];
-    }
-
-    /**
-     * @return array<string, bool>
-     */
-    protected function capabilities(Bot $bot): array
-    {
-        if (! $bot instanceof AgentBot) {
-            return ['streaming' => true];
-        }
-
-        return ['streaming' => true, 'approvals' => true];
     }
 
     /**

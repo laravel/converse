@@ -47,15 +47,10 @@ beforeEach(function (): void {
     $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-function sendWebAgentTurn(string $bot = 'support'): void
-{
-    test()->postJson("/converse/{$bot}/web", ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'Hi there']]])->assertAccepted();
-}
-
 it('gives a web agent the default toolset', function (): void {
     Converse::agent('support', ToolAgent::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     expect(ToolAgent::$resolved)->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment', 'AddReaction', 'RemoveReaction', 'Subscribe', 'Unsubscribe']);
 });
@@ -63,7 +58,7 @@ it('gives a web agent the default toolset', function (): void {
 it('leaves out the tools a web agent bot excludes', function (): void {
     Converse::agent('support', ToolAgent::class)->connection('web')->withoutTools(ListUsers::class);
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     expect(ToolAgent::$resolved)->not->toContain('ListUsers');
 });
@@ -71,7 +66,7 @@ it('leaves out the tools a web agent bot excludes', function (): void {
 it('streams a web agent inside its thread context and run', function (): void {
     Converse::agent('support', ContextRecordingAgent::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     expect(ContextRecordingAgent::$thread)->toBe('thread-1')
         ->and(ContextRecordingAgent::$writing)->toBeTrue();
@@ -82,9 +77,9 @@ it('answers a web agent bot through its explicit direct message handler', functi
 
     Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
-    expect(RunEvent::query()->orderBy('sequence')->pluck('payload')->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['Hi there', 'Handled: Hi there']);
+    expect(runTextDeltas())->toBe(['Hi there', 'Handled: Hi there']);
 
     PersistentMemoryAgent::assertNeverPrompted();
 });
@@ -94,7 +89,7 @@ it('keeps a web agent bot handler turn in the transcript once its run log is gon
 
     Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     RunEvent::query()->delete();
 
@@ -115,7 +110,7 @@ it('hands a reload the web agent bot handler turn that was cancelled before it a
 
     Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     $runId = Run::query()->sole()->id;
 
@@ -129,11 +124,11 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
 
     Converse::agent('support', PersistentMemoryAgent::class)->handler(AgentCommandHandler::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     $this->travel(1)->second();
 
-    $this->postJson('/converse/support/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm2', 'role' => 'user', 'content' => '/help billing']]])->assertAccepted();
+    postWebTurn('/help billing', messageId: 'm2')->assertAccepted();
 
     RunEvent::query()->delete();
 
@@ -157,7 +152,7 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
 it('hands a reload the stored assistant parts in the order they streamed', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     DB::table('agent_conversation_messages')->where('role', 'assistant')->update(['steps' => json_encode([
         ['reasoning' => 'Looking the user up.', 'content' => '', 'tool_calls' => [['id' => 'call-1', 'name' => 'ListUsers', 'arguments' => ['limit' => 1], 'result' => 'Taylor']]],
@@ -194,7 +189,7 @@ it('refuses an agent class that forgets its conversation on its first web turn',
 
     $this->withoutExceptionHandling();
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 })->throws(InvalidBotException::class, 'Bot [support] cannot bind agent ['.SupportAgent::class.'] to a web connection.');
 
 it('answers a web turn with an agent that remembers through the trait alone', function (): void {
@@ -202,7 +197,7 @@ it('answers a web turn with an agent that remembers through the trait alone', fu
 
     Converse::agent('support', TraitMemoryAgent::class)->connection('web');
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 
     TraitMemoryAgent::assertPrompted('Hi there');
 });
@@ -212,7 +207,7 @@ it('refuses a resolved agent that forgets its conversation on its first web turn
 
     $this->withoutExceptionHandling();
 
-    sendWebAgentTurn();
+    postWebTurn()->assertAccepted();
 })->throws(InvalidBotException::class, 'Bot [support] cannot bind agent ['.SupportAgent::class.'] to a web connection.');
 
 it('builds the chat payload while Converse is faked', function (): void {

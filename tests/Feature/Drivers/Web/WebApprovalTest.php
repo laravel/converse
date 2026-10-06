@@ -18,7 +18,6 @@ use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 
@@ -50,11 +49,6 @@ function pausedOn(array $pending): void
     });
 }
 
-function askForApproval(): void
-{
-    test()->postJson('/converse/support/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'delete it']]])->assertAccepted();
-}
-
 function decide(string $interruptId, bool $approved = true, string $bot = 'support'): TestResponse
 {
     return test()->postJson("/converse/{$bot}/web", [
@@ -66,17 +60,17 @@ function decide(string $interruptId, bool $approved = true, string $bot = 'suppo
 
 it('resumes the paused turn with the decision', function (): void {
     pausedOn(['tool-1']);
-    askForApproval();
+    postWebTurn('delete it')->assertAccepted();
 
     decide('tool-1')->assertAccepted();
 
-    expect(json_encode(RunEvent::query()->pluck('payload')))->toContain('Deployment deleted.')
+    expect(json_encode(runEventPayloads()))->toContain('Deployment deleted.')
         ->and(Run::query()->count())->toBe(2);
 });
 
 it('refuses a decision the conversation is not paused on', function (array $pending, string $interruptId): void {
     pausedOn($pending);
-    askForApproval();
+    postWebTurn('delete it')->assertAccepted();
 
     decide($interruptId)
         ->assertStatus(409)
@@ -95,7 +89,7 @@ it('refuses a decision the conversation is not paused on', function (array $pend
 ]);
 
 it('hands a mismatched decision the approvals still pending', function (): void {
-    askForApproval();
+    postWebTurn('delete it')->assertAccepted();
 
     DB::table('agent_conversation_messages')->insert([
         'id' => (string) Str::uuid7(),
@@ -133,7 +127,7 @@ it('hands a mismatched decision the approvals still pending', function (): void 
 
 it('tells a decision sent while the resumed turn still runs to rejoin it', function (): void {
     pausedOn(['tool-1']);
-    askForApproval();
+    postWebTurn('delete it')->assertAccepted();
 
     $thread = webThread();
     app(RunStore::class)->claim($thread, 'live-run', 30);
@@ -154,7 +148,7 @@ it('refuses a decision on a thread without a conversation', function (): void {
 it('leaves the decision to laravel/ai when the store cannot tell what is pending', function (): void {
     app()->instance(AiConversationStore::class, new RecordedPromptConversationStore(app(AiConversationStore::class), 'unused', 'unused', 'unused'));
 
-    askForApproval();
+    postWebTurn('delete it')->assertAccepted();
 
     decide('tool-1')->assertAccepted();
 });

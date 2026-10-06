@@ -121,7 +121,7 @@ class AgentTurn implements Turn
 
     protected function continueConversation(): string
     {
-        $conversationId = $this->mappedConversation() ?? $this->startConversation();
+        $conversationId = $this->conversations()->agentConversation($this->thread) ?? $this->startConversation();
 
         if (! $this->belongsToParticipant($conversationId)) {
             throw new AuthorizationException('This conversation belongs to someone else.');
@@ -132,14 +132,10 @@ class AgentTurn implements Turn
         return $this->conversationId = $conversationId;
     }
 
-    protected function mappedConversation(): ?string
-    {
-        return $this->conversations()->agentConversation($this->thread);
-    }
-
     protected function startConversation(): string
     {
-        $conversationId = $this->aiConversations()->storeConversation($this->participantType(), $this->participantKey(), $this->title());
+        $title = Str::limit($this->input->message()->content ?? '', 50, preserveWords: true);
+        $conversationId = $this->aiConversations()->storeConversation($this->participantType(), $this->participantKey(), $title);
 
         $this->conversations()->putAgentConversation($this->thread, $conversationId);
 
@@ -227,11 +223,6 @@ class AgentTurn implements Turn
     protected function participantKey(): string|int
     {
         return Conversation::participantKey($this->participant);
-    }
-
-    protected function title(): string
-    {
-        return Str::limit($this->input->message()->content ?? '', 50, preserveWords: true);
     }
 
     protected function conversations(): ConversationStore

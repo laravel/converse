@@ -11,6 +11,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
+use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -144,12 +145,13 @@ class WebChatStreamController
      */
     protected function snapshot(Thread $thread, ?string $runId, int $after): Generator
     {
+        $runId ??= (string) Str::uuid7();
+        $state = $this->transcript->state($thread);
         $sequence = max($after, 0);
 
-        foreach ($this->transcript->snapshot($thread, $runId ?? (string) Str::uuid7()) as $event) {
-            yield $this->event(++$sequence, $event);
-        }
-
+        yield $this->event(++$sequence, TurnEvents::runStarted($thread->id(), $runId));
+        yield $this->event(++$sequence, ['type' => 'MESSAGES_SNAPSHOT', 'messages' => $state['messages']]);
+        yield $this->event(++$sequence, TurnEvents::runFinished($thread->id(), $runId, $state['interrupts']));
         yield $this->endOfStream(['reason' => 'finished']);
     }
 

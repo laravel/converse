@@ -9,12 +9,23 @@ use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
+use Laravel\Ai\AgentUserInteraction\Chat;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Jobs\RunWebTurn;
+use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Tests\TestCase;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 
 pest()->extend(TestCase::class)->in('Feature', 'Unit');
 
@@ -132,4 +143,99 @@ function reregisterWebRoutes(): void
     new ConverseServiceProvider(app())->boot();
 
     Route::getRoutes()->refreshNameLookups();
+}
+
+/**
+ * @param  array<string, mixed>  $extra
+ * @return array<string, mixed>
+ */
+function webTurnPayload(string $text = 'Hi there', string $messageId = 'm1', ?string $threadId = 'thread-1', array $extra = []): array
+{
+    return array_merge([
+        'threadId' => $threadId,
+        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $text]],
+    ], $extra);
+}
+
+function postWebTurn(string $text = 'Hi there', string $bot = 'support', string $messageId = 'm1', ?string $threadId = 'thread-1'): TestResponse
+{
+    return test()->postJson("/converse/{$bot}/web", webTurnPayload($text, $messageId, $threadId));
+}
+
+function agentChatInput(string $text = 'Hi there'): Chat
+{
+    return AgentUserInteraction::chat(webTurnPayload($text, extra: ['runId' => 'run-1']));
+}
+
+function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null, string $runId = 'run-1', ?object $participant = null): AgentTurn
+{
+    return new AgentTurn(
+        agent: $agent,
+        input: $input ?? agentChatInput(),
+        thread: $thread ?? webThread(),
+        runId: $runId,
+        participant: $participant ?? new GenericUser(['id' => 7]),
+        writers: app(RunWriters::class),
+        context: app(ThreadContext::class),
+    );
+}
+
+function workQueuedWebTurns(): void
+{
+    Queue::pushed(RunWebTurn::class)->each(fn (RunWebTurn $job) => app()->call([unserialize(serialize($job)), 'handle']));
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function runEventPayloads(): array
+{
+    return RunEvent::query()->orderBy('sequence')->pluck('payload')->all();
+}
+
+/**
+ * @return list<string>
+ */
+function runEventTypes(): array
+{
+    return collect(runEventPayloads())->pluck('type')->all();
+}
+
+/**
+ * @return list<string>
+ */
+function runTextDeltas(): array
+{
+    return collect(runEventPayloads())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all();
+}
+
+/**
+ * @return array{events: list<array{id: string, payload: array<string, mixed>}>, end: array<string, mixed>|null}
+ */
+function serverSentEvents(TestResponse $response): array
+{
+    $events = [];
+    $end = null;
+
+    foreach (explode("\n\n", trim($response->streamedContent())) as $chunk) {
+        $data = json_decode(Str::after($chunk, 'data: '), true, flags: JSON_THROW_ON_ERROR);
+
+        if (str_starts_with($chunk, 'event: converse-stream-end')) {
+            $end = $data;
+
+            continue;
+        }
+
+        $events[] = ['id' => Str::between($chunk, 'id: ', "\n"), 'payload' => $data];
+    }
+
+    return ['events' => $events, 'end' => $end];
+}
+
+/**
+ * @return Collection<int, array<string, mixed>>
+ */
+function streamFrames(TestResponse $response): Collection
+{
+    return collect(serverSentEvents($response)['events'])->pluck('payload');
 }

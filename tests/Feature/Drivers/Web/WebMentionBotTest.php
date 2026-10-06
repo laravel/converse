@@ -8,26 +8,20 @@ use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Contracts\HandlesDirectMessages;
 use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-function sendToMentionBot(string $bot = 'support'): void
-{
-    test()->postJson("/converse/{$bot}/web", ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hello']]])->assertAccepted();
-}
-
 it('answers on web with the bot make:bot generates', function (): void {
     Converse::bot('support', GeneratedStubBot::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7, 'name' => 'Pascal']));
 
-    sendToMentionBot();
+    postWebTurn('hello')->assertAccepted();
 
-    expect(RunEvent::query()->orderBy('sequence')->pluck('payload')->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'Hello, there!'])
+    expect(runTextDeltas())->toBe(['hello', 'Hello, there!'])
         ->and(ThreadModel::query()->sole()->subscribed_at)->toBeNull();
 });
 
@@ -36,9 +30,9 @@ it('lets a direct message handler win over the mention handler', function (): vo
 
     $this->actingAs(new GenericUser(['id' => 7]));
 
-    sendToMentionBot();
+    postWebTurn('hello')->assertAccepted();
 
-    expect(json_encode(RunEvent::query()->pluck('payload')))->toContain('From the direct message handler.')->not->toContain('From the mention handler.');
+    expect(json_encode(runEventPayloads()))->toContain('From the direct message handler.')->not->toContain('From the mention handler.');
 });
 
 it('leaves direct messages on other platforms to a mention-only bot unanswered', function (): void {

@@ -47,8 +47,10 @@ class WebChatController
 
         $options->assertQueueOutlastsTurn();
 
-        if ($this->runs->liveRun($thread) instanceof RunState) {
-            return $this->busy($thread);
+        $live = $this->runs->liveRun($thread);
+
+        if ($live instanceof RunState) {
+            return $this->busy($live);
         }
 
         if (! $this->decisionsMatchPendingApprovals($request)) {
@@ -56,7 +58,7 @@ class WebChatController
         }
 
         if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds())) {
-            return $this->busy($thread);
+            return $this->busy($this->runs->liveRun($thread));
         }
 
         $cursor = $this->finishingRunOnFailure($request->runId(), fn (): int => $this->start($request, $event, $options));
@@ -89,7 +91,7 @@ class WebChatController
             return true;
         }
 
-        $pending = $this->transcript->pendingApprovalIds($request->thread());
+        $pending = $this->transcript->pendingApprovals($request->thread());
 
         if ($pending === null) {
             return true;
@@ -97,7 +99,7 @@ class WebChatController
 
         $decided = collect(array_keys($decisions->all()))->reject(fn (string $id): bool => $id === '*');
 
-        return $decided->isNotEmpty() && $decided->diff($pending)->isEmpty();
+        return $decided->isNotEmpty() && $decided->diff(collect($pending)->pluck('id'))->isEmpty();
     }
 
     protected function start(WebChatRequest $request, Message|Command $event, WebChatOptions $options): int
@@ -146,10 +148,8 @@ class WebChatController
         ], 409, ['Cache-Control' => 'no-store']);
     }
 
-    protected function busy(Thread $thread): JsonResponse
+    protected function busy(?RunState $live): JsonResponse
     {
-        $live = $this->runs->liveRun($thread);
-
         return new JsonResponse([
             'message' => 'This chat thread is already answering.',
             'runId' => $live?->id(),

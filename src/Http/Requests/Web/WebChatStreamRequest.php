@@ -23,11 +23,6 @@ class WebChatStreamRequest extends FormRequest
         ];
     }
 
-    public function threadId(): string
-    {
-        return (string) $this->route('thread');
-    }
-
     public function runId(): ?string
     {
         return $this->filled('run') ? $this->string('run')->toString() : null;

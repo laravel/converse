@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
@@ -42,22 +41,7 @@ function readStream(string $query = ''): array
         ->assertHeader('Content-Type', 'text/event-stream; charset=utf-8')
         ->assertHeader('X-Converse-Follow-Window-Milliseconds', (string) (config('converse.connections.web.idle_timeout', 30) * 1000));
 
-    $events = [];
-    $end = null;
-
-    foreach (explode("\n\n", trim($response->streamedContent())) as $chunk) {
-        $data = json_decode(Str::after($chunk, 'data: '), true);
-
-        if (str_starts_with($chunk, 'event: converse-stream-end')) {
-            $end = $data;
-
-            continue;
-        }
-
-        $events[] = ['id' => Str::between($chunk, 'id: ', "\n"), 'payload' => $data];
-    }
-
-    return ['events' => $events, 'end' => $end];
+    return serverSentEvents($response);
 }
 
 it('replays a finished run from the cursor and ends it as finished', function (): void {
@@ -131,19 +115,18 @@ it("sends the transcript as a snapshot once a finished run's log is gone", funct
 
     Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
 
-    $sent = $this->post('/converse/memory/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
+    $sent = postWebTurn('hi', 'memory');
 
     RunEvent::query()->delete();
 
-    $response = $this->get("/converse/memory/web/thread-1/stream?run={$sent->json('runId')}&after=5");
-    $chunks = collect(explode("\n\n", trim($response->streamedContent())));
-    $snapshot = json_decode(Str::after($chunks[1], 'data: '), true);
+    $stream = serverSentEvents($this->get("/converse/memory/web/thread-1/stream?run={$sent->json('runId')}&after=5"));
+    $snapshot = $stream['events'][1]['payload'];
 
-    expect($chunks[0])->toStartWith('id: 6')
+    expect($stream['events'][0]['id'])->toBe('6')
         ->and($snapshot['type'])->toBe('MESSAGES_SNAPSHOT')
         ->and(collect($snapshot['messages'])->pluck('content')->all())->toBe(['hi', 'Hello!'])
-        ->and(json_decode(Str::after($chunks[0], 'data: '), true)['runId'])->toBe($sent->json('runId'))
-        ->and($chunks->last())->toContain('"reason":"finished"');
+        ->and($stream['events'][0]['payload']['runId'])->toBe($sent->json('runId'))
+        ->and($stream['end'])->toBe(['reason' => 'finished']);
 });
 
 it('resumes from the id a reconnecting event source sends', function (): void {
@@ -180,7 +163,7 @@ it('hands a reloaded page the live run to rejoin', function (): void {
 
     Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
 
-    $this->post('/converse/memory/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
+    postWebTurn('hi', 'memory');
 
     expect(Converse::chat('memory')['resume'])->toBeNull();
 

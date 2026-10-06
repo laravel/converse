@@ -1,11 +1,7 @@
 <?php
 
 declare(strict_types=1);
-
-use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Exceptions;
-use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
-use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Enums\Lab;
@@ -14,32 +10,19 @@ use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
-use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Runs\RunEventWriter;
-use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\ThreadContext;
 
 beforeEach(function (): void {
     $this->runs = app(RunStore::class);
     $this->runs->claim(webThread(), 'run-1', 30);
     $this->runner = app(TurnRunner::class);
 });
-
-function loggedTypes(): array
-{
-    return RunEvent::query()->orderBy('sequence')->get()->map(fn (RunEvent $event): string => $event->payload['type'])->all();
-}
-
-function chatInput(string $text = 'Hi there'): Chat
-{
-    return AgentUserInteraction::chat(['threadId' => 'thread-1', 'runId' => 'run-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]]]);
-}
 
 function turnThatRuns(Closure $run): Turn
 {
@@ -72,24 +55,24 @@ function turnThatRuns(Closure $run): Turn
 it('runs an agent turn into the log and completes the run', function (): void {
     PersistentMemoryAgent::fake(['Hello!']);
 
-    $turn = new AgentTurn(new PersistentMemoryAgent, chatInput(), webThread(), 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
+    $turn = webAgentTurn(new PersistentMemoryAgent);
 
     expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Completed)
-        ->and(loggedTypes()[0])->toBe('RUN_STARTED')
-        ->and(loggedTypes())->toContain('TEXT_MESSAGE_CONTENT')
-        ->and(collect(loggedTypes())->last())->toBe('RUN_FINISHED');
+        ->and(runEventTypes()[0])->toBe('RUN_STARTED')
+        ->and(runEventTypes())->toContain('TEXT_MESSAGE_CONTENT')
+        ->and(collect(runEventTypes())->last())->toBe('RUN_FINISHED');
 });
 
 it('ends a turn that throws midway with a masked error and fails the run', function (): void {
     Exceptions::fake();
 
-    $turn = new AgentTurn(new ThrowingAgent, chatInput(), webThread(), 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
+    $turn = webAgentTurn(new ThrowingAgent);
 
     expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Failed)
-        ->and(collect(loggedTypes())->last())->toBe('RUN_ERROR')
-        ->and(loggedTypes())->toContain('TEXT_MESSAGE_CONTENT')
+        ->and(collect(runEventTypes())->last())->toBe('RUN_ERROR')
+        ->and(runEventTypes())->toContain('TEXT_MESSAGE_CONTENT')
         ->and(RunEvent::query()->get()->pluck('payload')->toJson())->toContain('An error occurred.')->not->toContain('Database password');
 
     Exceptions::assertReported(RuntimeException::class);
@@ -101,7 +84,7 @@ it('starts the run before the error when a turn throws before writing anything',
     $status = $this->runner->run(turnThatRuns(fn () => throw new RuntimeException('Nope.')), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
-        ->and(loggedTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
+        ->and(runEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
 });
 
 it('adds no second error when the turn already ended the run', function (): void {
@@ -113,7 +96,7 @@ it('adds no second error when the turn already ended the run', function (): void
     }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
-        ->and(loggedTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
+        ->and(runEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
 });
 
 it('does not report a provider error, which already reached the user', function (): void {
@@ -132,7 +115,7 @@ it('leaves a run alone when something else ended it', function (): void {
     }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Cancelled)
-        ->and(loggedTypes())->toBeEmpty();
+        ->and(runEventTypes())->toBeEmpty();
 });
 
 it('ends a turn that runs past its timeout with an error', function (): void {
@@ -145,7 +128,7 @@ it('ends a turn that runs past its timeout with an error', function (): void {
     }), 'run-1', 30, 30);
 
     expect($status)->toBe(RunStatus::Failed)
-        ->and(loggedTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
+        ->and(runEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
 });
 
 it('stays quiet when the run ends while it writes the error', function (): void {
@@ -172,7 +155,7 @@ it('batches deltas and writes every other event at once', function (): void {
     expect(RunEvent::query()->count())->toBe(1);
 
     $events->write(['type' => 'TEXT_MESSAGE_END']);
-    expect(loggedTypes())->toBe(['RUN_STARTED', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END']);
+    expect(runEventTypes())->toBe(['RUN_STARTED', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END']);
 
     $events->flush();
     expect(RunEvent::query()->count())->toBe(4);

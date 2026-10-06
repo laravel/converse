@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
-use Laravel\Converse\Exceptions\RunNotFoundException;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
@@ -229,4 +229,4 @@ it('reports a run that does not exist', function (string $method, array $argumen
     'start' => ['start', [30]],
     'lastSequence' => ['lastSequence', []],
     'status' => ['status', []],
-])->throws(RunNotFoundException::class, 'Run [missing] does not exist.');
+])->throws(ConverseException::class, 'Run [missing] does not exist.');

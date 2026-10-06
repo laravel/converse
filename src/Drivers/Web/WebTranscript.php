@@ -20,7 +20,6 @@ use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\Thread;
 
 class WebTranscript
@@ -58,22 +57,6 @@ class WebTranscript
         ];
     }
 
-    /**
-     * @internal
-     *
-     * @return list<array<string, mixed>>
-     */
-    public function snapshot(Thread $thread, string $runId): array
-    {
-        $state = $this->state($thread);
-
-        return [
-            TurnEvents::runStarted($thread->id(), $runId),
-            ['type' => 'MESSAGES_SNAPSHOT', 'messages' => $state['messages']],
-            TurnEvents::runFinished($thread->id(), $runId, $state['interrupts']),
-        ];
-    }
-
     /** @internal */
     public function newestUserMessageId(Thread $thread): ?string
     {
@@ -88,22 +71,6 @@ class WebTranscript
             $newest instanceof Message => $newest->user()->isSelf() ? null : $newest->id(),
             default => null,
         };
-    }
-
-    /**
-     * @internal
-     *
-     * @return list<string>|null
-     */
-    public function pendingApprovalIds(Thread $thread): ?array
-    {
-        $pending = $this->pendingApprovals($thread);
-
-        if ($pending === null) {
-            return null;
-        }
-
-        return array_map(fn (PendingApproval $approval): string => $approval->id, $pending);
     }
 
     /**

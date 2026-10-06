@@ -4,19 +4,15 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Testing\TestResponse;
-use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Contracts\ConversationStore;
-use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
-use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\ThreadContext;
 
 beforeEach(function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
@@ -79,8 +75,7 @@ function cancelledMidAnswer(): string
     Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
 
     $thread = webThread(7, bot: 'memory');
-    $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]]);
-    $turn = new AgentTurn(new PersistentMemoryAgent, $input, $thread, 'run-1', new GenericUser(['id' => 7]), app(RunWriters::class), app(ThreadContext::class));
+    $turn = webAgentTurn(new PersistentMemoryAgent, agentChatInput('hi'), $thread);
 
     $runs = app(RunStore::class);
     $runs->claim($thread, 'run-1', 630);
@@ -109,7 +104,7 @@ it('stops handing back a cancelled run once a later turn answered', function ():
 
     PersistentMemoryAgent::fake(['Full answer']);
 
-    $this->post('/converse/memory/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm2', 'role' => 'user', 'content' => 'again']]]);
+    postWebTurn('again', 'memory', 'm2');
 
     expect(Converse::chat('memory')['resume'])->toBeNull();
 });

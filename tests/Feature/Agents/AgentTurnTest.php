@@ -7,9 +7,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
-use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
-use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
@@ -28,38 +26,18 @@ use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\StreamStart;
-use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Runs\RunEventWriter;
-use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
-use Laravel\Converse\Thread;
-use Laravel\Converse\ThreadContext;
 
 beforeEach(function (): void {
-    $this->thread = new Thread('web', 'user:7', 'thread-1', directMessage: true, bot: 'support');
-    $this->user = new GenericUser(['id' => 7]);
+    $this->thread = webThread();
     app(RunStore::class)->claim($this->thread, 'run-1', 30);
 });
-
-function agentInput(string $text = 'Hi there', array $extra = []): Chat
-{
-    return AgentUserInteraction::chat([
-        'threadId' => 'thread-1',
-        'runId' => 'run-1',
-        'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]],
-        ...$extra,
-    ]);
-}
-
-function webAgentTurn(Agent $agent, Chat $input, Thread $thread, string $runId, object $participant): AgentTurn
-{
-    return new AgentTurn($agent, $input, $thread, $runId, $participant, app(RunWriters::class), app(ThreadContext::class));
-}
 
 function userRows(): Collection
 {
@@ -67,7 +45,7 @@ function userRows(): Collection
 }
 
 it('records the prompt in a new conversation before the turn runs', function (): void {
-    $turn = webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new PersistentMemoryAgent);
 
     $events = $turn->recordPrompt();
 
@@ -90,7 +68,7 @@ it('records the prompt in a new conversation before the turn runs', function ():
 it('stores the prompt once when the turn completes', function (): void {
     PersistentMemoryAgent::fake(['Hello!']);
 
-    $turn = webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new PersistentMemoryAgent);
     $runner = app(TurnRunner::class);
 
     $runner->recordPrompt($turn, 'run-1');
@@ -102,44 +80,44 @@ it('stores the prompt once when the turn completes', function (): void {
 });
 
 it('reuses an unanswered prompt when the same message is sent again', function (): void {
-    webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user)->recordPrompt();
-    $events = webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user)->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
+    $events = webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
 
     expect(userRows())->toHaveCount(1)
         ->and($events[0]['messageId'])->toBe(userRows()->sole()->id);
 });
 
 it('stores a different message as a new prompt', function (): void {
-    webAgentTurn(new PersistentMemoryAgent, agentInput('first'), $this->thread, 'run-1', $this->user)->recordPrompt();
-    webAgentTurn(new PersistentMemoryAgent, agentInput('second'), $this->thread, 'run-1', $this->user)->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, agentChatInput('first'))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, agentChatInput('second'))->recordPrompt();
 
     expect(userRows()->pluck('content')->all())->toBe(['first', 'second']);
 });
 
 it('continues the conversation already mapped to the thread', function (): void {
-    webAgentTurn(new PersistentMemoryAgent, agentInput('first'), $this->thread, 'run-1', $this->user)->recordPrompt();
-    webAgentTurn(new PersistentMemoryAgent, agentInput('second'), $this->thread, 'run-1', $this->user)->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, agentChatInput('first'))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, agentChatInput('second'))->recordPrompt();
 
     expect(DB::table('agent_conversations')->count())->toBe(1);
 });
 
 it('refuses a conversation that belongs to someone else', function (): void {
-    webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user)->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
 
-    webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', new GenericUser(['id' => 8]))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, participant: new GenericUser(['id' => 8]))->recordPrompt();
 })->throws(AuthorizationException::class, 'This conversation belongs to someone else.');
 
 it('records no prompt for a turn that resumes approvals', function (): void {
     $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'runId' => 'run-1', 'messages' => [], 'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]]]);
 
-    expect(webAgentTurn(new PersistentMemoryAgent, $input, $this->thread, 'run-1', $this->user)->recordPrompt())->toBeEmpty()
+    expect(webAgentTurn(new PersistentMemoryAgent, $input)->recordPrompt())->toBeEmpty()
         ->and(userRows())->toBeEmpty();
 });
 
 it('restores the conversation store when the turn throws', function (): void {
     $store = app(AiConversationStore::class);
 
-    $turn = webAgentTurn(new ThrowingMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new ThrowingMemoryAgent);
     $turn->recordPrompt();
 
     expect(fn () => $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30)))->toThrow(RuntimeException::class)
@@ -151,8 +129,8 @@ it('stores every prompt when the conversation store cannot page', function (): v
 
     app()->instance(AiConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
 
-    webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user)->recordPrompt();
-    webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user)->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
 
     expect(userRows())->toHaveCount(2);
 });
@@ -168,14 +146,14 @@ class ThrowingMemoryAgent extends PersistentMemoryAgent
 it('sends the agent its history without the prompt it recorded ahead of the turn', function (): void {
     HistoryCapturingAgent::fake(['First', 'Second']);
 
-    $first = webAgentTurn(new HistoryCapturingAgent, agentInput('first'), $this->thread, 'run-1', $this->user);
+    $first = webAgentTurn(new HistoryCapturingAgent, agentChatInput('first'));
     $first->recordPrompt();
     $first->run(new RunEventWriter(app(RunStore::class), 'run-1', 30));
 
     app(RunStore::class)->finish('run-1', RunStatus::Completed);
     app(RunStore::class)->claim($this->thread, 'run-2', 30);
 
-    $second = webAgentTurn(new HistoryCapturingAgent, agentInput('second'), $this->thread, 'run-2', $this->user);
+    $second = webAgentTurn(new HistoryCapturingAgent, agentChatInput('second'), runId: 'run-2');
     $second->recordPrompt();
     $second->run(new RunEventWriter(app(RunStore::class), 'run-2', 30));
 
@@ -183,7 +161,7 @@ it('sends the agent its history without the prompt it recorded ahead of the turn
 });
 
 it('ends an approval mismatch with the error laravel/ai gives it', function (): void {
-    $turn = webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new PersistentMemoryAgent);
 
     $events = $turn->failed(new ApprovalMismatchException('Approval decisions do not match the pending tool calls.', collect()));
 
@@ -205,7 +183,7 @@ class HistoryCapturingAgent extends PersistentMemoryAgent
 }
 
 it('adds no error of its own when the provider already streamed one', function (): void {
-    $turn = webAgentTurn(new ProviderErrorAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new ProviderErrorAgent);
 
     expect(fn () => $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30)))->toThrow(StreamErrorException::class)
         ->and($turn->failed(new StreamErrorException))->toBeEmpty();
@@ -231,7 +209,7 @@ it('leaves a conversation store bound per resolve unshared after the turn', func
 
     app()->bind(AiConversationStore::class, fn (): AiConversationStore => clone $store);
 
-    $turn = webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new PersistentMemoryAgent);
     $runner = app(TurnRunner::class);
 
     $runner->recordPrompt($turn, 'run-1');
@@ -248,7 +226,7 @@ it('checks ownership on the full conversation store and restores it once the tur
 
     app()->instance(AiConversationStore::class, $store);
 
-    $turn = webAgentTurn(new PersistentMemoryAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new PersistentMemoryAgent);
     $turn->recordPrompt();
 
     expect($store)->toBeInstanceOf(PaginatesConversations::class)
@@ -267,7 +245,7 @@ it('records resolved approvals on the full conversation store while the recorded
 
     app()->instance(AiConversationStore::class, $store);
 
-    $turn = webAgentTurn(new ApprovalRecordingAgent, agentInput(), $this->thread, 'run-1', $this->user);
+    $turn = webAgentTurn(new ApprovalRecordingAgent);
     $turn->recordPrompt();
     $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30));
 

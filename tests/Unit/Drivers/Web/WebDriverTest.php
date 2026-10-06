@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -31,8 +30,8 @@ it('names the web user through the contract the authenticatable provides', funct
     $bot = Converse::bot('helper', CommandsOnlyBot::class)->connection('web');
     $thread = new Thread('web', 'user:7', directMessage: true, bot: 'helper');
 
-    $message = Converse::connection('web')->event($bot, $thread, webChatInput('hello'), new NamedWebUser(['id' => 7]), 'm1');
-    $command = Converse::connection('web')->event($bot, $thread, webChatInput('/help'), new NamedWebUser(['id' => 7]), 'm2');
+    $message = Converse::connection('web')->event($bot, $thread, agentChatInput('hello'), new NamedWebUser(['id' => 7]), 'm1');
+    $command = Converse::connection('web')->event($bot, $thread, agentChatInput('/help'), new NamedWebUser(['id' => 7]), 'm2');
 
     expect($message->user()->toArray())->toMatchArray(['id' => 'user-7', 'name' => 'Test User', 'username' => 'test'])
         ->and($command->user()->toArray())->toMatchArray(['id' => 'user-7', 'name' => 'Test User', 'username' => 'test']);
@@ -42,15 +41,10 @@ it('falls back to the auth identifier for a user with no contract', function ():
     $bot = Converse::bot('helper', CommandsOnlyBot::class)->connection('web');
     $thread = new Thread('web', 'user:7', directMessage: true, bot: 'helper');
 
-    $message = Converse::connection('web')->event($bot, $thread, webChatInput('hello'), new GenericUser(['id' => 7]), 'm1');
+    $message = Converse::connection('web')->event($bot, $thread, agentChatInput('hello'), new GenericUser(['id' => 7]), 'm1');
 
     expect($message->user()->toArray())->toMatchArray(['id' => '7', 'name' => null, 'username' => null]);
 });
-
-function webChatInput(string $text): Chat
-{
-    return new Chat(['messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]]]);
-}
 
 class CommandsOnlyBot implements HandlesCommands
 {

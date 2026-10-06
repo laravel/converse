@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
@@ -14,10 +13,8 @@ use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Routing\EventRouter;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\SentMessage;
@@ -34,23 +31,10 @@ beforeEach(function (): void {
     $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-function sendToHandler(string $text = 'hello'): TestResponse
-{
-    return test()->postJson('/converse/helper/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]]]);
-}
-
-/**
- * @return list<array<string, mixed>>
- */
-function handlerLog(): array
-{
-    return RunEvent::query()->orderBy('sequence')->pluck('payload')->all();
-}
-
 it('claims no run when nothing on a handler bot answers the message', function (): void {
     Converse::bot('helper', ReactionHandler::class)->connection('web');
 
-    sendToHandler()
+    postWebTurn('hello', 'helper')
         ->assertUnprocessable()
         ->assertExactJson(['message' => 'Nothing on this bot answers that message.'])
         ->assertHeader('Cache-Control', 'no-store, private');
@@ -63,9 +47,9 @@ it('writes what the handler sends to the run log', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler()->assertAccepted()->assertJson(['cursor' => 3]);
+    postWebTurn('hello', 'helper')->assertAccepted()->assertJson(['cursor' => 3]);
 
-    $log = handlerLog();
+    $log = runEventPayloads();
 
     expect(collect($log)->pluck('type')->all())->toBe([
         'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
@@ -89,9 +73,9 @@ it('writes every message the handler sends, in order', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler();
+    postWebTurn('hello', 'helper');
 
-    expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'One.', '**Two.**']);
+    expect(runTextDeltas())->toBe(['hello', 'One.', '**Two.**']);
 });
 
 it('hands the handler the name the signed in user provides', function (): void {
@@ -101,9 +85,9 @@ it('hands the handler the name the signed in user provides', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler()->assertAccepted();
+    postWebTurn('hello', 'helper')->assertAccepted();
 
-    expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'Hello, Test User!']);
+    expect(runTextDeltas())->toBe(['hello', 'Hello, Test User!']);
 });
 
 it('ends a handler that throws with a masked error', function (): void {
@@ -113,10 +97,10 @@ it('ends a handler that throws with a masked error', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler();
+    postWebTurn('hello', 'helper');
 
-    expect(collect(handlerLog())->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.'])
-        ->and(json_encode(handlerLog()))->not->toContain('secret')
+    expect(collect(runEventPayloads())->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.'])
+        ->and(json_encode(runEventPayloads()))->not->toContain('secret')
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed);
 });
 
@@ -129,10 +113,10 @@ it('stops a cancelled handler on its next message', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler();
+    postWebTurn('hello', 'helper');
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Cancelled)
-        ->and(json_encode(handlerLog()))->not->toContain('Too late.');
+        ->and(json_encode(runEventPayloads()))->not->toContain('Too late.');
 });
 
 it('runs a queued handler turn on a worker', function (): void {
@@ -144,11 +128,11 @@ it('runs a queued handler turn on a worker', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler();
+    postWebTurn('hello', 'helper');
 
-    Queue::pushed(RunWebTurn::class)->each(fn (RunWebTurn $job) => app()->call([unserialize(serialize($job)), 'handle']));
+    workQueuedWebTurns();
 
-    expect(collect(handlerLog())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['hello', 'From the worker.'])
+    expect(runTextDeltas())->toBe(['hello', 'From the worker.'])
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
 });
 
@@ -157,7 +141,7 @@ it("stores the user message as processed beside the handler's reply", function (
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler();
+    postWebTurn('hello', 'helper');
 
     $rows = Laravel\Converse\Models\Message::query()->orderBy('id')->get();
 
@@ -173,9 +157,9 @@ it('answers a message only once, however often it is sent', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler()->assertAccepted();
+    postWebTurn('hello', 'helper')->assertAccepted();
 
-    sendToHandler()
+    postWebTurn('hello', 'helper')
         ->assertStatus(409)
         ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'lastSequence' => -1]);
 
@@ -188,8 +172,8 @@ it('answers a new message with a new reply', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    sendToHandler('first');
-    $this->postJson('/converse/helper/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm2', 'role' => 'user', 'content' => 'second']]])->assertAccepted();
+    postWebTurn('first', 'helper');
+    postWebTurn('second', 'helper', 'm2')->assertAccepted();
 
     expect(Laravel\Converse\Models\Message::query()->where('role', 'bot')->pluck('text')->all())->toBe(['Re: first', 'Re: second']);
 });
@@ -199,7 +183,7 @@ it('keeps agent conversations out of the handler transcript', function (): void 
 
     Converse::agent('memory', PersistentMemoryAgent::class)->connection('web');
 
-    $this->postJson('/converse/memory/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']]])->assertAccepted();
+    postWebTurn('hi', 'memory')->assertAccepted();
 
     expect(Laravel\Converse\Models\Message::query()->count())->toBe(0);
 });

@@ -14,8 +14,6 @@ use Laravel\Converse\Thread;
 
 trait InteractsWithWebChat
 {
-    abstract public function threadId(): string;
-
     public function authorize(BotRegistrar $registrar): bool
     {
         $bot = (string) $this->route('bot');
@@ -37,6 +35,11 @@ trait InteractsWithWebChat
     public function connectionName(): string
     {
         return (string) $this->route('connection');
+    }
+
+    public function threadId(): string
+    {
+        return (string) $this->route('thread');
     }
 
     public function participant(): Authenticatable

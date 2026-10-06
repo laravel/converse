@@ -16,10 +16,7 @@ it('streams an agent turn as agent user interaction frames', function (): void {
             ->toResponse(Request::create('/')),
     );
 
-    $frames = collect(explode("\n\n", trim($response->streamedContent())))
-        ->filter(fn (string $frame): bool => str_starts_with($frame, 'data: '))
-        ->map(fn (string $frame): array => json_decode(substr($frame, 6), true, flags: JSON_THROW_ON_ERROR))
-        ->values();
+    $frames = streamFrames($response);
 
     expect($response->headers->get('Content-Type'))->toStartWith('text/event-stream')
         ->and($frames->first())->toMatchArray(['type' => 'RUN_STARTED', 'threadId' => 'thread-1', 'runId' => 'run-1'])

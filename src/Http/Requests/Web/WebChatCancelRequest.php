@@ -11,19 +11,6 @@ class WebChatCancelRequest extends FormRequest
 {
     use InteractsWithWebChat;
 
-    /**
-     * @return array<string, array<int, string>>
-     */
-    public function rules(): array
-    {
-        return [];
-    }
-
-    public function threadId(): string
-    {
-        return (string) $this->route('thread');
-    }
-
     public function runId(): string
     {
         return (string) $this->route('run');

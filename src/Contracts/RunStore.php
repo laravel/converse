@@ -7,7 +7,6 @@ namespace Laravel\Converse\Contracts;
 use Generator;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
-use Laravel\Converse\Exceptions\RunNotFoundException;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 
@@ -21,7 +20,6 @@ interface RunStore
      * @param  list<array<string, mixed>>  $payloads
      *
      * @throws RunNoLongerLiveException
-     * @throws RunNotFoundException
      */
     public function append(string $runId, array $payloads): int;
 

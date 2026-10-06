@@ -13,19 +13,11 @@ use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('slack', 'web');
+
+    $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-function sendAs(int $user, string $text, string $threadId): void
-{
-    test()->actingAs(new GenericUser(['id' => $user]))->post('/converse/support/web', [
-        'threadId' => $threadId,
-        'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]],
-    ]);
-}
-
 it('hands a first visit a fresh conversation', function (): void {
-    $this->actingAs(new GenericUser(['id' => 7]));
-
     $chat = Converse::chat('support');
 
     expect($chat['threadId'])->toMatch('/^[0-9a-f-]{36}$/')
@@ -41,8 +33,8 @@ it('hands a first visit a fresh conversation', function (): void {
 it('hands a returning user their conversation with its transcript', function (): void {
     PersistentMemoryAgent::fake(fn (string $prompt): string => "Re: {$prompt}");
 
-    sendAs(7, 'hi', 'thread-1');
-    sendAs(7, 'again', 'thread-1');
+    postWebTurn('hi');
+    postWebTurn('again');
 
     $chat = Converse::chat('support');
 
@@ -58,11 +50,11 @@ it('hands a returning user their conversation with its transcript', function ():
 it('picks the most recently active conversation', function (): void {
     PersistentMemoryAgent::fake(['One', 'Two', 'Three']);
 
-    sendAs(7, 'first', 'older');
+    postWebTurn('first', threadId: 'older');
     $this->travel(1)->minute();
-    sendAs(7, 'second', 'newer');
+    postWebTurn('second', threadId: 'newer');
     $this->travel(1)->minute();
-    sendAs(7, 'back again', 'older');
+    postWebTurn('back again', threadId: 'older');
 
     expect(Converse::chat('support')['threadId'])->toBe('older');
 });
@@ -71,10 +63,7 @@ it('finds the conversation of an agent resolved from the message', function (): 
     Converse::agent('resolved', fn (Message $message): PersistentMemoryAgent => new PersistentMemoryAgent)->connection('web');
     PersistentMemoryAgent::fake(['Hello!']);
 
-    $this->actingAs(new GenericUser(['id' => 7]))->post('/converse/resolved/web', [
-        'threadId' => 'thread-1',
-        'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'hi']],
-    ])->assertAccepted();
+    postWebTurn('hi', 'resolved')->assertAccepted();
 
     expect(Converse::chat('resolved')['threadId'])->toBe('thread-1');
 });
@@ -82,7 +71,7 @@ it('finds the conversation of an agent resolved from the message', function (): 
 it('starts a new conversation when asked', function (): void {
     PersistentMemoryAgent::fake(['Hello!']);
 
-    sendAs(7, 'hi', 'thread-1');
+    postWebTurn('hi');
 
     $chat = Converse::chat('support', new: true);
 
@@ -93,7 +82,7 @@ it('starts a new conversation when asked', function (): void {
 it("never hands one user another user's conversation", function (): void {
     PersistentMemoryAgent::fake(['Secret answer']);
 
-    sendAs(7, 'secret', 'thread-1');
+    postWebTurn('secret');
 
     $this->actingAs(new GenericUser(['id' => 8]));
 
@@ -110,33 +99,29 @@ it('uses the named web connection', function (): void {
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('admin');
 
-    $this->actingAs(new GenericUser(['id' => 7]));
-
     expect(Converse::chat('support', connection: 'admin')['endpoint'])->toBe('/converse/support/admin');
 });
 
 it('requires a signed in user', function (): void {
+    $this->app['auth']->forgetGuards();
+
     Converse::chat('support');
 })->throws(AuthenticationException::class);
 
 it('requires the bot to have a web connection', function (): void {
     Converse::agent('slack-only', PersistentMemoryAgent::class)->connection('slack');
 
-    $this->actingAs(new GenericUser(['id' => 7]));
-
     Converse::chat('slack-only');
 })->throws(InvalidBotException::class, 'Bot [slack-only] has no web connection.');
 
 it('refuses a named connection that is not a web connection', function (): void {
-    $this->actingAs(new GenericUser(['id' => 7]));
-
     Converse::chat('support', connection: 'slack');
 })->throws(InvalidBotException::class, 'Bot [support] has no web connection named [slack].');
 
 it('reads the transcript from a conversation store that cannot page', function (): void {
     PersistentMemoryAgent::fake(fn (string $prompt): string => "Re: {$prompt}");
 
-    sendAs(7, 'hi', 'thread-1');
+    postWebTurn('hi');
 
     $store = app(ConversationStore::class);
     app()->instance(ConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
@@ -145,8 +130,6 @@ it('reads the transcript from a conversation store that cannot page', function (
 });
 
 it('hands a first visit an empty transcript when the conversation store cannot page', function (): void {
-    $this->actingAs(new GenericUser(['id' => 7]));
-
     app()->instance(ConversationStore::class, new RecordedPromptConversationStore(app(ConversationStore::class), 'unused', 'unused', 'unused'));
 
     expect(Converse::chat('support'))->toMatchArray(['messages' => [], 'interrupts' => []]);

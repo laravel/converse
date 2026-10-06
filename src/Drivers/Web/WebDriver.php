@@ -109,20 +109,10 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
         );
     }
 
-    /**
-     * @internal
-     *
-     * @return array{string, string|int}
-     */
-    public function participant(Authenticatable $user): array
-    {
-        return [Conversation::participantType($user), Conversation::participantKey($user)];
-    }
-
     /** @internal */
     public function thread(Authenticatable $user, ?string $conversation, string $bot): Thread
     {
-        return new Thread($this->connection(), implode(':', $this->participant($user)), $conversation, directMessage: true, bot: $bot);
+        return new Thread($this->connection(), Conversation::participantType($user).':'.Conversation::participantKey($user), $conversation, directMessage: true, bot: $bot);
     }
 
     protected function message(Thread $thread, string $text, Authenticatable $user, ?string $messageId): Message

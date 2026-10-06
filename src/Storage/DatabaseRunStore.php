@@ -16,8 +16,8 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Enums\ThreadType;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
-use Laravel\Converse\Exceptions\RunNotFoundException;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
@@ -146,38 +146,22 @@ class DatabaseRunStore implements RunStore
 
     public function liveRun(Thread $thread): ?RunState
     {
-        $threadRow = $this->threadQuery($thread)->first();
+        return $this->stateForThread($thread, function (int $threadId): ?Run {
+            $this->expireStaleRuns($threadId);
 
-        if (! $threadRow instanceof ThreadModel) {
-            return null;
-        }
-
-        $this->expireStaleRuns($threadRow->id);
-
-        return $this->state($this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadRow->id))->first());
+            return $this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadId))->first();
+        });
     }
 
     public function findRun(Thread $thread, string $runId): ?RunState
     {
-        $threadRow = $this->threadQuery($thread)->first();
-
-        if (! $threadRow instanceof ThreadModel) {
-            return null;
-        }
-
-        return $this->state($this->newRunQuery()->whereKey($runId)->where('thread_id', $threadRow->id)->first());
+        return $this->stateForThread($thread, fn (int $threadId): ?Run => $this->newRunQuery()->whereKey($runId)->where('thread_id', $threadId)->first());
     }
 
     public function lastInterruptedRun(Thread $thread): ?RunState
     {
-        $threadRow = $this->threadQuery($thread)->first();
-
-        if (! $threadRow instanceof ThreadModel) {
-            return null;
-        }
-
-        return $this->state($this->newRunQuery()
-            ->where('thread_id', $threadRow->id)
+        return $this->stateForThread($thread, fn (int $threadId): ?Run => $this->newRunQuery()
+            ->where('thread_id', $threadId)
             ->whereIn('status', [RunStatus::Cancelled, RunStatus::Failed])
             ->whereHas('events')
             ->orderByDesc('id')
@@ -250,12 +234,11 @@ class DatabaseRunStore implements RunStore
      * @return TResult
      *
      * @throws RunNoLongerLiveException
-     * @throws RunNotFoundException
      */
     protected function withLiveRun(string $runId, Closure $callback): mixed
     {
         return $this->newRunQuery()->getConnection()->transaction(function () use ($runId, $callback): mixed {
-            $run = $this->newRunQuery()->lockForUpdate()->find($runId) ?? throw RunNotFoundException::forRun($runId);
+            $run = $this->newRunQuery()->lockForUpdate()->find($runId) ?? throw new ConverseException("Run [{$runId}] does not exist.");
 
             $this->assertLive($run);
 
@@ -323,6 +306,20 @@ class DatabaseRunStore implements RunStore
         );
     }
 
+    /**
+     * @param  Closure(int): ?Run  $query
+     */
+    protected function stateForThread(Thread $thread, Closure $query): ?RunState
+    {
+        $threadRow = $this->threadQuery($thread)->first();
+
+        if (! $threadRow instanceof ThreadModel) {
+            return null;
+        }
+
+        return $this->state($query($threadRow->id));
+    }
+
     protected function state(?Run $run): ?RunState
     {
         if (! $run instanceof Run) {
@@ -334,7 +331,7 @@ class DatabaseRunStore implements RunStore
 
     protected function find(string $runId): Run
     {
-        return $this->newRunQuery()->find($runId) ?? throw RunNotFoundException::forRun($runId);
+        return $this->newRunQuery()->find($runId) ?? throw new ConverseException("Run [{$runId}] does not exist.");
     }
 
     protected function expireStaleRuns(int $threadId): void

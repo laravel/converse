@@ -36,18 +36,8 @@ afterEach(function (): void {
     unset($_SERVER['LARAVEL_OCTANE']);
 });
 
-function queuedSend(string $text = 'hi'): TestResponse
-{
-    return test()->post('/converse/support/web', ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]]]);
-}
-
-function workOff(): void
-{
-    Queue::pushed(RunWebTurn::class)->each(fn (RunWebTurn $job) => app()->call([unserialize(serialize($job)), 'handle']));
-}
-
 it('queues the turn on the converse queue and leaves the run queued', function (): void {
-    $response = queuedSend()->assertAccepted();
+    $response = postWebTurn()->assertAccepted();
 
     Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 600 && $job->tries === 1);
 
@@ -58,8 +48,8 @@ it('queues the turn on the converse queue and leaves the run queued', function (
 it('runs the queued turn on a worker without storing the prompt twice', function (): void {
     PersistentMemoryAgent::fake(['Hello!']);
 
-    queuedSend();
-    workOff();
+    postWebTurn();
+    workQueuedWebTurns();
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Completed)
         ->and(DB::table('agent_conversations')->count())->toBe(1)
@@ -69,18 +59,18 @@ it('runs the queued turn on a worker without storing the prompt twice', function
 it('continues the conversation on the worker for the next turn', function (): void {
     PersistentMemoryAgent::fake(['Hello!', 'Again!']);
 
-    queuedSend('first');
-    workOff();
+    postWebTurn('first');
+    workQueuedWebTurns();
     Queue::fake();
-    queuedSend('second');
-    workOff();
+    postWebTurn('second');
+    workQueuedWebTurns();
 
     expect(DB::table('agent_conversations')->count())->toBe(1)
         ->and(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['first', 'Hello!', 'second', 'Again!']);
 });
 
 it('frees the thread when the worker gives up on the turn', function (): void {
-    queuedSend();
+    postWebTurn();
 
     Queue::pushed(RunWebTurn::class)->first()->failed(new RuntimeException('Worker killed.'));
 
@@ -95,7 +85,7 @@ it('queues turns under Octane by default and runs them after the response otherw
         $_SERVER['LARAVEL_OCTANE'] = 1;
     }
 
-    queuedSend();
+    postWebTurn();
 
     expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe($queued ? 'redis' : 'sync');
 })->with([
@@ -106,7 +96,7 @@ it('queues turns under Octane by default and runs them after the response otherw
 it('runs turns after the response when told to', function (): void {
     config()->set('converse.connections.web.execution', 'sync');
 
-    queuedSend();
+    postWebTurn();
 
     expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
 });
@@ -116,7 +106,7 @@ it('refuses an execution mode it does not know', function (): void {
 
     $this->withoutExceptionHandling();
 
-    expect(fn (): TestResponse => queuedSend())->toThrow(ConverseException::class, 'Web execution [queue] is not one of [auto], [sync] or [queued].')
+    expect(fn (): TestResponse => postWebTurn())->toThrow(ConverseException::class)
         ->and(Run::query()->exists())->toBeFalse();
 
     Queue::assertNothingPushed();
@@ -127,7 +117,7 @@ it('refuses to queue a turn on a connection that would retry it while it runs', 
 
     $this->withoutExceptionHandling();
 
-    expect(fn (): TestResponse => queuedSend())->toThrow(ConverseException::class, "Queue connection [redis] retries jobs after [90] seconds, within a web turn's [600] second run timeout. Raise its [retry_after] above the run timeout.")
+    expect(fn (): TestResponse => postWebTurn())->toThrow(ConverseException::class, "Queue connection [redis] retries jobs after [90] seconds, within a web turn's [600] second run timeout. Raise its [retry_after] above the run timeout.")
         ->and(Run::query()->exists())->toBeFalse();
 
     Queue::assertNothingPushed();

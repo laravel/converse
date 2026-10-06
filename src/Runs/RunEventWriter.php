@@ -76,26 +76,16 @@ class RunEventWriter
      */
     public function fail(array $events): void
     {
+        $events = $this->ended ? [] : $events;
+
         try {
-            $this->writeUnlessEnded($events);
+            foreach ($events as $event) {
+                $this->write($event);
+            }
 
             $this->flush();
         } catch (RunNoLongerLiveException) {
             //
-        }
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $events
-     */
-    protected function writeUnlessEnded(array $events): void
-    {
-        if ($this->ended) {
-            return;
-        }
-
-        foreach ($events as $event) {
-            $this->write($event);
         }
     }
 
