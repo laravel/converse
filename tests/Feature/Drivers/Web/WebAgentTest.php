@@ -52,12 +52,12 @@ function sendWebAgentTurn(string $bot = 'support'): void
     test()->postJson("/converse/{$bot}/web", ['threadId' => 'thread-1', 'messages' => [['id' => 'm1', 'role' => 'user', 'content' => 'Hi there']]])->assertAccepted();
 }
 
-it('gives a web agent the default toolset without the tools the web cannot use', function (): void {
+it('gives a web agent the default toolset', function (): void {
     Converse::agent('support', ToolAgent::class)->connection('web');
 
     sendWebAgentTurn();
 
-    expect(ToolAgent::$resolved)->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'Subscribe', 'Unsubscribe']);
+    expect(ToolAgent::$resolved)->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment', 'AddReaction', 'RemoveReaction', 'Subscribe', 'Unsubscribe']);
 });
 
 it('leaves out the tools a web agent bot excludes', function (): void {
@@ -189,16 +189,22 @@ it('hands approval decisions to the agent even when a handler takes direct messa
     expect($turn)->toBeInstanceOf(AgentTurn::class);
 });
 
-it('refuses to bind an agent class that forgets its conversation to a web connection', function (): void {
+it('refuses an agent class that forgets its conversation on its first web turn', function (): void {
     Converse::agent('support', SupportAgent::class)->connection('slack', 'web');
+
+    $this->withoutExceptionHandling();
+
+    sendWebAgentTurn();
 })->throws(InvalidBotException::class, 'Bot [support] cannot bind agent ['.SupportAgent::class.'] to a web connection.');
 
-it('binds an agent that remembers through the trait alone', function (): void {
-    expect(Converse::agent('support', TraitMemoryAgent::class)->connection('web')->hasConnection('web'))->toBeTrue();
-});
+it('answers a web turn with an agent that remembers through the trait alone', function (): void {
+    TraitMemoryAgent::fake(['Hello!']);
 
-it('lets an agent that forgets its conversation run on other connections', function (): void {
-    expect(Converse::agent('support', SupportAgent::class)->connection('slack')->hasConnection('slack'))->toBeTrue();
+    Converse::agent('support', TraitMemoryAgent::class)->connection('web');
+
+    sendWebAgentTurn();
+
+    TraitMemoryAgent::assertPrompted('Hi there');
 });
 
 it('refuses a resolved agent that forgets its conversation on its first web turn', function (): void {

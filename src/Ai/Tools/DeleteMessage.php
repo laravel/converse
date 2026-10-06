@@ -11,11 +11,10 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class DeleteMessage implements Approvable, RequiresCapability, Tool
+class DeleteMessage implements Approvable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -25,19 +24,14 @@ class DeleteMessage implements Approvable, RequiresCapability, Tool
         return 'Delete a message this bot posted in the active thread. Deletion cannot be undone, and messages from other users cannot be deleted.';
     }
 
-    public function capability(): Capability
-    {
-        return Capability::DeleteMessage;
-    }
-
     public function handle(Request $request): string
     {
         $request->validate(['message_id' => ['required', 'string', 'max:255']]);
 
         $thread = $this->thread();
 
-        if (! $thread->supports($this->capability())) {
-            return $this->unsupported($this->capability());
+        if (! $thread->supports(Capability::DeleteMessage)) {
+            return $this->unsupported(Capability::DeleteMessage);
         }
 
         $messageId = $request->string('message_id')->value();

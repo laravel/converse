@@ -23,8 +23,6 @@ use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
-use Laravel\Converse\Contracts\RequiresCapability;
-use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
 /**
@@ -82,21 +80,15 @@ class Toolset extends Collection
      */
     public static function from(array $tools): static
     {
-        $thread = Container::getInstance()->make(ThreadContext::class)->thread();
-
-        if (! $thread instanceof Thread) {
+        if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
             return new static;
         }
 
-        return new static(array_map(static fn (string $tool): Tool => new $tool, $tools))
-            ->filter(static fn (Tool $tool): bool => static::usableIn($tool, $thread))
-            ->map(static fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool)
-            ->values();
-    }
+        return new static(array_map(static function (string $tool): Tool {
+            $tool = new $tool;
 
-    protected static function usableIn(Tool $tool, Thread $thread): bool
-    {
-        return ! $tool instanceof RequiresCapability || $thread->supports($tool->capability());
+            return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;
+        }, $tools));
     }
 
     public function cards(): static

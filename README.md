@@ -72,7 +72,7 @@ If your application uses Vue or React, the `converse:install` command does all o
 php artisan converse:install
 ```
 
-An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` when you bind an agent that does not remember its conversations.
+An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
 A handler bot on a web connection sees the signed in user as `$message->user()`, which carries only the auth identifier by default. To hand your handlers a name, implement the `ProvidesConverseUser` contract on your user model:
 

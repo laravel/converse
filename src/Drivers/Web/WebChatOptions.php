@@ -4,18 +4,17 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Illuminate\Support\Arr;
-use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
 {
     /**
      * @param  list<string>  $middleware
+     * @param  'auto'|'sync'|'queued'  $execution
      */
     public function __construct(
         protected array $middleware = ['web', 'auth'],
-        protected WebExecution $execution = WebExecution::Auto,
+        protected string $execution = 'auto',
         protected int $runTimeoutSeconds = 600,
         protected int $idleTimeoutSeconds = 30,
         protected int $pollMilliseconds = 100,
@@ -32,24 +31,22 @@ class WebChatOptions
 
         return new static(
             middleware: array_values(array_map(strval(...), $middleware)),
-            execution: static::execution((string) ($config['execution'] ?? $defaults->execution->value)),
+            execution: static::execution((string) ($config['execution'] ?? $defaults->execution)),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? $defaults->runTimeoutSeconds),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? $defaults->idleTimeoutSeconds),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? $defaults->pollMilliseconds),
         );
     }
 
-    protected static function execution(string $execution): WebExecution
+    /**
+     * @return 'auto'|'sync'|'queued'
+     */
+    protected static function execution(string $execution): string
     {
-        $mode = WebExecution::tryFrom($execution);
-
-        if ($mode instanceof WebExecution) {
-            return $mode;
-        }
-
-        $allowed = array_map(fn (WebExecution $mode): string => "[{$mode->value}]", WebExecution::cases());
-
-        throw new ConverseException("Web execution [{$execution}] is not one of ".Arr::join($allowed, ', ', ' or ').'.');
+        return match ($execution) {
+            'auto', 'sync', 'queued' => $execution,
+            default => throw new ConverseException("Web execution [{$execution}] is not one of [auto], [sync] or [queued]."),
+        };
     }
 
     /**
@@ -78,9 +75,9 @@ class WebChatOptions
     public function runsTurnsAfterResponse(): bool
     {
         return match ($this->execution) {
-            WebExecution::Sync => true,
-            WebExecution::Queued => false,
-            WebExecution::Auto => ! isset($_SERVER['LARAVEL_OCTANE']),
+            'sync' => true,
+            'queued' => false,
+            'auto' => ! isset($_SERVER['LARAVEL_OCTANE']),
         };
     }
 

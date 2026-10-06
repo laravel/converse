@@ -11,11 +11,10 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class RemoveReaction implements Approvable, RequiresCapability, Tool
+class RemoveReaction implements Approvable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -23,11 +22,6 @@ class RemoveReaction implements Approvable, RequiresCapability, Tool
     public function description(): string
     {
         return 'Remove a reaction this bot previously added to a message in the active thread.';
-    }
-
-    public function capability(): Capability
-    {
-        return Capability::RemoveReaction;
     }
 
     public function handle(Request $request): string
@@ -39,8 +33,8 @@ class RemoveReaction implements Approvable, RequiresCapability, Tool
 
         $thread = $this->thread();
 
-        if (! $thread->supports($this->capability())) {
-            return $this->unsupported($this->capability());
+        if (! $thread->supports(Capability::RemoveReaction)) {
+            return $this->unsupported(Capability::RemoveReaction);
         }
 
         $thread->removeReaction($request->string('message_id')->value(), $request->string('emoji')->value());

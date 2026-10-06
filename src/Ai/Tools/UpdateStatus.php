@@ -9,11 +9,10 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class UpdateStatus implements RequiresCapability, Tool
+class UpdateStatus implements Tool
 {
     use InteractsWithAgentContext;
 
@@ -22,19 +21,14 @@ class UpdateStatus implements RequiresCapability, Tool
         return 'Show a typing indicator in the active thread. Converse already keeps the indicator alive for the whole run, so use this only to describe the current step.';
     }
 
-    public function capability(): Capability
-    {
-        return Capability::UpdateStatus;
-    }
-
     public function handle(Request $request): string
     {
         $request->validate(['status' => ['nullable', 'string', 'max:100']]);
 
         $thread = $this->thread();
 
-        if (! $thread->supports($this->capability())) {
-            return $this->unsupported($this->capability());
+        if (! $thread->supports(Capability::UpdateStatus)) {
+            return $this->unsupported(Capability::UpdateStatus);
         }
 
         $status = $request->string('status')->value();

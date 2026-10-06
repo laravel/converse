@@ -5,14 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse;
 
 use Closure;
-use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
-use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\Toolset;
-use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Scheduling\Schedule;
@@ -49,36 +46,6 @@ class AgentBot extends Bot
     public function agentResolver(): string|Closure
     {
         return $this->agent;
-    }
-
-    /**
-     * @param  array<string, mixed>  $parameters
-     */
-    public function resolveAgent(array $parameters = []): Agent
-    {
-        $container = Container::getInstance();
-
-        $agent = $this->agent instanceof Closure
-            ? $container->call($this->agent, $parameters)
-            : $container->make($this->agent);
-
-        if (! $agent instanceof Agent) {
-            throw new AgentException("Bot [{$this->name}] did not resolve a Laravel AI agent.");
-        }
-
-        return $agent;
-    }
-
-    /**
-     * @param  string|array<int, string>  $connections
-     */
-    public function connection(string|array $connections, string ...$additionalConnections): static
-    {
-        parent::connection($connections, ...$additionalConnections);
-
-        $this->ensureAgentRemembersOnWeb();
-
-        return $this;
     }
 
     /**
@@ -141,19 +108,6 @@ class AgentBot extends Bot
         $this->withoutTools = array_values(array_unique([...$this->withoutTools, ...$tools]));
 
         return $this;
-    }
-
-    protected function ensureAgentRemembersOnWeb(): void
-    {
-        if (! is_string($this->agent)) {
-            return;
-        }
-
-        if (! $this->getConnections()->contains(WebDriver::isWebConnection(...))) {
-            return;
-        }
-
-        AgentResolver::assertRemembersOnWeb($this->name, $this->agent);
     }
 
     protected function defaultScheduleName(): string

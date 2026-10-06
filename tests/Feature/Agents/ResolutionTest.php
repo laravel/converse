@@ -80,16 +80,3 @@ it('throws when the resolver hands back something that is not an agent', functio
         new DateTimeImmutable,
     )->withDirectMessage());
 })->throws(AgentException::class, 'did not resolve a Laravel AI agent');
-
-it('exposes how the bot resolves its agent', function (): void {
-    $resolver = fn (): SupportAgent => new SupportAgent;
-
-    expect(Converse::agent('support', $resolver)->agentResolver())->toBe($resolver)
-        ->and(Converse::agent('docs', SupportAgent::class)->agentResolver())->toBe(SupportAgent::class);
-});
-
-it('resolves the agent with the parameters it is given', function (): void {
-    $bot = Converse::agent('support', fn (string $tenant): SupportAgent => $tenant === 'acme' ? new SupportAgent : throw new RuntimeException('Wrong tenant.'));
-
-    expect($bot->resolveAgent(['tenant' => 'acme']))->toBeInstanceOf(SupportAgent::class);
-});

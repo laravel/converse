@@ -11,11 +11,10 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Contracts\RequiresCapability;
 use Laravel\Converse\Enums\Capability;
 
 #[Strict]
-class AddReaction implements Approvable, RequiresCapability, Tool
+class AddReaction implements Approvable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -23,11 +22,6 @@ class AddReaction implements Approvable, RequiresCapability, Tool
     public function description(): string
     {
         return 'Add an emoji reaction to a message in the active thread.';
-    }
-
-    public function capability(): Capability
-    {
-        return Capability::AddReaction;
     }
 
     public function handle(Request $request): string
@@ -39,8 +33,8 @@ class AddReaction implements Approvable, RequiresCapability, Tool
 
         $thread = $this->thread();
 
-        if (! $thread->supports($this->capability())) {
-            return $this->unsupported($this->capability());
+        if (! $thread->supports(Capability::AddReaction)) {
+            return $this->unsupported(Capability::AddReaction);
         }
 
         $thread->addReaction($request->string('message_id')->value(), $request->string('emoji')->value());
