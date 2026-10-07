@@ -15,7 +15,6 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
-use Laravel\Converse\Contracts\ProvidesConverseUser;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Markdown;
@@ -128,11 +127,18 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
 
     protected function user(Authenticatable $user): User
     {
-        if ($user instanceof ProvidesConverseUser) {
+        if (method_exists($user, 'toConverseUser')) {
             return $user->toConverseUser();
         }
 
-        return new User((string) $user->getAuthIdentifier());
+        return new User(id: (string) $user->getAuthIdentifier(), name: $this->userName($user));
+    }
+
+    protected function userName(Authenticatable $user): ?string
+    {
+        $name = data_get($user, 'name');
+
+        return is_string($name) ? $name : null;
     }
 
     protected function isCommand(string $text): bool

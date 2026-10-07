@@ -21,7 +21,7 @@ it('answers on web with the bot make:bot generates', function (): void {
 
     postWebTurn('hello')->assertAccepted();
 
-    expect(runTextDeltas())->toBe(['hello', 'Hello, there!'])
+    expect(runTextDeltas())->toBe(['hello', 'Hello, Pascal!'])
         ->and(ThreadModel::query()->sole()->subscribed_at)->toBeNull();
 });
 

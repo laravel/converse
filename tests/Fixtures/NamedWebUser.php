@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse\Tests\Fixtures;
 
 use Illuminate\Auth\GenericUser;
-use Laravel\Converse\Contracts\ProvidesConverseUser;
 use Laravel\Converse\User;
 
-class NamedWebUser extends GenericUser implements ProvidesConverseUser
+class NamedWebUser extends GenericUser
 {
     public function toConverseUser(): User
     {

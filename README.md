@@ -74,18 +74,14 @@ php artisan converse:install
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
-A handler bot on a web connection sees the signed in user as `$message->user()`, which carries only the auth identifier by default. To hand your handlers a name, implement the `ProvidesConverseUser` contract on your user model:
+A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. To hand your handlers something else, add a `toConverseUser` method to your user model:
 
 ```php
-use Laravel\Converse\Contracts\ProvidesConverseUser;
 use Laravel\Converse\User as ConverseUser;
 
-class User extends Authenticatable implements ProvidesConverseUser
+public function toConverseUser(): ConverseUser
 {
-    public function toConverseUser(): ConverseUser
-    {
-        return new ConverseUser(id: (string) $this->getKey(), name: $this->name);
-    }
+    return new ConverseUser(id: (string) $this->getKey(), name: $this->name, username: $this->username);
 }
 ```
 

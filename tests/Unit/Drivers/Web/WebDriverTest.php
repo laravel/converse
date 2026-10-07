@@ -26,7 +26,7 @@ it('cannot send outside a browser turn', function (): void {
     Converse::connection('web')->sendMessage(threadId('web'), 'Hi');
 })->throws(DriverException::class, 'Connection [web] only answers inside a browser turn.');
 
-it('names the web user through the contract the authenticatable provides', function (): void {
+it('names the web user the way the authenticatable converts itself', function (): void {
     $bot = Converse::bot('helper', CommandsOnlyBot::class)->connection('web');
     $thread = new Thread('web', 'user:7', directMessage: true, bot: 'helper');
 
@@ -37,14 +37,17 @@ it('names the web user through the contract the authenticatable provides', funct
         ->and($command->user()->toArray())->toMatchArray(['id' => 'user-7', 'name' => 'Test User', 'username' => 'test']);
 });
 
-it('falls back to the auth identifier for a user with no contract', function (): void {
+it('names the web user by the auth identifier and its name attribute', function (array $attributes, ?string $name): void {
     $bot = Converse::bot('helper', CommandsOnlyBot::class)->connection('web');
     $thread = new Thread('web', 'user:7', directMessage: true, bot: 'helper');
 
-    $message = Converse::connection('web')->event($bot, $thread, agentChatInput('hello'), new GenericUser(['id' => 7]), 'm1');
+    $message = Converse::connection('web')->event($bot, $thread, agentChatInput('hello'), new GenericUser($attributes), 'm1');
 
-    expect($message->user()->toArray())->toMatchArray(['id' => '7', 'name' => null, 'username' => null]);
-});
+    expect($message->user()->toArray())->toMatchArray(['id' => '7', 'name' => $name, 'username' => null]);
+})->with([
+    'with a name' => [['id' => 7, 'name' => 'Taylor'], 'Taylor'],
+    'without a name' => [['id' => 7], null],
+]);
 
 class CommandsOnlyBot implements HandlesCommands
 {
