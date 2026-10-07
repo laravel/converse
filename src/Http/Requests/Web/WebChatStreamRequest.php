@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Requests\Web;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
 class WebChatStreamRequest extends FormRequest
@@ -17,7 +18,7 @@ class WebChatStreamRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'run' => ['nullable', 'string', 'max:64'],
+            'run' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
             'after' => ['nullable', 'integer'],
             'follow' => ['nullable', 'boolean'],
         ];

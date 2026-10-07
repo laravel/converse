@@ -148,6 +148,10 @@ it('refuses a cursor that is not a number', function (): void {
     $this->getJson('/converse/support/web/thread-1/stream?after=abc')->assertUnprocessable()->assertJsonValidationErrors('after');
 });
 
+it('refuses a run id in the wrong shape', function (string $run): void {
+    $this->getJson('/converse/support/web/thread-1/stream?run='.rawurlencode($run))->assertUnprocessable()->assertJsonValidationErrors('run');
+})->with(['internal form' => 'user:7', 'too long' => str_repeat('a', 65)]);
+
 it('never streams a thread id in the internal form', function (): void {
     $this->get('/converse/support/web/'.rawurlencode('user:7').'/stream')->assertNotFound();
 });
