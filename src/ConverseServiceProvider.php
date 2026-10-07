@@ -81,19 +81,11 @@ class ConverseServiceProvider extends ServiceProvider
             return;
         }
 
-        $webConnections = WebDriver::connections();
-
-        foreach ($webConnections as $name => $config) {
+        foreach (WebDriver::connections() as $name => $config) {
             $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
         }
 
-        $webhook = Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
-
-        if ($webConnections !== []) {
-            $names = implode('|', array_map(fn (string $name): string => preg_quote($name, '#'), array_keys($webConnections)));
-
-            $webhook->where('connection', "(?!(?:{$names})$)[^/]+");
-        }
+        Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
     }
 
     /**

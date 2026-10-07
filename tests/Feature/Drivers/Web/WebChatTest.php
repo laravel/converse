@@ -146,15 +146,6 @@ it('registers a send route for every web connection ahead of the webhook', funct
         ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([PrefersJsonResponses::class, 'web', 'auth']);
 });
 
-it('leaves the webhook route unconstrained without web connections', function (): void {
-    config()->set('converse.connections.web');
-
-    reregisterWebRoutes();
-
-    expect(Route::getRoutes()->getByName('converse.webhook')->wheres)->toBeEmpty()
-        ->and(Route::getRoutes()->getByName('converse.web.send'))->toBeNull();
-});
-
 it("remembers the conversation on the signed in user's thread", function (): void {
     PersistentMemoryAgent::fake(['First', 'Second']);
 
