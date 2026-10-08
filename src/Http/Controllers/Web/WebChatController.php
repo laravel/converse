@@ -97,9 +97,15 @@ class WebChatController
             return true;
         }
 
-        $decided = collect(array_keys($decisions->all()))->reject(fn (string $id): bool => $id === '*');
+        $ids = collect(array_keys($decisions->all()));
+        $decided = $ids->reject(fn (string $id): bool => $id === '*');
+        $pendingIds = collect($pending)->pluck('id');
 
-        return $decided->isNotEmpty() && $decided->diff(collect($pending)->pluck('id'))->isEmpty();
+        if ($decided->isEmpty() || $decided->diff($pendingIds)->isNotEmpty()) {
+            return false;
+        }
+
+        return $ids->contains('*') || $pendingIds->diff($decided)->isEmpty();
     }
 
     protected function start(WebChatRequest $request, Message|Command $event, WebChatOptions $options): int

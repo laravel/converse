@@ -184,13 +184,16 @@ it('hands approval decisions to the agent even when a handler takes direct messa
     expect($turn)->toBeInstanceOf(AgentTurn::class);
 });
 
-it('refuses an agent class that forgets its conversation on its first web turn', function (): void {
-    Converse::agent('support', SupportAgent::class)->connection('slack', 'web');
+it('refuses an agent that forgets its conversation on its first web turn', function (Closure|string $agent): void {
+    Converse::agent('support', $agent)->connection('slack', 'web');
 
     $this->withoutExceptionHandling();
 
     postWebTurn()->assertAccepted();
-})->throws(InvalidBotException::class, 'Bot [support] cannot bind agent ['.SupportAgent::class.'] to a web connection.');
+})->with([
+    'class' => SupportAgent::class,
+    'resolver' => fn (): Closure => fn (): SupportAgent => new SupportAgent,
+])->throws(InvalidBotException::class, 'Bot [support] cannot bind agent ['.SupportAgent::class.'] to a web connection.');
 
 it('answers a web turn with an agent that remembers through the trait alone', function (): void {
     TraitMemoryAgent::fake(['Hello!']);
@@ -201,14 +204,6 @@ it('answers a web turn with an agent that remembers through the trait alone', fu
 
     TraitMemoryAgent::assertPrompted('Hi there');
 });
-
-it('refuses a resolved agent that forgets its conversation on its first web turn', function (): void {
-    Converse::agent('support', fn (): SupportAgent => new SupportAgent)->connection('web');
-
-    $this->withoutExceptionHandling();
-
-    postWebTurn()->assertAccepted();
-})->throws(InvalidBotException::class, 'Bot [support] cannot bind agent ['.SupportAgent::class.'] to a web connection.');
 
 it('builds the chat payload while Converse is faked', function (): void {
     Converse::fake();

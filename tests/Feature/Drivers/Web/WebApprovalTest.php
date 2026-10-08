@@ -49,6 +49,29 @@ function pausedOn(array $pending): void
     });
 }
 
+function storePausedToolCall(): void
+{
+    DB::table('agent_conversation_messages')->insert([
+        'id' => (string) Str::uuid7(),
+        'conversation_id' => DB::table('agent_conversations')->value('id'),
+        'agent' => WebApprovalAgent::class,
+        'role' => 'assistant',
+        'content' => '',
+        'attachments' => '[]',
+        'steps' => json_encode([['content' => '', 'tool_calls' => [[
+            'id' => 'tool-1',
+            'name' => 'deleteDeployment',
+            'arguments' => ['deployment' => 'production'],
+            'approval_reason' => 'Deletes the production deployment.',
+        ]]]]),
+        'usage' => '{}',
+        'meta' => '{}',
+        'status' => 'paused',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+}
+
 function decide(string $interruptId, bool $approved = true, string $bot = 'support'): TestResponse
 {
     return test()->postJson("/converse/{$bot}/web", [
@@ -86,30 +109,13 @@ it('refuses a decision the conversation is not paused on', function (array $pend
     'already decided' => [[], 'tool-1'],
     'unknown tool call' => [['tool-1'], 'tool-9'],
     'wildcard only' => [['tool-1'], '*'],
+    'partial decision' => [['tool-1', 'tool-2'], 'tool-1'],
 ]);
 
 it('hands a mismatched decision the approvals still pending', function (): void {
     postWebTurn('delete it')->assertAccepted();
 
-    DB::table('agent_conversation_messages')->insert([
-        'id' => (string) Str::uuid7(),
-        'conversation_id' => DB::table('agent_conversations')->value('id'),
-        'agent' => WebApprovalAgent::class,
-        'role' => 'assistant',
-        'content' => '',
-        'attachments' => '[]',
-        'steps' => json_encode([['content' => '', 'tool_calls' => [[
-            'id' => 'tool-1',
-            'name' => 'deleteDeployment',
-            'arguments' => ['deployment' => 'production'],
-            'approval_reason' => 'Deletes the production deployment.',
-        ]]]]),
-        'usage' => '{}',
-        'meta' => '{}',
-        'status' => 'paused',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
+    storePausedToolCall();
 
     decide('tool-9')
         ->assertStatus(409)
@@ -123,6 +129,17 @@ it('hands a mismatched decision the approvals still pending', function (): void 
                 'reason' => 'Deletes the production deployment.',
             ]],
         ]);
+});
+
+it('hands a reloaded chat the approvals it is paused on', function (): void {
+    postWebTurn('delete it')->assertAccepted();
+    storePausedToolCall();
+
+    $frames = streamFrames($this->get('/converse/support/web/thread-1/stream'));
+
+    expect($frames->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
+        ->and($frames->last()['outcome']['type'])->toBe('interrupt')
+        ->and($frames->last()['outcome']['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'reason' => 'approval_required', 'toolCallId' => 'tool-1']);
 });
 
 it('tells a decision sent while the resumed turn still runs to rejoin it', function (): void {
