@@ -1,5 +1,5 @@
-import type { CsrfHeaders, JsonEventStreamReader } from './streamReader'
-import type { AgUiEvent, ChatStreamFrame } from './types'
+import type { CsrfHeaders, JsonEventStreamReader, JsonStreamEvent } from './streamReader'
+import type { ChatStreamFrame } from './types'
 
 /**
  * Thrown for a stream request the server refused, carrying the status and the body it answered with.
@@ -72,10 +72,10 @@ export const readJsonEvents: JsonEventStreamReader = async ({
       return false
     }
 
-    let event: AgUiEvent
+    let event: JsonStreamEvent
 
     try {
-      event = JSON.parse(frame.data) as AgUiEvent
+      event = JSON.parse(frame.data) as JsonStreamEvent
     } catch (error) {
       onParseError?.(error as Error, frame.data)
 

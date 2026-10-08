@@ -264,6 +264,25 @@ describe('catching up', () => {
 
     app.unmount()
   })
+
+  it('hands the slot a sync that picks the thread up again from where it read to', async () => {
+    const attached: ChatAttachRequest[] = []
+
+    const { app, slot } = mount({
+      chat: { endpoint: '/chat', threadId: 'conv-1', offset: 3 },
+      connection: attachable(attached),
+    })
+
+    await flush()
+    await slot().sync()
+
+    expect(attached.map((request) => [request.threadId, request.offset])).toEqual([
+      ['conv-1', 3],
+      ['conv-1', 4],
+    ])
+
+    app.unmount()
+  })
 })
 
 describe('the transport options', () => {

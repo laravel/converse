@@ -11,23 +11,23 @@ import {
   resumableConnectionConfig,
   type ResumableConnectionConfig,
 } from '../src/resumableConnection'
-import { resumableReaderFor } from '../src/streamReader'
-import type { AgUiEvent, ChatSession, ChatSource, ChatStreamFrame, ChatStreamPosition } from '../src/types'
+import { resumableReaderFor, type JsonEventStreamRequest } from '../src/streamReader'
+import type { AgUiEvent, ChatSession, ChatSource, ChatStreamPosition } from '../src/types'
 import {
   acceptedResponse,
   csrf,
   emitAt,
   endRead,
+  endReadWith,
   FakeFailure,
   frame,
   isFailure,
   request,
   silentRead,
-  type FakeReader,
 } from './streamDoubles'
 
 /** One read's script, handed the reader's `onEvent`. */
-type ReadScript = (onEvent: (event: unknown, frame: ChatStreamFrame) => void) => void | Promise<void>
+type ReadScript = (onEvent: JsonEventStreamRequest['onEvent']) => void | Promise<void>
 
 /** The connection under test, against the package's routes and whatever the test overrides. */
 function connect(overrides: Partial<ResumableConnectionConfig> = {}) {
@@ -45,7 +45,7 @@ function connect(overrides: Partial<ResumableConnectionConfig> = {}) {
  * going away does.
  */
 function scripted(controller: AbortController, ...scripts: ReadScript[]) {
-  return vi.fn().mockImplementation(async ({ signal, onEvent }: Parameters<FakeReader>[0]) => {
+  return vi.fn().mockImplementation(async ({ signal, onEvent }: JsonEventStreamRequest) => {
     const script = scripts.shift()
 
     if (script === undefined) {
@@ -59,7 +59,7 @@ function scripted(controller: AbortController, ...scripts: ReadScript[]) {
 }
 
 /** Follow the thread through the connection, recording everything it reports. */
-function follow(connection: ReturnType<typeof connect>, controller: AbortController, offset = -1) {
+function follow(connection: ReturnType<typeof connect>, controller: AbortController, offset = 0) {
   const events: AgUiEvent[] = []
   const positions: ChatStreamPosition[] = []
 
@@ -340,8 +340,8 @@ describe('following a thread', () => {
   // A pruned offset is answered with a snapshot, and the interrupts that close it have no position of their own.
   it('hands over the frame that closes a snapshot under the snapshot’s own position', async () => {
     const controller = new AbortController()
-    const snapshot = { type: 'MESSAGES_SNAPSHOT', messages: [] }
-    const closing = { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'snapshot' }
+    const snapshot: AgUiEvent = { type: 'MESSAGES_SNAPSHOT', messages: [] }
+    const closing: AgUiEvent = { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'snapshot' }
     const read = scripted(controller, (onEvent) => {
       emitAt(onEvent, 9, snapshot)
       emitAt(onEvent, 9, closing)
@@ -354,6 +354,23 @@ describe('following a thread', () => {
     await ended
 
     expect(events).toEqual([snapshot, closing])
+  })
+
+  // A thread pruned and started again numbers from 1, below the offset a stale browser still holds.
+  it('restarts from a snapshot behind the offset it followed from, then hands over what follows it', async () => {
+    const controller = new AbortController()
+    const snapshot: AgUiEvent = { type: 'MESSAGES_SNAPSHOT', messages: [] }
+    const read = scripted(controller, (onEvent) => {
+      emitAt(onEvent, 3, snapshot)
+      emitAt(onEvent, 4, content('New'))
+      endRead(onEvent, 4)
+    })
+
+    const { events, ended } = follow(connect({ read }), controller, 12)
+
+    await ended
+
+    expect(events).toEqual([snapshot, content('New')])
   })
 
   it('reconnects a follow of a live run a little later, so tabs whose reads ended together spread out', async () => {
@@ -401,7 +418,7 @@ describe('following a thread', () => {
     ['no body at all', null],
   ])('refuses a sentinel carrying %s', async (_case, sentinel) => {
     const controller = new AbortController()
-    const read = scripted(controller, (onEvent) => onEvent(sentinel, frame(null, 'converse-stream-end', sentinel)))
+    const read = scripted(controller, (onEvent) => endReadWith(onEvent, sentinel))
 
     const { ended } = follow(connect({ read }), controller)
 
@@ -411,7 +428,7 @@ describe('following a thread', () => {
   it('reads the offset out of a sentinel that carries it as a string', async () => {
     const controller = new AbortController()
     const sentinel = { reason: 'up-to-date', offset: '8', live: false }
-    const read = scripted(controller, (onEvent) => onEvent(sentinel, frame(null, 'converse-stream-end', sentinel)))
+    const read = scripted(controller, (onEvent) => endReadWith(onEvent, sentinel))
 
     const { positions, ended } = follow(connect({ read }), controller)
 
@@ -440,9 +457,52 @@ describe('following a thread', () => {
     await ended
 
     expect(urls(read).slice(0, 2)).toEqual([
-      '/chat/agent/conv-1/stream?offset=-1&follow=0',
+      '/chat/agent/conv-1/stream?offset=0&follow=0',
       '/chat/agent/conv-1/stream?offset=1&follow=0',
     ])
+  })
+
+  it('takes a read that dropped after its sentinel as caught up', async () => {
+    const controller = new AbortController()
+    const read = scripted(controller, (onEvent) => {
+      endRead(onEvent, 4)
+
+      throw new TypeError('Failed to fetch')
+    })
+
+    const { positions, ended } = follow(connect({ read }), controller)
+
+    expect(await ended).toBeNull()
+    expect(positions).toEqual([{ offset: 4, live: false }])
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts the budget over after a read that applied a frame before failing transiently', async () => {
+    vi.useFakeTimers()
+
+    const controller = new AbortController()
+    const read = scripted(
+      controller,
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+      (onEvent) => {
+        emitAt(onEvent, 1, content('a'))
+
+        throw new TypeError('Failed to fetch')
+      },
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+      (onEvent) => endRead(onEvent, 1),
+    )
+
+    const { events, ended } = follow(connect({ read, idleAttempts: 1 }), controller)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(await ended).toBeNull()
+    expect(events).toEqual([content('a')])
   })
 
   it('spends the budget on a transport that keeps failing, and reports what it failed with', async () => {
@@ -482,10 +542,10 @@ describe('following a thread', () => {
     const controller = new AbortController()
     const read = scripted(
       controller,
-      (onEvent) => emitAt(onEvent, 0, content('a')),
-      (onEvent) => emitAt(onEvent, 1, content('b')),
-      (onEvent) => emitAt(onEvent, 2, content('c')),
-      (onEvent) => endRead(onEvent, 2),
+      (onEvent) => emitAt(onEvent, 1, content('a')),
+      (onEvent) => emitAt(onEvent, 2, content('b')),
+      (onEvent) => emitAt(onEvent, 3, content('c')),
+      (onEvent) => endRead(onEvent, 3),
     )
 
     const { events, ended } = follow(connect({ read, idleAttempts: 0 }), controller)
@@ -522,7 +582,7 @@ describe('following a thread', () => {
     const read = vi
       .fn()
       .mockRejectedValueOnce(new FakeFailure(503, 'Service unavailable'))
-      .mockImplementationOnce(async ({ onEvent }: Parameters<FakeReader>[0]) => {
+      .mockImplementationOnce(async ({ onEvent }: JsonEventStreamRequest) => {
         endRead(onEvent, 0)
         controller.abort()
       })
@@ -558,13 +618,13 @@ describe('following a thread', () => {
 describe('a throw from the handler', () => {
   it('fails the read rather than retrying it', async () => {
     const failure = new TypeError("Cannot read properties of undefined (reading 'length')")
-    const read = vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
-      emitAt(onEvent, 0, content('Hi'))
+    const read = vi.fn().mockImplementation(async ({ onEvent }: JsonEventStreamRequest) => {
+      emitAt(onEvent, 1, content('Hi'))
     })
 
     const running = connect({ read }).attach?.({
       threadId: 'conv-1',
-      offset: -1,
+      offset: 0,
       signal: new AbortController().signal,
       onEvent: () => {
         throw failure
@@ -577,14 +637,14 @@ describe('a throw from the handler', () => {
 
   it('leaves the offset on the last frame the handler took', async () => {
     const offsets: ChatSession[] = []
-    const read = vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
-      emitAt(onEvent, 0, { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
-      emitAt(onEvent, 1, content('Hi'))
+    const read = vi.fn().mockImplementation(async ({ onEvent }: JsonEventStreamRequest) => {
+      emitAt(onEvent, 1, { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emitAt(onEvent, 2, content('Hi'))
     })
 
     const running = connect({ read, onOffset: (session) => offsets.push(session) }).attach?.({
       threadId: 'conv-1',
-      offset: -1,
+      offset: 0,
       signal: new AbortController().signal,
       onEvent: (event) => {
         if (event.type === 'TEXT_MESSAGE_CONTENT') {
@@ -594,7 +654,29 @@ describe('a throw from the handler', () => {
     })
 
     await expect(running).rejects.toThrow('The handler failed.')
-    expect(offsets).toEqual([{ threadId: 'conv-1', offset: 0 }])
+    expect(offsets).toEqual([{ threadId: 'conv-1', offset: 1 }])
+  })
+
+  it('fails the read where the offset callback throws, rather than reconnecting after every frame', async () => {
+    const failure = new TypeError("Cannot read properties of undefined (reading 'offset')")
+    const read = vi.fn().mockImplementation(async ({ onEvent }: JsonEventStreamRequest) => {
+      emitAt(onEvent, 1, content('Hi'))
+    })
+
+    const running = connect({
+      read,
+      onOffset: () => {
+        throw failure
+      },
+    }).attach?.({
+      threadId: 'conv-1',
+      offset: 0,
+      signal: new AbortController().signal,
+      onEvent: () => {},
+    })
+
+    await expect(running).rejects.toBe(failure)
+    expect(read).toHaveBeenCalledOnce()
   })
 })
 
@@ -857,7 +939,7 @@ describe('the routes a resumable connection is built from', () => {
     await connection
       .attach?.({
         threadId: accepted?.threadId ?? '',
-        offset: accepted?.offset ?? -1,
+        offset: accepted?.offset ?? 0,
         signal: controller.signal,
         onEvent: () => {},
       })

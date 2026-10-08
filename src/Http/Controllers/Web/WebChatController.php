@@ -43,7 +43,7 @@ class WebChatController
         $event = $request->driver()->event($bot, $thread, $request->chat(), $request->participant(), $request->messageId());
 
         if (! $this->answers($request, $event)) {
-            return new JsonResponse(['message' => 'Nothing on this bot answers that message.'], 422, ['Cache-Control' => 'no-store']);
+            return $this->noStore(['message' => 'Nothing on this bot answers that message.'], 422);
         }
 
         $options->assertQueueOutlastsTurn();
@@ -55,7 +55,7 @@ class WebChatController
         }
 
         if ($this->alreadyAnswered($request)) {
-            throw DuplicateMessageException::forMessage($request->messageId())->withThread($request->threadId(), $this->runs->threadSequence($thread));
+            return $this->duplicate($request);
         }
 
         if (! $this->decisionsMatchPendingApprovals($request)) {
@@ -66,13 +66,7 @@ class WebChatController
             return $this->busy($request, $this->runs->liveRun($thread));
         }
 
-        $offset = $this->finishingRunOnFailure($request, fn (): int => $this->start($request, $event, $options));
-
-        return new JsonResponse([
-            'threadId' => $request->threadId(),
-            'runId' => $request->runId(),
-            'offset' => $offset,
-        ], 202, ['Cache-Control' => 'no-store']);
+        return $this->accept($request, $event, $options);
     }
 
     protected function answers(WebChatRequest $request, Message|Command $event): bool
@@ -124,6 +118,21 @@ class WebChatController
         return $ids->contains('*') || $pendingIds->diff($decided)->isEmpty();
     }
 
+    protected function accept(WebChatRequest $request, Message|Command $event, WebChatOptions $options): JsonResponse
+    {
+        try {
+            $offset = $this->finishingRunOnFailure($request, fn (): int => $this->start($request, $event, $options));
+        } catch (DuplicateMessageException) {
+            return $this->duplicate($request);
+        }
+
+        return $this->noStore([
+            'threadId' => $request->threadId(),
+            'runId' => $request->runId(),
+            'offset' => $offset,
+        ], 202);
+    }
+
     protected function start(WebChatRequest $request, Message|Command $event, WebChatOptions $options): int
     {
         $turn = $this->factory->make($request->bot(), $event, $request->thread(), $request->chat(), $request->participant(), $request->runId());
@@ -154,10 +163,6 @@ class WebChatController
     {
         try {
             return $callback();
-        } catch (DuplicateMessageException $exception) {
-            $this->runs->finish($request->runId(), RunStatus::Failed);
-
-            throw $exception->withThread($request->threadId(), $this->runs->threadSequence($request->thread()));
         } catch (Throwable $throwable) {
             $this->runs->finish($request->runId(), RunStatus::Failed);
 
@@ -167,27 +172,38 @@ class WebChatController
 
     protected function approvalMismatch(Thread $thread): JsonResponse
     {
-        return new JsonResponse([
+        return $this->noStore([
             'message' => 'Approval decisions do not match the pending tool calls.',
             'code' => 'approval_mismatch',
             'approvals' => collect($this->transcript->pendingApprovals($thread) ?? [])->toArray(),
-        ], 409, ['Cache-Control' => 'no-store']);
+        ], 409);
+    }
+
+    protected function duplicate(WebChatRequest $request): JsonResponse
+    {
+        return $this->noStore([
+            'message' => 'This message was already sent.',
+            'threadId' => $request->threadId(),
+            'runId' => null,
+            'offset' => $this->runs->lastEventSequence($request->thread()),
+        ], 409);
     }
 
     protected function busy(WebChatRequest $request, ?RunState $live): JsonResponse
     {
-        return new JsonResponse([
+        return $this->noStore([
             'message' => 'This chat thread is already answering.',
             'threadId' => $request->threadId(),
             'runId' => $live?->id(),
-            'offset' => $this->busyOffset($request->thread(), $live),
-        ], 409, ['Cache-Control' => 'no-store']);
+            'offset' => $live?->offset() ?? $this->runs->lastEventSequence($request->thread()),
+        ], 409);
     }
 
-    protected function busyOffset(Thread $thread, ?RunState $live): int
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    protected function noStore(array $payload, int $status): JsonResponse
     {
-        $firstSequence = $live?->firstSequence();
-
-        return $firstSequence === null ? $this->runs->threadSequence($thread) : $firstSequence - 1;
+        return new JsonResponse($payload, $status, ['Cache-Control' => 'no-store']);
     }
 }

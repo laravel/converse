@@ -9,18 +9,17 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Facades\Date;
 use Laravel\Converse\ConverseManager;
 
 /**
  * @property int $id
  * @property int $thread_id
- * @property string|null $run_id
+ * @property string $run_id
  * @property int $sequence
  * @property array<mixed> $payload
  * @property CarbonImmutable|null $created_at
  * @property-read Thread $thread
- * @property-read Run|null $run
+ * @property-read Run $run
  */
 class ThreadEvent extends Model
 {
@@ -71,7 +70,7 @@ class ThreadEvent extends Model
      */
     public function prunable(): Builder
     {
-        $cutoff = Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
+        $cutoff = ConverseManager::threadModel()::retentionCutoff();
 
         return static::query()->whereHas('run', fn (Builder $query): Builder => $query->endedBefore($cutoff));
     }

@@ -578,7 +578,7 @@ describe('attach', () => {
       emitFrames(request, [{ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' }], 5)
     })
 
-    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: -1 }), {
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), {
       connection,
     })
 
@@ -620,7 +620,7 @@ describe('attach', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
         messages: [payloadMessage({ id: 'stale' })],
       }),
       {
@@ -699,7 +699,7 @@ describe('attach', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
         capabilities: { approvals: true },
       }),
       {
@@ -774,7 +774,7 @@ describe('attach', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
       }),
       {
         connection,
@@ -842,7 +842,7 @@ describe('attach', () => {
             content: 'The whole answer.',
           }),
         ],
-        offset: -1,
+        offset: 0,
       }),
       { connection },
     )
@@ -909,7 +909,7 @@ describe('attach', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
       }),
       {
         connection,
@@ -2131,7 +2131,7 @@ describe('cancel', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
       }),
       {
         connection: attachable((request) =>
@@ -2174,6 +2174,45 @@ describe('failure', () => {
     expect(chat.error).toBe('The provider fell over.')
     expect(chat.messages[1].status).toBe('error')
     expect(errors).toHaveLength(1)
+  })
+
+  it('fails a turn the connection accepted without a way to read its answer', async () => {
+    const errors: Error[] = []
+    const onFinish = vi.fn()
+    const connection: ChatConnection = async () => ({ threadId: 'conv-1', runId: 'run-1', offset: 0 })
+
+    const chat = chatWith(sourceRef(), { connection, onFinish, onError: (error) => errors.push(error) })
+
+    await chat.send('Hello')
+
+    const reason = 'The chat connection accepted the turn, but has no attach to read its answer with.'
+
+    expect(chat.status).toBe('error')
+    expect(chat.error).toBe(reason)
+    expect(chat.messages[1]).toMatchObject({ status: 'error', error: reason })
+    expect(errors.map((error) => error.message)).toEqual([reason])
+    expect(onFinish).not.toHaveBeenCalled()
+    expect(chat.store.getState().can.retry).toBe(true)
+  })
+
+  it('clears the field errors of an earlier refusal once the thread’s stream fails', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+
+    server.refuse(new ChatRequestError('Invalid.', 422, { message: ['The message field is required.'] }))
+    await chat.send('Hello')
+
+    expect(chat.validationErrors).toEqual({ message: ['The message field is required.'] })
+
+    void chat.store.sync()
+    server.fail(new Error('The chat stream broke.'))
+    await settle()
+
+    expect(chat.status).toBe('error')
+    expect(chat.error).toBe('The chat stream broke.')
+    expect(chat.validationErrors).toEqual({})
   })
 
   it('exposes validation errors from a 422', async () => {
@@ -2393,7 +2432,7 @@ describe('retry', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
         messages: [
           payloadMessage({
             id: 'stored-user',
@@ -2757,14 +2796,17 @@ describe('a run that reports an error', () => {
 
 /**
  * The thread-stream transport as the server drives it: a send is answered with the turn it was accepted as (or
- * refused), and a follow stays open, handed whatever frames the test writes to the thread, until it is aborted.
+ * refused), and a follow is open until the server says nothing on the thread is live, the follow fails, or the
+ * store aborts it, after which the thread is idle until the store follows it again.
  */
 function threadServer() {
   const sent: ChatConnectionRequest[] = []
   const follows: ChatAttachRequest[] = []
   const cancelled: ChatRunRef[] = []
   const replies: (() => Promise<ChatAcceptedTurn>)[] = []
-  const failures: ((error: unknown) => void)[] = []
+  let follow: { state: 'idle' } | { state: 'open'; request: ChatAttachRequest; end: (error?: unknown) => void } = {
+    state: 'idle',
+  }
   let runs = 0
 
   const connection: ChatConnection = async (request) => {
@@ -2772,21 +2814,39 @@ function threadServer() {
 
     const reply = replies.shift()
 
-    if (reply !== undefined) {
-      return reply()
+    if (reply === undefined) {
+      runs += 1
+
+      return { threadId: 'conv-1', runId: `run-${runs}`, offset: 0 }
     }
 
-    runs += 1
-
-    return { threadId: 'conv-1', runId: `run-${runs}`, offset: 0 }
+    // A send the store abandons is cut off, the way an aborted fetch is.
+    return Promise.race([
+      reply(),
+      new Promise<never>((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
+      }),
+    ])
   }
 
   connection.attach = (request) => {
     follows.push(request)
 
-    return new Promise((_resolve, reject) => {
-      failures.push(reject)
-      request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true })
+    return new Promise((resolve, reject) => {
+      const end = (error?: unknown): void => {
+        if (follow.state === 'open' && follow.request === request) {
+          follow = { state: 'idle' }
+        }
+
+        if (error === undefined) {
+          resolve()
+        } else {
+          reject(error)
+        }
+      }
+
+      follow = { state: 'open', request, end }
+      request.signal.addEventListener('abort', () => end(request.signal.reason), { once: true })
     })
   }
 
@@ -2794,14 +2854,12 @@ function threadServer() {
     cancelled.push(run)
   }
 
-  const follower = (): ChatAttachRequest => {
-    const current = follows[follows.length - 1]
-
-    if (current === undefined || current.signal.aborted) {
+  const open = () => {
+    if (follow.state !== 'open') {
       throw new Error('Nothing is following the thread.')
     }
 
-    return current
+    return follow
   }
 
   return {
@@ -2829,12 +2887,22 @@ function threadServer() {
         throw error
       }),
     /** Write events to the thread, numbered from `first`. */
-    write: (first: number, events: AgUiEvent[]) => emitFrames(follower(), events, first),
+    write: (first: number, events: AgUiEvent[]) => emitFrames(open().request, events, first),
     /** Fail the follow, the way a read that keeps failing gives up. */
-    fail: (error: Error) => failures[failures.length - 1](error),
-    /** End the follower's read where it caught up to. */
-    upToDate: (offset: number, live = false) => follower().onUpToDate?.({ offset, live }),
-    follower,
+    fail: (error: Error) => open().end(error),
+    /** Tell the follow where it caught up to, which ends it where nothing on the thread is live. */
+    upToDate: (offset: number, live = false) => {
+      const current = open()
+
+      current.request.onUpToDate?.({ offset, live })
+
+      if (!live) {
+        current.end()
+      }
+    },
+    /** Determine if a follow is open. */
+    following: () => follow.state === 'open',
+    follower: () => open().request,
   }
 }
 
@@ -2880,8 +2948,28 @@ describe('the thread follower', () => {
 
     expect(chat.status).toBe('ready')
     expect(chat.store.getState().session).toEqual({ threadId: 'conv-1', offset: 14 })
-    // Still open: the follow carries on in the background for the next turn on the thread.
-    expect(server.follower().signal.aborted).toBe(false)
+  })
+
+  it('stops following once nothing is live, and picks the thread up again from where it read to', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server, 6)
+
+    expect(server.following()).toBe(false)
+    expect(chat.status).toBe('ready')
+
+    const caughtUp = chat.store.sync()
+
+    expect(server.follows.map((request) => [request.threadId, request.offset])).toEqual([
+      ['conv-1', 3],
+      ['conv-1', 6],
+    ])
+
+    server.upToDate(6)
+    await caughtUp
+
+    expect(server.following()).toBe(false)
   })
 
   it('shows another tab’s turn live, without this browser sending anything', async () => {
@@ -2894,6 +2982,7 @@ describe('the thread follower', () => {
     )
 
     await settleAttach(chat.store, server)
+    void chat.store.sync()
 
     server.write(4, [...other.prompt, ...other.answer])
 
@@ -2920,7 +3009,7 @@ describe('the thread follower', () => {
 
     const sending = chat.send('Hello')
 
-    await settle()
+    await vi.waitFor(() => expect(server.following()).toBe(true))
 
     const local = chat.messages[0].id
     const own = turnEvents('run-7', { id: 'stored-user', clientId: local, text: 'Hello' }, 'Hi')
@@ -2934,8 +3023,41 @@ describe('the thread follower', () => {
     ])
     expect(chat.messages[0].id).toBe('stored-user')
     expect(chat.status).toBe('ready')
-    // One follow for the whole thread: the send did not open a read of its own.
-    expect(server.follows).toHaveLength(1)
+    // The catch-up had ended, so the send followed the thread from where its run begins.
+    expect(server.follows.map((request) => request.offset)).toEqual([3, 3])
+  })
+
+  it('keeps the run that follows its own finish out of its answer, even within the same tick', async () => {
+    const server = threadServer()
+    const onFinish = vi.fn()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection, onFinish })
+
+    await settleAttach(chat.store, server)
+
+    server.accept({ threadId: 'conv-1', runId: 'run-7', offset: 3 })
+
+    const sending = chat.send('Hello')
+
+    await vi.waitFor(() => expect(server.following()).toBe(true))
+
+    const own = turnEvents('run-7', { id: 'stored-user', clientId: chat.messages[0].id, text: 'Hello' }, 'Hi')
+    const next = turnEvents('run-8', { id: 'other-user', text: 'Queued elsewhere' }, 'Theirs')
+
+    server.write(4, [...own.prompt, ...own.answer, own.finished, ...next.prompt, ...next.answer])
+    await sending
+
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'Hello'],
+      ['assistant', 'Hi'],
+      ['user', 'Queued elsewhere'],
+      ['assistant', 'Theirs'],
+    ])
+    expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ content: 'Hi' }))
+    expect(chat.status).toBe('streaming')
+
+    await chat.cancel()
+
+    expect(server.cancelled).toEqual([{ threadId: 'conv-1', runId: 'run-8' }])
   })
 
   it('holds what the stream delivers while its send waits to be accepted, then sorts it by run', async () => {
@@ -2943,6 +3065,7 @@ describe('the thread follower', () => {
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
 
     await settleAttach(chat.store, server)
+    void chat.store.sync()
 
     const accept = server.acceptLater({ threadId: 'conv-1', runId: 'run-2', offset: 3 })
     const sending = chat.send('Mine')
@@ -2974,6 +3097,88 @@ describe('the thread follower', () => {
       ['user', 'Mine'],
       ['assistant', 'My answer'],
     ])
+  })
+
+  it('applies what it held in the order it arrived, even from a read that ended while it waited', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+    void chat.store.sync()
+
+    const accept = server.acceptLater({ threadId: 'conv-1', runId: 'run-mine', offset: 3 })
+    const sending = chat.send('Mine')
+
+    await settle()
+
+    // Another tab's run, which the server then calls over without a frame of its own, all before the send's answer.
+    server.write(1, [
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'Theirs' },
+    ])
+    server.upToDate(2)
+
+    accept()
+    await vi.waitFor(() => expect(server.following()).toBe(true))
+
+    expect(server.follows.map((request) => request.offset)).toEqual([0, 0, 2])
+
+    server.write(4, [
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-mine', delta: 'Ours' },
+      { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-mine' },
+    ])
+    await sending
+
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['assistant', 'Theirs'],
+      ['user', 'Mine'],
+      ['assistant', 'Ours'],
+    ])
+
+    // The other run settled where the stream said it had, so nothing of it is left to stop.
+    await chat.cancel()
+
+    expect(server.cancelled).toEqual([])
+  })
+
+  it('never renders what it held for a thread the page has switched away from', async () => {
+    vi.stubGlobal('window', {})
+
+    const server = threadServer()
+    const source = sourceRef({ threadId: 'conv-1', offset: 0 })
+    const chat = chatWith(source, { connection: server.connection })
+
+    chat.store.mount()
+    server.upToDate(0)
+    await settle()
+    void chat.store.sync()
+
+    server.acceptLater({ threadId: 'conv-1', runId: 'run-mine', offset: 3 })
+
+    const sending = chat.send('Mine')
+
+    await settle()
+
+    server.write(1, [
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-other', delta: 'Held' },
+    ])
+
+    source.current = { endpoint: '/chat', threadId: 'conv-2', offset: 8 }
+    chat.syncSource()
+    await sending
+
+    server.write(9, [
+      { type: 'RUN_STARTED', threadId: 'conv-2', runId: 'run-two' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-two', delta: 'Fresh' },
+      { type: 'RUN_FINISHED', threadId: 'conv-2', runId: 'run-two' },
+    ])
+
+    expect(server.follows.at(-1)).toMatchObject({ threadId: 'conv-2', offset: 8 })
+    expect(transcriptOf(chat.messages)).toEqual([['assistant', 'Fresh']])
+    expect(chat.status).toBe('ready')
+
+    vi.unstubAllGlobals()
   })
 
   it('starts following a new thread from where the turn that created it begins', async () => {
@@ -3029,11 +3234,42 @@ describe('the thread follower', () => {
     expect(chat.messages[1]).toMatchObject({ content: 'Half', status: 'cancelled' })
   })
 
+  it('stops a send it waited on by the id the server accepted it as, and settles once the stream says so', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
+
+    await settleAttach(chat.store, server)
+
+    const accept = server.acceptLater({ threadId: 'conv-1', runId: 'run-7', offset: 0 })
+    const sending = chat.send('Hello')
+    const stopping = chat.cancel()
+
+    await settle()
+
+    expect(server.cancelled).toEqual([])
+
+    accept()
+    await stopping
+
+    // Accepted, stopped, and still waiting on a stream that has not said a word about the run.
+    expect(server.cancelled).toEqual([{ threadId: 'conv-1', runId: 'run-7' }])
+    expect(chat.status).toBe('submitted')
+
+    await vi.waitFor(() => expect(server.following()).toBe(true))
+
+    server.write(1, [{ type: 'RUN_CANCELLED', threadId: 'conv-1', runId: 'run-7' }])
+    await sending
+
+    expect(chat.status).toBe('ready')
+    expect(chat.messages[1]).toMatchObject({ status: 'cancelled' })
+  })
+
   it('stops another tab’s run by the id its stream named', async () => {
     const server = threadServer()
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
 
     await settleAttach(chat.store, server)
+    void chat.store.sync()
 
     server.write(1, [{ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' }])
     await chat.cancel()
@@ -3047,6 +3283,7 @@ describe('the thread follower', () => {
     const other = turnEvents('run-other', { id: 'p-1', text: 'Theirs' }, 'Their answer')
 
     await settleAttach(chat.store, server)
+    void chat.store.sync()
 
     server.write(1, [...other.prompt, ...other.answer])
 
@@ -3112,6 +3349,7 @@ describe('the thread follower', () => {
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 0 }), { connection: server.connection })
 
     await settleAttach(chat.store, server)
+    void chat.store.sync()
 
     server.write(1, [
       { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
@@ -3227,6 +3465,24 @@ describe('the thread follower', () => {
     expect(chat.store.getState().session).toEqual({ threadId: 'conv-1', offset: 9 })
   })
 
+  it('moves the session back to a snapshot behind it, so the next read starts from the restarted thread', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 12 }), { connection: server.connection })
+
+    const caughtUp = chat.store.attach()
+
+    server.write(3, [{ type: 'MESSAGES_SNAPSHOT', messages: [] }])
+
+    expect(chat.store.getState().session).toEqual({ threadId: 'conv-1', offset: 3 })
+
+    server.upToDate(3, false)
+    await caughtUp
+
+    void chat.store.sync()
+
+    expect(server.follows.map((request) => request.offset)).toEqual([12, 3])
+  })
+
   it('resolves another tab’s replayed approval on the message that paused, in this tab too', async () => {
     const server = threadServer()
     const chat = chatWith(
@@ -3244,6 +3500,7 @@ describe('the thread follower', () => {
 
     expect(chat.pendingApprovals.map((approval) => approval.id)).toEqual(['call-1'])
 
+    void chat.store.sync()
     server.write(5, [
       { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-resume' },
       { type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Saved.' },
@@ -3306,7 +3563,7 @@ describe('a thread another run is answering', () => {
     expect(chat.error).toBeNull()
   })
 
-  it('prefers the offset it already follows the thread from over the one the refusal names', async () => {
+  it('prefers the offset it already read the thread to over the one the refusal names', async () => {
     const server = threadServer()
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 1 }), { connection: server.connection })
 
@@ -3315,7 +3572,7 @@ describe('a thread another run is answering', () => {
     server.refuse(busy)
     await chat.send('Mine')
 
-    expect(server.follows.map((request) => request.offset)).toEqual([1])
+    expect(server.follows.map((request) => request.offset)).toEqual([1, 1])
   })
 
   it('sends right away where the run settled before the refusal arrived', async () => {
@@ -3323,6 +3580,7 @@ describe('a thread another run is answering', () => {
     const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: server.connection })
 
     await settleAttach(chat.store, server)
+    void chat.store.sync()
 
     server.write(4, [...other.prompt, ...other.answer, other.finished])
     server.refuse(busy)
@@ -3612,7 +3870,7 @@ describe('a handler that sends more than once', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        offset: -1,
+        offset: 0,
         messages: [
           payloadMessage({ id: 'stored-user', role: 'user', content: 'Hello' }),
           payloadMessage({ id: 'sent-1', content: 'One.' }),

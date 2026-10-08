@@ -210,30 +210,36 @@ function runTextDeltas(): array
 }
 
 /**
- * @return array{events: list<array{id: string, payload: array<string, mixed>}>, end: array<string, mixed>|null}
+ * @return list<string>
+ */
+function serverSentFrames(TestResponse $response): array
+{
+    return explode("\n\n", trim($response->streamedContent()));
+}
+
+/**
+ * @return array{events: list<array{id: string, payload: array<string, mixed>}>, end: array<string, mixed>}
  */
 function serverSentEvents(TestResponse $response): array
 {
-    $events = [];
-    $end = null;
+    $frames = collect(serverSentFrames($response))->reject(fn (string $frame): bool => str_starts_with($frame, ':'))->values();
+    $end = $frames->pop() ?? '';
 
-    foreach (explode("\n\n", trim($response->streamedContent())) as $chunk) {
-        if (str_starts_with($chunk, ':')) {
-            continue;
-        }
+    expect($end)->toStartWith("event: converse-stream-end\n", 'The stream did not end with a converse-stream-end event.')
+        ->and($frames->filter(fn (string $frame): bool => str_starts_with($frame, 'event: '))->all())->toBe([], 'The stream sent a named event before its end.');
 
-        $data = json_decode(Str::after($chunk, 'data: '), true, flags: JSON_THROW_ON_ERROR);
+    return [
+        'events' => $frames->map(fn (string $frame): array => ['id' => Str::between($frame, 'id: ', "\n"), 'payload' => serverSentData($frame)])->all(),
+        'end' => serverSentData($end),
+    ];
+}
 
-        if (str_starts_with($chunk, 'event: converse-stream-end')) {
-            $end = $data;
-
-            continue;
-        }
-
-        $events[] = ['id' => Str::between($chunk, 'id: ', "\n"), 'payload' => $data];
-    }
-
-    return ['events' => $events, 'end' => $end];
+/**
+ * @return array<string, mixed>
+ */
+function serverSentData(string $frame): array
+{
+    return json_decode(Str::after($frame, 'data: '), true, flags: JSON_THROW_ON_ERROR);
 }
 
 /**

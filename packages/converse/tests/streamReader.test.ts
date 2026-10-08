@@ -4,8 +4,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SseStreamIdleError } from '../src/errors'
-import { resumableReaderFor, type JsonEventStreamReader } from '../src/streamReader'
-import type { AgUiEvent, ChatStreamFrame } from '../src/types'
+import { resumableReaderFor, type JsonEventStreamReader, type JsonStreamEvent } from '../src/streamReader'
+import type { ChatStreamFrame } from '../src/types'
 import { csrf, frame, silentRead, streamResponse, untilAborted } from './streamDoubles'
 
 afterEach(() => {
@@ -20,16 +20,16 @@ describe('the resumable reader', () => {
       onResponse?.(streamResponse({}))
 
       onEvent(
-        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' } as AgUiEvent,
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' },
         frame(17, null, { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' }),
       )
       onEvent(
-        { reason: 'up-to-date', offset: 18, live: false } as unknown as AgUiEvent,
+        { reason: 'up-to-date', offset: 18, live: false },
         frame(18, 'converse-stream-end', { reason: 'up-to-date', offset: 18, live: false }),
       )
     })
 
-    const seen: { event: unknown; frame: ChatStreamFrame }[] = []
+    const seen: { event: JsonStreamEvent; frame: ChatStreamFrame }[] = []
 
     await resumableReaderFor(read)({
       url: '/chat/agent/conv-1/stream',

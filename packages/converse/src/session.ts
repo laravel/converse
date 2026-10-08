@@ -49,6 +49,19 @@ export class SessionTracker {
   }
 
   /**
+   * Move the offset to the snapshot's position, even back past where the session was.
+   */
+  public restartAt(frame: ChatStreamFrame | undefined): void {
+    const sequence = frameSequence(frame)
+
+    if (this.session === null || sequence === null) {
+      return
+    }
+
+    this.moveTo(this.session, sequence)
+  }
+
+  /**
    * Move the offset to where a read of the stream caught up to.
    */
   public catchUp(offset: number): void {

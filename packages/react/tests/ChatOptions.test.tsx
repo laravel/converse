@@ -5,7 +5,7 @@
  * for one callback. Destructuring one and forwarding it are separate mistakes.
  */
 
-import type { AgUiMessage, ChatConnection, ChatMessage } from '@laravel/converse'
+import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage } from '@laravel/converse'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Chat } from '../src/Chat'
@@ -165,5 +165,30 @@ describe('<Chat>', () => {
     })
 
     expect(latest.status).toBe('ready')
+  })
+})
+
+describe('catching up', () => {
+  it('hands the render prop a sync that picks the thread up again from where it read to', async () => {
+    const attached: ChatAttachRequest[] = []
+    const connection: ChatConnection = async () => {}
+
+    connection.attach = async (request) => {
+      attached.push(request)
+      request.onEvent(
+        { type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-1', delta: 'Caught up' },
+        { event: null, id: '4', data: '' },
+      )
+    }
+
+    renderChat({ chat: { endpoint: '/chat', threadId: 'conv-1', offset: 3 }, connection })
+
+    await act(async () => {})
+    await act(() => latest.sync())
+
+    expect(attached.map((request) => [request.threadId, request.offset])).toEqual([
+      ['conv-1', 3],
+      ['conv-1', 4],
+    ])
   })
 })

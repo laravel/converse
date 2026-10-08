@@ -71,7 +71,7 @@ it('follows a thread through the default reader, taking its offset from the SSE 
   await connection
     .attach?.({
       threadId: 'conv-1',
-      offset: accepted?.offset ?? -1,
+      offset: accepted?.offset ?? 0,
       signal: controller.signal,
       onEvent: (event: AgUiEvent): void => {
         events.push(event)

@@ -66,8 +66,8 @@ return new class extends Migration
         Schema::create('converse_thread_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
-            $table->string('run_id', 64)->nullable();
-            $table->foreign('run_id')->references('id')->on('converse_runs')->nullOnDelete();
+            $table->string('run_id', 64);
+            $table->foreign('run_id')->references('id')->on('converse_runs')->cascadeOnDelete();
             $table->unsignedInteger('sequence');
             $table->longText('payload');
             $table->timestamp('created_at')->nullable();

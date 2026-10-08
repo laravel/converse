@@ -24,4 +24,14 @@ it('reads the heartbeat interval from the config', function (array $config, int 
     'every two seconds by default' => [[], 2000],
     'configured' => [['heartbeat_seconds' => '3'], 3000],
     'disabled' => [['heartbeat_seconds' => 0], 0],
+    'negative' => [['heartbeat_seconds' => -3], 0],
+]);
+
+it('never polls a live thread without pausing', function (array $config, int $milliseconds): void {
+    expect(WebChatOptions::fromConfig($config)->pollMilliseconds())->toBe($milliseconds);
+})->with([
+    'every 100 milliseconds by default' => [[], 100],
+    'configured' => [['poll_milliseconds' => '250'], 250],
+    'zero' => [['poll_milliseconds' => 0], 1],
+    'negative' => [['poll_milliseconds' => -5], 1],
 ]);

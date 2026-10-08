@@ -396,6 +396,15 @@ export type ChatStreamPosition = {
   live: boolean
 }
 
+/**
+ * The sentinel a read of the thread's stream ends on, sent as a `converse-stream-end` event.
+ */
+export type ChatStreamEnd = {
+  reason: 'up-to-date'
+  offset: number | string
+  live: boolean
+}
+
 export type ChatStreamFrame = {
   event: string | null
   id: string | null
@@ -424,8 +433,8 @@ export type ChatAttachRequest = {
 }
 
 /**
- * A transport, with an optional `attach` for the ones that can follow a thread and `cancel` for the ones that
- * can stop a run on the server rather than only on the wire.
+ * A transport, with an optional `attach` for the ones that can follow a thread, which one that resolves with an
+ * accepted turn needs, and `cancel` for the ones that can stop a run on the server rather than only on the wire.
  */
 export type ChatConnection = ((request: ChatConnectionRequest) => Promise<ChatAcceptedTurn | void>) & {
   attach?: (request: ChatAttachRequest) => Promise<void>

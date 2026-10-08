@@ -71,12 +71,12 @@ class WebChatOptions
 
     public function pollMilliseconds(): int
     {
-        return $this->pollMilliseconds;
+        return max(1, $this->pollMilliseconds);
     }
 
     public function heartbeatMilliseconds(): int
     {
-        return $this->heartbeatSeconds * 1000;
+        return max(0, $this->heartbeatSeconds * 1000);
     }
 
     public function runsTurnsAfterResponse(): bool

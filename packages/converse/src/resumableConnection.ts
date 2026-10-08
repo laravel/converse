@@ -8,8 +8,9 @@ import {
 } from './errors'
 import { isStreamResponseError, requestInit } from './eventStream'
 import { frameSequence, numericOffset } from './session'
-import type { ConnectionOptions, CsrfHeaders, JsonEventStreamReader } from './streamReader'
+import type { ConnectionOptions, CsrfHeaders, JsonEventStreamReader, JsonStreamEvent } from './streamReader'
 import type {
+  AgUiEvent,
   ChatAcceptedTurn,
   ChatAttachRequest,
   ChatConnection,
@@ -17,6 +18,7 @@ import type {
   ChatRunRef,
   ChatSession,
   ChatSource,
+  ChatStreamEnd,
   ChatStreamFrame,
   ChatStreamPosition,
 } from './types'
@@ -57,14 +59,12 @@ export type ResumableConnectionOptions = ConnectionOptions & {
 type FollowRequest = Pick<ChatAttachRequest, 'signal' | 'onEvent' | 'onUpToDate'>
 
 /**
- * What one read of the stream ended with.
+ * What one read of the stream ended with: the sentinel it caught up to, or a cut-off or transient failure before it,
+ * having applied a frame or not.
  */
-type ReadState = {
-  end: ChatStreamPosition | null
-  failure: unknown
-  applied: boolean
-  delivering: boolean
-}
+type ReadOutcome =
+  | { kind: 'caught-up'; position: ChatStreamPosition }
+  | { kind: 'incomplete'; progressed: boolean; failure: unknown }
 
 /**
  * How many reads in a row may fail before the connection gives up.
@@ -133,10 +133,26 @@ export function createResumableConnection({
     threadId: string,
     position: { offset: number; bounded: boolean },
     request: FollowRequest,
-  ): Promise<ReadState> => {
-    const readState: ReadState = { end: null, failure: null, applied: false, delivering: false }
+  ): Promise<ReadOutcome> => {
+    let end: ChatStreamPosition | null = null
+    let progressed = false
+    let delivering = false
+    let failure: unknown = null
     // The interrupts that close a snapshot travel under the snapshot's own position.
     let snapshotAt: number | null = null
+
+    /**
+     * Hand the frame over and move the offset past it, where a throw is the caller's own failure.
+     */
+    const deliver = (event: AgUiEvent, frame: ChatStreamFrame, sequence: number): void => {
+      delivering = true
+      request.onEvent(event, frame)
+
+      position.offset = sequence
+      progressed = true
+      onOffset?.({ threadId, offset: sequence })
+      delivering = false
+    }
 
     try {
       await read({
@@ -149,10 +165,8 @@ export function createResumableConnection({
         csrf,
         readIdleTimeout,
         onEvent: (event, frame) => {
-          const end = streamEnd(event, frame)
-
-          if (end !== null) {
-            readState.end = end
+          if (isStreamEnd(event, frame)) {
+            end = streamPosition(event)
 
             return
           }
@@ -163,25 +177,22 @@ export function createResumableConnection({
             throw new Error('A resumable chat stream frame is missing its SSE id.')
           }
 
+          // A snapshot restarts the stream at its own position, even one behind an offset the thread no longer has.
+          const restarts = event.type === 'MESSAGES_SNAPSHOT'
+
           // A reconnect may overlap the frame the last read already applied.
-          if (sequence <= position.offset && sequence !== snapshotAt) {
+          if (!restarts && sequence <= position.offset && sequence !== snapshotAt) {
             return
           }
 
-          snapshotAt = isSnapshot(event) ? sequence : null
+          snapshotAt = event.type === 'MESSAGES_SNAPSHOT' ? sequence : null
 
-          readState.delivering = true
-          request.onEvent(event, frame)
-          readState.delivering = false
-
-          position.offset = sequence
-          readState.applied = true
-          onOffset?.({ threadId, offset: sequence })
+          deliver(event, frame, sequence)
         },
       })
     } catch (error) {
-      // A throw from the caller's handler is the app's own failure, not a dropped connection.
-      if (request.signal.aborted || readState.delivering) {
+      // A throw from the caller's handlers is the app's own failure, not a dropped connection.
+      if (request.signal.aborted || delivering) {
         throw error
       }
 
@@ -189,10 +200,15 @@ export function createResumableConnection({
         throw refused(error) ? toRequestError(error) : error
       }
 
-      readState.failure = error
+      failure = error
     }
 
-    return readState
+    // A sentinel answers the read, even where the connection dropped after it.
+    if (end !== null) {
+      return { kind: 'caught-up', position: end }
+    }
+
+    return { kind: 'incomplete', progressed, failure }
   }
 
   /**
@@ -208,19 +224,19 @@ export function createResumableConnection({
       request.signal.throwIfAborted()
 
       const sendsBefore = sends
-      const readState = await readOnce(threadId, position, request)
+      const outcome = await readOnce(threadId, position, request)
 
       // A read that failed or was cut off before its sentinel left the bounded question unanswered, so the
       // retry asks it again. One that applied a frame was progress, which the budget starts over from.
-      if (readState.end === null) {
-        failures = readState.applied ? 0 : failures + 1
+      if (outcome.kind === 'incomplete') {
+        failures = outcome.progressed ? 0 : failures + 1
 
         if (failures > idleAttempts) {
-          throw new ChatStreamStalledError(failures, readState.failure)
+          throw new ChatStreamStalledError(failures, outcome.failure)
         }
 
-        await waitForBackoff(readState.applied ? 0 : attempt, request.signal)
-        attempt = readState.applied ? 1 : attempt + 1
+        await waitForBackoff(outcome.progressed ? 0 : attempt, request.signal)
+        attempt = outcome.progressed ? 1 : attempt + 1
 
         continue
       }
@@ -228,15 +244,15 @@ export function createResumableConnection({
       failures = 0
       attempt = 0
 
-      if (readState.end.offset > position.offset) {
-        position.offset = readState.end.offset
+      if (outcome.position.offset > position.offset) {
+        position.offset = outcome.position.offset
         onOffset?.({ threadId, offset: position.offset })
       }
 
-      request.onUpToDate?.({ offset: position.offset, live: readState.end.live })
+      request.onUpToDate?.({ offset: position.offset, live: outcome.position.live })
 
       // Nothing live is the end of the follow, unless a send claimed the thread after the server last looked.
-      if (!readState.end.live && sends === sendsBefore) {
+      if (!outcome.position.live && sends === sendsBefore) {
         return
       }
 
@@ -393,27 +409,30 @@ function parseAcceptedTurn(value: unknown): ChatAcceptedTurn {
 }
 
 /**
- * Read the sentinel that says the read caught up, or null for any other frame.
+ * Determine if the frame is the sentinel that says the read caught up, rather than an event of the thread.
  */
-function streamEnd(event: unknown, frame: ChatStreamFrame): ChatStreamPosition | null {
-  if (frame.event !== 'converse-stream-end') {
-    return null
-  }
-
-  const offset = isRecord(event) ? numericOffset(event.offset) : null
-
-  if (!isRecord(event) || event.reason !== 'up-to-date' || offset === null || typeof event.live !== 'boolean') {
-    throw new Error('The chat stream sent an invalid converse-stream-end sentinel.')
-  }
-
-  return { offset, live: event.live }
+function isStreamEnd(event: JsonStreamEvent, frame: ChatStreamFrame): event is ChatStreamEnd {
+  return frame.event === 'converse-stream-end'
 }
 
 /**
- * Determine if the event replaces the transcript rather than adding to it.
+ * Get where the sentinel says the read caught up to, checking it carries what the route writes.
  */
-function isSnapshot(event: unknown): boolean {
-  return isRecord(event) && event.type === 'MESSAGES_SNAPSHOT'
+function streamPosition(end: ChatStreamEnd): ChatStreamPosition {
+  // The reader parsed the frame without checking it, so the fields are read as the JSON they arrived as.
+  const sentinel: unknown = end
+  const offset = isRecord(sentinel) ? numericOffset(sentinel.offset) : null
+
+  if (
+    !isRecord(sentinel) ||
+    sentinel.reason !== 'up-to-date' ||
+    offset === null ||
+    typeof sentinel.live !== 'boolean'
+  ) {
+    throw new Error('The chat stream sent an invalid converse-stream-end sentinel.')
+  }
+
+  return { offset, live: sentinel.live }
 }
 
 /**

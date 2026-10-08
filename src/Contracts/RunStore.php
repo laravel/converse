@@ -51,17 +51,17 @@ interface RunStore
      */
     public function latestThread(array $threads): ?Thread;
 
-    public function threadSequence(Thread $thread): int;
+    public function lastEventSequence(Thread $thread): int;
 
     public function firstAvailableSequence(Thread $thread): ?int;
 
     /**
      * @return array<int, array{sequence: int, payload: array<mixed>}>
      */
-    public function readThread(Thread $thread, int $after, int $limit = 200): array;
+    public function readThread(Thread $thread, int $after): array;
 
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{reason: 'up-to-date', offset: int, live: bool}>
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
      */
     public function followThread(Thread $thread, int $after, int $pollMilliseconds, int $idleMilliseconds, int $heartbeatMilliseconds = 0): Generator;
 }

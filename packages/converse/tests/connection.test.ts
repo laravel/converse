@@ -6,8 +6,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectionsFor, transportFor } from '../src/connection'
 import { ChatRequestError, toRequestError } from '../src/errors'
+import type { JsonEventStreamRequest } from '../src/streamReader'
 import type { ChatConnection, ChatSource } from '../src/types'
-import { FakeFailure, acceptedResponse, csrf, endRead, isFailure, request, type FakeReader } from './streamDoubles'
+import { FakeFailure, acceptedResponse, csrf, endRead, isFailure, request } from './streamDoubles'
 
 function payload(overrides: Partial<ChatSource> = {}): ChatSource {
   return {
@@ -19,7 +20,7 @@ function payload(overrides: Partial<ChatSource> = {}): ChatSource {
 
 /** A reader that catches up once and then stops the follow, the way a page going away does. */
 function caughtUpRead(controller: AbortController) {
-  return vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
+  return vi.fn().mockImplementation(async ({ onEvent }: JsonEventStreamRequest) => {
     endRead(onEvent, 0)
     controller.abort()
   })
@@ -28,7 +29,7 @@ function caughtUpRead(controller: AbortController) {
 /** Follow a thread through the connection until the reader stops it. */
 function follow(connection: ChatConnection, controller: AbortController): Promise<unknown> {
   return Promise.resolve(
-    connection.attach?.({ threadId: 'conv-1', offset: -1, signal: controller.signal, onEvent: () => {} }),
+    connection.attach?.({ threadId: 'conv-1', offset: 0, signal: controller.signal, onEvent: () => {} }),
   ).catch((error: unknown) => error)
 }
 
@@ -73,8 +74,8 @@ describe('the default connection', () => {
 
     expect(fetch.mock.calls.map((call) => call[0])).toEqual(['/chat/assistant', '/chat/other'])
     expect(read.mock.calls.map((call) => call[0].url)).toEqual([
-      '/chat/assistant/conv-1/stream?offset=-1&follow=0',
-      '/chat/other/conv-1/stream?offset=-1&follow=0',
+      '/chat/assistant/conv-1/stream?offset=0&follow=0',
+      '/chat/other/conv-1/stream?offset=0&follow=0',
     ])
   })
 
@@ -248,7 +249,7 @@ describe('the transport a chat is given options for', () => {
 
     await transport.attach?.({
       threadId: 'conv-1',
-      offset: -1,
+      offset: 0,
       signal: new AbortController().signal,
       onEvent: () => {},
     })

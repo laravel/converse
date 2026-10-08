@@ -83,7 +83,7 @@ it("never hands one user another user's handler conversation", function (): void
 
     expect($chat['threadId'])->not->toBe('thread-1')
         ->and($chat['messages'])->toBe([])
-        ->and($this->get('/converse/helper/web/thread-1/stream?offset=-1&follow=0')->streamedContent())->not->toContain('secret');
+        ->and($this->get('/converse/helper/web/thread-1/stream?offset=0&follow=0')->streamedContent())->not->toContain('secret');
 });
 
 it('hands a reload the handler turn that was cancelled before it answered', function (): void {
@@ -94,7 +94,7 @@ it('hands a reload the handler turn that was cancelled before it answered', func
     $sent = postWebTurn('hello', 'helper');
 
     expect(app(RunStore::class)->status($sent->json('runId')))->toBe(RunStatus::Cancelled)
-        ->and(app(RunStore::class)->threadSequence(webThread(bot: 'helper')))->toBeGreaterThan(0)
+        ->and(app(RunStore::class)->lastEventSequence(webThread(bot: 'helper')))->toBeGreaterThan(0)
         ->and(Converse::chat('helper')['offset'])->toBe(0);
 });
 

@@ -74,10 +74,19 @@ export class Transcript {
   }
 
   /**
-   * Drop a turn that rendered nothing.
+   * Drop a turn, whatever it rendered.
    */
   public discardTurn(turn: LiveTurn): void {
     this.turns = this.turns.filter((candidate) => candidate !== turn)
+  }
+
+  /**
+   * Drop a turn that ended with nothing on screen.
+   */
+  public discardIfEmpty(turn: LiveTurn): void {
+    if (turn.messages.length === 0) {
+      this.discardTurn(turn)
+    }
   }
 
   /**

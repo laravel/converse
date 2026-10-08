@@ -8,7 +8,7 @@ class RunState
 {
     public function __construct(
         protected string $id,
-        protected ?int $firstSequence = null,
+        protected int $offset,
         protected ?string $promptMessageId = null,
     ) {}
 
@@ -17,9 +17,9 @@ class RunState
         return $this->id;
     }
 
-    public function firstSequence(): ?int
+    public function offset(): int
     {
-        return $this->firstSequence;
+        return $this->offset;
     }
 
     public function promptMessageId(): ?string

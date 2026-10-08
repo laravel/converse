@@ -6,21 +6,15 @@ namespace Laravel\Converse\Http\Controllers\Web;
 
 use Generator;
 use Illuminate\Support\LazyCollection;
-use Illuminate\Support\Str;
-use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
-use Laravel\Converse\Drivers\Web\WebThreadSnapshot;
+use Laravel\Converse\Drivers\Web\WebThreadStream;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
-use Laravel\Converse\Runs\TurnEvents;
-use Laravel\Converse\RunState;
-use Laravel\Converse\Thread;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class WebChatStreamController
 {
     public function __construct(
-        protected RunStore $runs,
-        protected WebThreadSnapshot $snapshots,
+        protected WebThreadStream $threads,
     ) {}
 
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
@@ -29,112 +23,37 @@ class WebChatStreamController
             $request->session()->save();
         }
 
-        return $this->stream($request->driver()->options(), $this->events($request));
+        $options = $request->driver()->options();
+        $rows = $this->threads->open($request->thread(), $request->offset(), $request->following(), $options);
+
+        return $this->stream($options, $this->frames($rows));
     }
 
     /**
+     * @param  Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>  $rows
      * @return Generator<int, string>
      */
-    protected function events(WebChatStreamRequest $request): Generator
+    protected function frames(Generator $rows): Generator
     {
-        $thread = $request->thread();
-        $offset = $request->offset();
-
-        if ($this->wasPruned($thread, $offset)) {
-            $offset = yield from $this->snapshot($thread);
+        foreach ($rows as $row) {
+            yield $this->frame($row);
         }
 
-        if (! $request->following()) {
-            yield from $this->catchUp($thread, $offset);
+        $position = $rows->getReturn();
 
-            return;
-        }
-
-        yield from $this->follow($request->driver()->options(), $thread, $offset);
-    }
-
-    protected function wasPruned(Thread $thread, int $offset): bool
-    {
-        $firstSequence = $this->runs->firstAvailableSequence($thread);
-
-        if ($firstSequence === null) {
-            return max($offset, 0) < $this->runs->threadSequence($thread);
-        }
-
-        return max($offset, 0) < $firstSequence - 1;
+        yield $this->endOfStream($position['offset'], $position['live']);
     }
 
     /**
-     * @return Generator<int, string, mixed, int>
+     * @param  array{sequence: int, payload: array<mixed>}|null  $row
      */
-    protected function snapshot(Thread $thread): Generator
+    protected function frame(?array $row): string
     {
-        $snapshot = $this->snapshots->for($thread);
-
-        yield $this->event($snapshot['offset'], ['type' => 'MESSAGES_SNAPSHOT', 'messages' => $snapshot['messages']]);
-
-        if ($snapshot['interrupts'] !== []) {
-            yield $this->event($snapshot['offset'], TurnEvents::runFinished($thread->id(), (string) Str::uuid7(), $snapshot['interrupts']));
+        if ($row === null) {
+            return $this->heartbeat();
         }
 
-        return $snapshot['offset'];
-    }
-
-    /**
-     * @return Generator<int, string>
-     */
-    protected function follow(WebChatOptions $options, Thread $thread, int $offset): Generator
-    {
-        $events = $this->runs->followThread(
-            $thread,
-            $offset,
-            pollMilliseconds: $options->pollMilliseconds(),
-            idleMilliseconds: $options->followWindowMilliseconds(),
-            heartbeatMilliseconds: $options->heartbeatMilliseconds(),
-        );
-
-        foreach ($events as $event) {
-            yield $event === null ? $this->heartbeat() : $this->event($event['sequence'], $event['payload']);
-        }
-
-        yield $this->endOfStream($events->getReturn());
-    }
-
-    /**
-     * @return Generator<int, string>
-     */
-    protected function catchUp(Thread $thread, int $offset): Generator
-    {
-        $live = $this->runs->liveRun($thread) instanceof RunState;
-        $lastSequence = $this->runs->threadSequence($thread);
-
-        foreach ($this->eventsUpTo($thread, $offset, $lastSequence) as $event) {
-            yield $this->event($event['sequence'], $event['payload']);
-        }
-
-        yield $this->endOfStream([
-            'reason' => 'up-to-date',
-            'offset' => max($offset, $lastSequence),
-            'live' => $live,
-        ]);
-    }
-
-    /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}>
-     */
-    protected function eventsUpTo(Thread $thread, int $offset, int $lastSequence): Generator
-    {
-        while ($offset < $lastSequence) {
-            $events = $this->runs->readThread($thread, $offset);
-
-            if ($events === []) {
-                return;
-            }
-
-            yield from $events;
-
-            $offset = $events[array_key_last($events)]['sequence'];
-        }
+        return $this->event($row['sequence'], $row['payload']);
     }
 
     /**
@@ -150,12 +69,9 @@ class WebChatStreamController
         return ": ping\n\n";
     }
 
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    protected function endOfStream(array $payload): string
+    protected function endOfStream(int $offset, bool $live): string
     {
-        return "event: converse-stream-end\n".$this->data($payload);
+        return "event: converse-stream-end\n".$this->data(['reason' => 'up-to-date', 'offset' => $offset, 'live' => $live]);
     }
 
     /**

@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
@@ -32,6 +34,10 @@ beforeEach(function (): void {
     DirectMessageHandler::$callback = null;
 
     Converse::bot('demo', DirectMessageHandler::class)->connection('fake');
+});
+
+afterEach(function (): void {
+    ConverseManager::useThreadModel(ThreadModel::class);
 });
 
 function inboundText(): Message
@@ -240,7 +246,7 @@ it('prunes the events of runs that finished before the retention period', functi
 
     expect(ThreadEvent::query()->pluck('run_id')->sort()->values()->all())->toBe(['run-live', 'run-recent'])
         ->and(ThreadEvent::query()->orderBy('sequence')->pluck('sequence')->all())->toBe([3, 4])
-        ->and(app(RunStore::class)->threadSequence($thread))->toBe(4)
+        ->and(app(RunStore::class)->lastEventSequence($thread))->toBe(4)
         ->and(Run::query()->count())->toBe(3);
 });
 
@@ -260,3 +266,31 @@ it('prunes the events of runs abandoned before the retention period', function (
     expect(ThreadEvent::query()->pluck('run_id')->all())->toBe(['run-stale'])
         ->and(Run::query()->whereNull('finished_at')->count())->toBe(2);
 });
+
+it('prunes threads and their events against one retention cutoff', function (): void {
+    ConverseManager::useThreadModel(PruningTestThread::class);
+    $runs = app(RunStore::class);
+    $thread = new Thread('web', 'user:1', 'weekly', directMessage: true, bot: 'demo');
+
+    Date::setTestNow(now()->subDays(10));
+    $runs->claim($thread, 'run-week-old', 30);
+    $runs->append('run-week-old', [['type' => 'RUN_STARTED'], ['type' => 'RUN_FINISHED']]);
+    $runs->finish('run-week-old', RunStatus::Completed);
+    Date::setTestNow();
+
+    $this->artisan('model:prune', ['--model' => [ThreadEvent::class]]);
+
+    expect(ThreadEvent::query()->count())->toBe(0);
+
+    $this->artisan('model:prune', ['--model' => [PruningTestThread::class]]);
+
+    expect(ThreadModel::query()->count())->toBe(0);
+});
+
+class PruningTestThread extends ThreadModel
+{
+    public static function retentionCutoff(): CarbonInterface
+    {
+        return Date::now()->subWeek();
+    }
+}

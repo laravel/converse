@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\RunStatus;
@@ -36,7 +37,7 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
     ]);
 }
 
-function threadEvent(Thread $thread, int $sequence, ?string $runId = null): ThreadEvent
+function threadEvent(Thread $thread, int $sequence, string $runId): ThreadEvent
 {
     return ConverseManager::threadEventModel()::query()->create(['thread_id' => $thread->id, 'run_id' => $runId, 'sequence' => $sequence, 'payload' => '{}']);
 }
@@ -98,8 +99,11 @@ it('refuses a duplicate sequence number in a thread', function (): void {
 it('numbers each thread from its own sequence', function (): void {
     $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'type' => ThreadType::DirectMessage]);
 
-    threadEvent($this->thread, 1);
-    threadEvent($other, 1);
+    startRun($this->thread, 'run-1');
+    startRun($other, 'run-2');
+
+    threadEvent($this->thread, 1, 'run-1');
+    threadEvent($other, 1, 'run-2');
 
     expect(ThreadEvent::query()->count())->toBe(2);
 });
@@ -126,6 +130,21 @@ it('deletes runs and their events with their thread', function (): void {
     expect(Run::query()->count())->toBe(0)
         ->and(ThreadEvent::query()->count())->toBe(0);
 });
+
+it('deletes the events of a deleted run', function (): void {
+    startRun($this->thread, 'run-1', RunStatus::Completed);
+    startRun($this->thread, 'run-2');
+    threadEvent($this->thread, 1, 'run-1');
+    threadEvent($this->thread, 2, 'run-2');
+
+    Run::query()->findOrFail('run-1')->delete();
+
+    expect(ThreadEvent::query()->pluck('run_id')->all())->toBe(['run-2']);
+});
+
+it('refuses an event without a run', function (): void {
+    ThreadEvent::query()->create(['thread_id' => $this->thread->id, 'sequence' => 1, 'payload' => '{}']);
+})->throws(QueryException::class);
 
 it('stores runs through swapped custom models', function (): void {
     ConverseManager::useRunModel(RunModelTestRun::class);

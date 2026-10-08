@@ -285,7 +285,7 @@ The `parts` property is the same answer as an ordered list. You may render it in
 
 A part is added when its content arrives, so a message that is still thinking has none at all. See [Waiting For A Turn](#waiting-for-a-turn). The `renderStreamingMarkdown` helper is covered under [Markdown](#markdown). The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
 
-Messages sent from the browser are rendered immediately. The local copy is replaced by the server transcript as soon as the server returns the stored message ID.
+Messages sent from the browser are rendered immediately. The send itself answers with the run, not the message: the thread's stream hands the prompt back under its stored ID, naming the local copy as `clientMessageId`, so the local copy is kept rather than rendered twice and takes the stored ID once the run finishes.
 
 ## Sending
 

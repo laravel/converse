@@ -17,14 +17,14 @@ class WebChatStreamRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'offset' => ['nullable', 'integer', 'min:-1'],
+            'offset' => ['nullable', 'integer', 'min:0'],
             'follow' => ['nullable', 'boolean'],
         ];
     }
 
     public function offset(): int
     {
-        return $this->integer('offset', -1);
+        return $this->integer('offset');
     }
 
     public function following(): bool

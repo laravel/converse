@@ -31,6 +31,8 @@ class DatabaseRunStore implements RunStore
 {
     use InteractsWithThreadRows;
 
+    protected const int EVENTS_PER_READ = 200;
+
     public function claim(Thread $thread, string $runId, int $timeoutSeconds, ?string $messageId = null): bool
     {
         $threadRow = $this->threadRow($thread);
@@ -183,7 +185,7 @@ class DatabaseRunStore implements RunStore
         return $run instanceof Run ? $threads->get($run->thread->external_id) : null;
     }
 
-    public function threadSequence(Thread $thread): int
+    public function lastEventSequence(Thread $thread): int
     {
         return (int) $this->threadQuery($thread)->value('last_event_sequence');
     }
@@ -198,38 +200,37 @@ class DatabaseRunStore implements RunStore
     /**
      * @return array<int, array{sequence: int, payload: array<mixed>}>
      */
-    public function readThread(Thread $thread, int $after, int $limit = 200): array
+    public function readThread(Thread $thread, int $after): array
     {
-        return $this->threadEventQuery($thread)
-            ->where('sequence', '>', $after)
-            ->orderBy('sequence')
-            ->limit($limit)
-            ->get()
-            ->map(fn (ThreadEvent $event): array => ['sequence' => $event->sequence, 'payload' => $event->payload])
-            ->all();
+        return $this->eventsAfter($this->threadEventQuery($thread), $after);
     }
 
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{reason: 'up-to-date', offset: int, live: bool}>
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>
      */
     public function followThread(Thread $thread, int $after, int $pollMilliseconds, int $idleMilliseconds, int $heartbeatMilliseconds = 0): Generator
     {
+        $threadId = $this->threadQuery($thread)->value('id');
+
+        if ($threadId === null) {
+            return ['offset' => $after, 'live' => false];
+        }
+
         $silentSince = Date::now()->getPreciseTimestamp(3);
         $lastYieldAt = $silentSince;
 
         while (true) {
-            $live = $this->liveRun($thread) instanceof RunState;
-            $events = $this->readThread($thread, $after);
+            $this->expireStaleRuns((int) $threadId);
 
-            foreach ($events as $event) {
-                $after = $event['sequence'];
+            $live = $this->hasLiveRun((int) $threadId);
+            $events = $this->eventsAfter($this->newThreadEventQuery()->where('thread_id', $threadId), $after);
 
-                yield $event;
-            }
+            yield from $events;
 
             $now = Date::now()->getPreciseTimestamp(3);
 
             if ($events !== []) {
+                $after = $events[array_key_last($events)]['sequence'];
                 $silentSince = $now;
                 $lastYieldAt = $now;
 
@@ -237,7 +238,7 @@ class DatabaseRunStore implements RunStore
             }
 
             if (! $live || $now - $silentSince >= $idleMilliseconds) {
-                return ['reason' => 'up-to-date', 'offset' => $after, 'live' => $live];
+                return ['offset' => $after, 'live' => $live];
             }
 
             if ($heartbeatMilliseconds > 0 && $now - $lastYieldAt >= $heartbeatMilliseconds) {
@@ -248,6 +249,26 @@ class DatabaseRunStore implements RunStore
 
             Sleep::for($pollMilliseconds)->milliseconds();
         }
+    }
+
+    /**
+     * @param  Builder<ThreadEvent>  $events
+     * @return array<int, array{sequence: int, payload: array<mixed>}>
+     */
+    protected function eventsAfter(Builder $events, int $after): array
+    {
+        return $events
+            ->where('sequence', '>', $after)
+            ->orderBy('sequence')
+            ->limit(static::EVENTS_PER_READ)
+            ->get()
+            ->map(fn (ThreadEvent $event): array => ['sequence' => $event->sequence, 'payload' => $event->payload])
+            ->all();
+    }
+
+    protected function hasLiveRun(int $threadId): bool
+    {
+        return $this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadId))->exists();
     }
 
     /**
@@ -351,18 +372,23 @@ class DatabaseRunStore implements RunStore
             return null;
         }
 
-        return $this->state($query($threadRow->id));
+        return $this->state($threadRow, $query($threadRow->id));
     }
 
-    protected function state(?Run $run): ?RunState
+    protected function state(ThreadModel $threadRow, ?Run $run): ?RunState
     {
         if (! $run instanceof Run) {
             return null;
         }
 
+        return new RunState($run->id, $this->replayOffset($threadRow, $run), $run->prompt_message_id);
+    }
+
+    protected function replayOffset(ThreadModel $threadRow, Run $run): int
+    {
         $firstSequence = $this->newThreadEventQuery()->where('run_id', $run->id)->min('sequence');
 
-        return new RunState($run->id, $firstSequence === null ? null : (int) $firstSequence, $run->prompt_message_id);
+        return $firstSequence === null ? $threadRow->last_event_sequence : (int) $firstSequence - 1;
     }
 
     protected function find(string $runId): Run

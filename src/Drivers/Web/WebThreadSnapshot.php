@@ -30,9 +30,7 @@ class WebThreadSnapshot
 
     protected function offset(Thread $thread): int
     {
-        $firstSequence = $this->unfinishedRun($thread)?->firstSequence();
-
-        return $firstSequence === null ? $this->runs->threadSequence($thread) : $firstSequence - 1;
+        return $this->unfinishedRun($thread)?->offset() ?? $this->runs->lastEventSequence($thread);
     }
 
     protected function unfinishedRun(Thread $thread): ?RunState

@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Sleep;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\ConverseException;
@@ -28,12 +31,11 @@ it('claims a thread, appends events and finishes', function (): void {
     expect($this->store->claim($this->thread, 'run-1', 30))->toBeTrue()
         ->and($this->store->append('run-1', [['type' => 'RUN_STARTED'], ['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'Hi']]))->toEqual(new ThreadEventRange(0, 2))
         ->and($this->store->append('run-1', [['type' => 'RUN_FINISHED']]))->toEqual(new ThreadEventRange(2, 3))
-        ->and($this->store->threadSequence($this->thread))->toBe(3)
+        ->and($this->store->lastEventSequence($this->thread))->toBe(3)
         ->and($this->store->readThread($this->thread, after: 1))->toBe([
             ['sequence' => 2, 'payload' => ['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'Hi']],
             ['sequence' => 3, 'payload' => ['type' => 'RUN_FINISHED']],
-        ])
-        ->and($this->store->readThread($this->thread, after: 0, limit: 1))->toHaveCount(1);
+        ]);
 
     $this->store->finish('run-1', RunStatus::Completed);
 
@@ -46,6 +48,14 @@ it('claims a thread, appends events and finishes', function (): void {
         ->and($run->thread->isDirectMessage())->toBeTrue();
 });
 
+it('reads a long thread a page at a time', function (): void {
+    $this->store->claim($this->thread, 'run-1', 30);
+    $this->store->append('run-1', array_fill(0, 201, ['type' => 'EVENT']));
+
+    expect($this->store->readThread($this->thread, after: 0))->toHaveCount(200)
+        ->and($this->store->readThread($this->thread, after: 200))->toBe([['sequence' => 201, 'payload' => ['type' => 'EVENT']]]);
+});
+
 it('numbers the events of every run on a thread in one sequence', function (): void {
     $this->store->claim($this->thread, 'run-1', 30);
     $this->store->append('run-1', [['type' => 'RUN_STARTED'], ['type' => 'RUN_FINISHED']]);
@@ -56,7 +66,8 @@ it('numbers the events of every run on a thread in one sequence', function (): v
         ->and($this->store->append('run-2', [['type' => 'RUN_STARTED']])->lastSequence())->toBe(4)
         ->and(ThreadEvent::query()->orderBy('sequence')->pluck('run_id', 'sequence')->all())->toBe([1 => 'run-1', 2 => 'run-1', 3 => 'run-2', 4 => 'run-2'])
         ->and(ThreadModel::query()->sole()->last_event_sequence)->toBe(4)
-        ->and($this->store->liveRun($this->thread))->toEqual(new RunState('run-2', 3, 'm2'));
+        ->and($this->store->liveRun($this->thread))->toEqual(new RunState('run-2', 2, 'm2'))
+        ->and($this->store->findRun($this->thread, 'run-1'))->toEqual(new RunState('run-1', 0));
 });
 
 it('numbers each thread on its own', function (): void {
@@ -68,11 +79,11 @@ it('numbers each thread on its own', function (): void {
 
     expect($this->store->append('run-2', [['type' => 'RUN_STARTED']]))->toEqual(new ThreadEventRange(0, 1))
         ->and($this->store->readThread($other, after: -1))->toBe([['sequence' => 1, 'payload' => ['type' => 'RUN_STARTED']]])
-        ->and($this->store->threadSequence($this->thread))->toBe(2);
+        ->and($this->store->lastEventSequence($this->thread))->toBe(2);
 });
 
 it('reads nothing from a thread it has never seen', function (): void {
-    expect($this->store->threadSequence($this->thread))->toBe(0)
+    expect($this->store->lastEventSequence($this->thread))->toBe(0)
         ->and($this->store->firstAvailableSequence($this->thread))->toBeNull()
         ->and($this->store->readThread($this->thread, after: -1))->toBeEmpty()
         ->and(ThreadModel::query()->count())->toBe(0);
@@ -90,7 +101,7 @@ it('knows the first event the thread still keeps', function (): void {
     ThreadEvent::query()->where('run_id', 'run-1')->delete();
 
     expect($this->store->firstAvailableSequence($this->thread))->toBe(3)
-        ->and($this->store->threadSequence($this->thread))->toBe(3)
+        ->and($this->store->lastEventSequence($this->thread))->toBe(3)
         ->and($this->store->readThread($this->thread, after: -1))->toBe([['sequence' => 3, 'payload' => ['type' => 'RUN_STARTED']]]);
 });
 
@@ -121,7 +132,7 @@ it('refuses events after the run finishes', function (): void {
 
     expect(fn () => $this->store->append('run-1', [['type' => 'late']]))
         ->toThrow(RunNoLongerLiveException::class, 'Run [run-1] has finished and takes no more events.')
-        ->and($this->store->threadSequence($this->thread))->toBe(1);
+        ->and($this->store->lastEventSequence($this->thread))->toBe(1);
 });
 
 it('lets the first finished status stand', function (): void {
@@ -216,14 +227,33 @@ it('follows a thread across runs until it goes quiet', function (): void {
     $events = $this->store->followThread($this->thread, 1, 1, 1);
 
     expect(collect(iterator_to_array($events, false))->pluck('sequence')->all())->toBe([2, 3])
-        ->and($events->getReturn())->toBe(['reason' => 'up-to-date', 'offset' => 3, 'live' => true]);
+        ->and($events->getReturn())->toBe(['offset' => 3, 'live' => true]);
 });
 
 it('stops following a quiet thread where it started', function (): void {
     $events = $this->store->followThread($this->thread, 4, 1, 1);
 
     expect(iterator_to_array($events))->toBeEmpty()
-        ->and($events->getReturn())->toBe(['reason' => 'up-to-date', 'offset' => 4, 'live' => false]);
+        ->and($events->getReturn())->toBe(['offset' => 4, 'live' => false]);
+});
+
+it('follows a live thread with three queries per poll', function (): void {
+    Sleep::fake(syncWithCarbon: true);
+    Date::setTestNow(now());
+    $this->store->claim($this->thread, 'run-1', 0);
+    $this->store->append('run-1', [['type' => 'RUN_STARTED']]);
+    $queries = 0;
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    $events = $this->store->followThread($this->thread, 1, pollMilliseconds: 100, idleMilliseconds: 1000);
+
+    expect(iterator_to_array($events))->toBeEmpty()
+        ->and($events->getReturn())->toBe(['offset' => 1, 'live' => true]);
+
+    Sleep::assertSleptTimes(10);
+    expect($queries)->toBe(1 + 11 * 3);
 });
 
 it('records a cancellation in the thread stream', function (): void {
@@ -298,11 +328,21 @@ it('describes the live run of a thread', function (): void {
 
     $this->store->claim($this->thread, 'run-1', 30);
 
-    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1'));
+    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', 0));
 
     $this->store->append('run-1', [['type' => 'RUN_STARTED']]);
 
-    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', 1));
+    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-1', 0));
+});
+
+it('replays a run without events from the thread tail', function (): void {
+    $this->store->claim($this->thread, 'run-1', 30);
+    $this->store->append('run-1', [['type' => 'RUN_STARTED'], ['type' => 'RUN_FINISHED']]);
+    $this->store->finish('run-1', RunStatus::Completed);
+    $this->store->claim($this->thread, 'run-2', 30);
+    $this->store->appendPrompt('run-2', 'm2', []);
+
+    expect($this->store->liveRun($this->thread))->toEqual(new RunState('run-2', 2, 'm2'));
 });
 
 it('reports a run that does not exist', function (string $method, array $arguments): void {

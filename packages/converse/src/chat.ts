@@ -109,34 +109,74 @@ type Run = {
 }
 
 /**
- * A run being rendered, which is either this browser's own turn or one the thread's stream is showing it.
+ * What a run puts on screen, whichever browser sent it.
  */
-type ActiveRun = {
+type RunRender = {
   turn: LiveTurn
-  controller: AbortController
   answer: StreamedMessage
   resolving: Set<string>
   snapshot: boolean
   prompts: Map<string, ChatMessage | null>
   storedReplies: Set<string>
-  run: ChatRunRef | null
-  waiting: (() => void)[]
   // The highest frame applied, for a transport that streams the turn itself.
   lastSequence: number
-  // Where the run's events begin in the thread's stream, once the server accepted the turn.
-  offset: number | null
-  // Ends the wait for the run to settle on the thread's stream, with the failure that ended it where one did.
-  settle: ((failure?: unknown) => void) | null
 }
 
 /**
- * The read of the thread's stream that stays open while the thread is.
+ * Where this browser's own turn is: sent and not yet answered for, streamed by the transport itself, accepted by the
+ * server to be read off the thread's stream, or ended there and not yet unwound.
+ */
+type LocalRunState =
+  | { kind: 'submitting'; waiting: ((run: ChatRunRef | null) => void)[] }
+  | { kind: 'inline'; run: ChatRunRef }
+  | {
+      kind: 'accepted'
+      run: ChatRunRef
+      // Where the run's events begin in the thread's stream.
+      offset: number
+      // Ends the wait for the run to settle on the thread's stream, with the failure that ended it where one did.
+      settle: (failure?: unknown) => void
+    }
+  | { kind: 'settled'; run: ChatRunRef }
+
+/**
+ * This browser's own turn.
+ */
+type LocalRun = {
+  render: RunRender
+  controller: AbortController
+  state: LocalRunState
+}
+
+/**
+ * A run the thread's stream is showing that this browser did not send, named once the stream or a refusal says which.
+ */
+type ObservedRun = {
+  render: RunRender
+  run: ChatRunRef | null
+}
+
+/**
+ * What a read of the thread's stream delivered: an event, where it caught up to, or its own end.
+ */
+type Delivery =
+  | { kind: 'event'; event: AgUiEvent; frame?: ChatStreamFrame }
+  | { kind: 'position'; position: ChatStreamPosition }
+  | { kind: 'end'; thrown: unknown }
+
+/**
+ * The current read of the thread's stream, until it is aborted or its end, whether caught up with nothing live or
+ * failed, has been applied.
  */
 type Follower = {
   threadId: string
   controller: AbortController
   caughtUp: Promise<void>
   markCaughtUp: () => void
+  // False once the read ended, while its end waits behind what it delivered.
+  reading: boolean
+  // What it delivered while a send waited to learn where its own run begins, in the order it arrived.
+  backlog: Delivery[]
 }
 
 /**
@@ -177,16 +217,11 @@ export class ChatEngine implements ChatStore {
 
   protected revision = 0
 
-  // This browser's own turn.
-  protected active: ActiveRun | null = null
+  protected active: LocalRun | null = null
 
-  // A run the thread's stream is showing that this browser did not send, as another tab's is.
-  protected observed: ActiveRun | null = null
+  protected observed: ObservedRun | null = null
 
   protected follower: Follower | null = null
-
-  // What the thread's stream delivered while a send waited to learn where its own run begins.
-  protected held: (() => void)[] = []
 
   protected lastSettledRunId: string | null = null
 
@@ -491,7 +526,7 @@ export class ChatEngine implements ChatStore {
       this.notify()
     }
 
-    return this.follow(attach, session.threadId)
+    return this.follow(attach, session)
   }
 
   /**
@@ -515,7 +550,7 @@ export class ChatEngine implements ChatStore {
       return Promise.resolve()
     }
 
-    return this.follow(attach, session.threadId)
+    return this.follow(attach, session)
   }
 
   /**
@@ -565,9 +600,7 @@ export class ChatEngine implements ChatStore {
    * Clear the error the last run reported.
    */
   public clearError(): void {
-    this.error = null
-    this.errorCode = null
-    this.validationErrors = {}
+    this.clearErrors()
 
     if (this.status === 'error') {
       this.status = 'ready'
@@ -591,16 +624,18 @@ export class ChatEngine implements ChatStore {
    * Open a run for the turn, and determine if the store kept the turn.
    */
   protected async run(input: TurnFields, turn: LiveTurn, options: RunOptions = {}): Promise<boolean> {
-    const active = this.renderRun(turn, options.resolving)
+    const active: LocalRun = {
+      render: this.renderRun(turn, options.resolving),
+      controller: new AbortController(),
+      state: { kind: 'submitting', waiting: [] },
+    }
 
-    this.error = null
-    this.errorCode = null
-    this.validationErrors = {}
+    this.clearErrors()
     this.status = 'submitted'
     this.active = active
     this.lastRun = { fields: input, turn, options }
 
-    turn.messages = [...turn.messages, active.answer.message]
+    turn.messages = [...turn.messages, active.render.answer.message]
 
     this.notify()
 
@@ -622,10 +657,7 @@ export class ChatEngine implements ChatStore {
         this.active = null
       }
 
-      if (turn.messages.length === 0) {
-        this.transcript.discardTurn(turn)
-      }
-
+      this.transcript.discardIfEmpty(turn)
       this.releaseHeld()
     }
 
@@ -635,7 +667,7 @@ export class ChatEngine implements ChatStore {
   /**
    * Wait for the run that holds the thread instead, keeping the undelivered turn the way `queue` says a busy thread does.
    */
-  protected rejoin(busy: ChatThreadBusyError, fields: TurnFields, active: ActiveRun): boolean {
+  protected rejoin(busy: ChatThreadBusyError, fields: TurnFields, active: LocalRun): boolean {
     const attach = this.config.connection.attach
 
     if (attach === undefined) {
@@ -645,17 +677,18 @@ export class ChatEngine implements ChatStore {
     }
 
     const whenBusy = this.queueBehavior()
-    const turn = active.turn
+    const turn = active.render.turn
     const kept = 'message' in fields && whenBusy !== 'drop'
 
-    turn.messages = kept ? turn.messages.filter((message) => message !== active.answer.message) : []
+    turn.messages = kept ? turn.messages.filter((message) => message !== active.render.answer.message) : []
     this.lastRun = null
 
     if (kept) {
       this.pending = [{ content: fields.message, turn, fields }, ...this.pending]
     }
 
-    this.session.begin(busy.threadId, busy.offset)
+    const session = this.session.begin(busy.threadId, busy.offset)
+
     this.threadId = busy.threadId
 
     // The run may have settled on the stream before the refusal arrived, which leaves nothing to wait for.
@@ -674,7 +707,7 @@ export class ChatEngine implements ChatStore {
     this.status = settled ? 'ready' : 'streaming'
     this.notify()
 
-    void this.follow(attach, busy.threadId)
+    void this.follow(attach, session)
 
     const cancel = this.config.connection.cancel
 
@@ -693,7 +726,7 @@ export class ChatEngine implements ChatStore {
   /**
    * Report a run that ended cleanly, then send the next queued turn.
    */
-  protected async finishRun(active: ActiveRun): Promise<void> {
+  protected async finishRun(active: LocalRun): Promise<void> {
     // Only the live run may report `ready`, or the store looks idle while a replacement is streaming.
     if (!this.isLive(active) || this.status === 'error') {
       return
@@ -702,8 +735,8 @@ export class ChatEngine implements ChatStore {
     this.status = 'ready'
     this.notify()
 
-    if (active.turn.messages.includes(active.answer.message)) {
-      this.config.onFinish?.(active.answer.message)
+    if (active.render.turn.messages.includes(active.render.answer.message)) {
+      this.config.onFinish?.(active.render.answer.message)
     }
 
     await this.drain()
@@ -712,82 +745,86 @@ export class ChatEngine implements ChatStore {
   /**
    * Send the turn, and wait for its run to settle on the thread's stream where the transport did not stream it.
    */
-  protected async transport(input: TurnFields, active: ActiveRun): Promise<void> {
+  protected async transport(input: TurnFields, active: LocalRun): Promise<void> {
     const accepted = await this.config.connection({
       signal: active.controller.signal,
       body: runAgentInput(input, { threadId: this.threadId }),
       onEvent: (event, frame) => {
-        if (this.isFresh(frame, active)) {
+        if (this.isFresh(frame, active.render)) {
           this.handleEvent(event, active)
         }
       },
     })
 
-    const attach = this.config.connection.attach
-
     // A transport that streamed the turn itself has nothing left to wait for.
-    if (accepted === undefined || attach === undefined) {
+    if (accepted === undefined) {
       return
     }
 
-    this.recordAccepted(accepted, active)
+    const attach = this.config.connection.attach
 
-    const settled = this.waitForRun(active)
+    if (attach === undefined) {
+      throw new Error('The chat connection accepted the turn, but has no attach to read its answer with.')
+    }
 
-    void this.follow(attach, accepted.threadId)
+    const session = this.session.begin(accepted.threadId, accepted.offset)
+    const settled = this.recordAccepted(accepted, active)
+
+    void this.follow(attach, session)
     this.releaseHeld()
 
     await settled
   }
 
   /**
-   * Record the run the server accepted the turn as, and where in the thread's stream its events begin.
+   * Record the run the server accepted the turn as, and get the wait for it to settle on the thread's stream or be
+   * abandoned.
    */
-  protected recordAccepted(accepted: ChatAcceptedTurn, active: ActiveRun): void {
-    active.offset = accepted.offset
+  protected recordAccepted(accepted: ChatAcceptedTurn, active: LocalRun): Promise<void> {
+    const signal = active.controller.signal
 
-    this.recordRun({ threadId: accepted.threadId, runId: accepted.runId }, active)
-    this.session.begin(accepted.threadId, accepted.offset)
-    this.threadId = accepted.threadId
-    this.notify()
-  }
+    const settled = new Promise<void>((resolve, reject) => {
+      const settle = (failure?: unknown): void => (failure === undefined ? resolve() : reject(failure))
 
-  /**
-   * Wait for the run to settle on the thread's stream, or for the turn to be abandoned.
-   */
-  protected waitForRun(active: ActiveRun): Promise<void> {
-    return new Promise((resolve, reject) => {
-      const signal = active.controller.signal
-
-      active.settle = (failure) => {
-        active.settle = null
-
-        if (failure === undefined) {
-          resolve()
-        } else {
-          reject(failure)
-        }
-      }
+      this.moveRun(active, {
+        kind: 'accepted',
+        run: { threadId: accepted.threadId, runId: accepted.runId },
+        offset: accepted.offset,
+        settle,
+      })
 
       if (signal.aborted) {
-        active.settle(signal.reason)
+        settle(signal.reason)
 
         return
       }
 
-      signal.addEventListener('abort', () => active.settle?.(signal.reason), { once: true })
+      signal.addEventListener('abort', () => settle(signal.reason), { once: true })
     })
+
+    this.threadId = accepted.threadId
+    this.notify()
+
+    return settled
   }
 
   /**
    * Follow the thread's stream, unless it is being followed already, and wait until the read has caught up.
    */
-  protected follow(attach: NonNullable<ChatConnection['attach']>, threadId: string): Promise<void> {
-    if (this.follower?.threadId === threadId) {
-      return this.follower.caughtUp
+  protected follow(attach: NonNullable<ChatConnection['attach']>, session: ChatSession): Promise<void> {
+    const threadId = session.threadId
+    const previous = this.follower
+
+    if (previous?.threadId === threadId && previous.reading) {
+      return previous.caughtUp
     }
 
-    this.stopFollowing()
+    // A read of this thread that ended while what it delivered was held hands that on to the read after it.
+    const continues = previous?.threadId === threadId
+
+    if (!continues) {
+      this.stopFollowing()
+    }
 
     let markCaughtUp: (() => void) | null = null
 
@@ -796,6 +833,8 @@ export class ChatEngine implements ChatStore {
       controller: new AbortController(),
       caughtUp: new Promise((resolve) => (markCaughtUp = resolve)),
       markCaughtUp: () => markCaughtUp?.(),
+      reading: true,
+      backlog: continues ? previous.backlog.filter((delivery) => delivery.kind !== 'end') : [],
     }
 
     this.follower = follower
@@ -803,7 +842,7 @@ export class ChatEngine implements ChatStore {
 
     attach({
       threadId,
-      offset: this.session.current()?.offset ?? -1,
+      offset: session.offset,
       signal: follower.controller.signal,
       onEvent: (event, frame) => this.handleFollowedEvent(event, follower, frame),
       onUpToDate: (position) => this.handleUpToDate(position, follower),
@@ -826,7 +865,6 @@ export class ChatEngine implements ChatStore {
     }
 
     this.follower = null
-    this.held = []
 
     follower.controller.abort()
     follower.markCaughtUp()
@@ -842,8 +880,17 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    this.follower = null
+    follower.reading = false
     follower.markCaughtUp()
+
+    this.deliver(follower, { kind: 'end', thrown })
+  }
+
+  /**
+   * Let go of a follow that ended, once everything it delivered before its end has been applied.
+   */
+  protected finishFollowing(thrown: unknown): void {
+    this.follower = null
 
     if (thrown !== null) {
       this.failFollowing(thrown)
@@ -852,15 +899,8 @@ export class ChatEngine implements ChatStore {
     }
 
     // A stream that ended has nothing further to say about any run on it.
-    this.active?.settle?.()
-
-    if (this.observed !== null) {
-      this.settleObserved(this.observed)
-
-      return
-    }
-
-    this.settleResuming()
+    this.settleActive()
+    this.settleShown()
   }
 
   /**
@@ -870,20 +910,15 @@ export class ChatEngine implements ChatStore {
     const failure = thrown instanceof Error ? thrown : new Error('The chat stream failed.')
 
     if (this.active !== null) {
-      this.active.settle?.(failure)
+      this.settleActive(failure)
 
       return
     }
 
-    this.observed?.answer.apply({ type: 'RUN_ERROR', message: failure.message })
+    this.observed?.render.answer.apply({ type: 'RUN_ERROR', message: failure.message })
     this.observed = null
 
-    this.error = failure.message
-    this.errorCode = failure instanceof ChatRequestError ? failure.code : null
-    this.status = 'error'
-
-    this.notify()
-    this.config.onError?.(failure)
+    this.fail(failure, failure instanceof ChatRequestError ? failure.code : null)
   }
 
   /**
@@ -894,8 +929,13 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    this.session.advance(frame)
-    this.whenRouted(() => this.routeEvent(event, frame))
+    if (event.type === 'MESSAGES_SNAPSHOT') {
+      this.session.restartAt(frame)
+    } else {
+      this.session.advance(frame)
+    }
+
+    this.deliver(follower, { kind: 'event', event, frame })
   }
 
   /**
@@ -909,33 +949,60 @@ export class ChatEngine implements ChatStore {
     this.session.catchUp(position.offset)
     follower.markCaughtUp()
 
-    this.whenRouted(() => this.applyPosition(position))
+    this.deliver(follower, { kind: 'position', position })
   }
 
   /**
-   * Do something with the thread's stream once it is clear which run its events belong to.
+   * Apply what the follower delivered, behind whatever it delivered before that is still held.
    */
-  protected whenRouted(callback: () => void): void {
-    // A send not yet accepted cannot tell its own run's events from another's, so they wait for it.
-    if (this.active !== null && this.active.offset === null) {
-      this.held = [...this.held, callback]
+  protected deliver(follower: Follower, delivery: Delivery): void {
+    follower.backlog = [...follower.backlog, delivery]
 
+    this.releaseHeld()
+  }
+
+  /**
+   * Apply what the current follower holds, for as long as it is current and it is clear which run each event belongs to.
+   */
+  protected releaseHeld(): void {
+    const follower = this.follower
+
+    if (follower === null) {
       return
     }
 
-    callback()
+    while (this.follower === follower && !this.isHolding() && follower.backlog.length > 0) {
+      const [delivery, ...rest] = follower.backlog
+
+      follower.backlog = rest
+
+      this.applyDelivery(delivery)
+    }
   }
 
   /**
-   * Route what the thread's stream delivered while a send waited to be accepted.
+   * Determine if the thread's stream must wait, as it does while a send not yet accepted cannot tell its own run's
+   * events from another's, and while a run that ended on it has yet to unwind.
    */
-  protected releaseHeld(): void {
-    const held = this.held
+  protected isHolding(): boolean {
+    return this.active !== null && this.active.state.kind !== 'accepted'
+  }
 
-    this.held = []
+  /**
+   * Apply one thing a read of the thread's stream delivered.
+   */
+  protected applyDelivery(delivery: Delivery): void {
+    switch (delivery.kind) {
+      case 'event':
+        this.routeEvent(delivery.event, delivery.frame)
 
-    for (const callback of held) {
-      this.whenRouted(callback)
+        return
+      case 'position':
+        this.applyPosition(delivery.position)
+
+        return
+      case 'end':
+        this.finishFollowing(delivery.thrown)
     }
   }
 
@@ -943,24 +1010,27 @@ export class ChatEngine implements ChatStore {
    * Apply an event to the run it belongs to: this browser's own past where its events begin, any other otherwise.
    */
   protected routeEvent(event: AgUiEvent, frame?: ChatStreamFrame): void {
-    const active = this.active
+    const state = this.active?.state
     const sequence = frameSequence(frame)
-    const ours = active !== null && active.offset !== null && (sequence === null || sequence > active.offset)
-    const run = ours ? active : (this.observed ?? this.observe())
 
-    this.handleEvent(event, run)
+    if (this.active !== null && state?.kind === 'accepted' && (sequence === null || sequence > state.offset)) {
+      this.handleEvent(event, this.active)
 
-    if (!TERMINAL_EVENTS.includes(event.type)) {
-      return
-    }
-
-    if (run === this.active) {
-      run.settle?.()
+      if (TERMINAL_EVENTS.includes(event.type)) {
+        this.moveRun(this.active, { kind: 'settled', run: state.run })
+        state.settle()
+      }
 
       return
     }
 
-    this.settleObserved(run)
+    const observed = this.observed ?? this.observe()
+
+    this.handleEvent(event, observed)
+
+    if (TERMINAL_EVENTS.includes(event.type)) {
+      this.settleObserved(observed)
+    }
   }
 
   /**
@@ -968,13 +1038,7 @@ export class ChatEngine implements ChatStore {
    */
   protected applyPosition(position: ChatStreamPosition): void {
     if (!position.live) {
-      if (this.observed !== null) {
-        this.settleObserved(this.observed)
-
-        return
-      }
-
-      this.settleResuming()
+      this.settleShown()
 
       return
     }
@@ -991,15 +1055,28 @@ export class ChatEngine implements ChatStore {
   }
 
   /**
+   * Settle the run the thread's stream is showing, or let go of resuming where it shows none.
+   */
+  protected settleShown(): void {
+    if (this.observed !== null) {
+      this.settleObserved(this.observed)
+
+      return
+    }
+
+    this.settleResuming()
+  }
+
+  /**
    * Start rendering a run this browser did not send.
    */
-  protected observe(): ActiveRun {
-    const observed = this.renderRun(this.transcript.openTurn())
+  protected observe(): ObservedRun {
+    const observed: ObservedRun = { render: this.renderRun(this.transcript.openTurn()), run: null }
 
     this.observed = observed
 
     // Its events came before this browser's own turn and whatever is queued, so those render after it.
-    for (const turn of [this.active?.turn, ...this.pending.map((entry) => entry.turn)]) {
+    for (const turn of [this.active?.render.turn, ...this.pending.map((entry) => entry.turn)]) {
       if (turn !== undefined) {
         this.transcript.moveToEnd(turn)
       }
@@ -1011,17 +1088,17 @@ export class ChatEngine implements ChatStore {
   /**
    * Let go of a run this browser did not send once it has settled, then send whatever was waiting for it.
    */
-  protected settleObserved(observed: ActiveRun): void {
+  protected settleObserved(observed: ObservedRun): void {
     if (this.observed !== observed) {
       return
     }
 
+    const render = observed.render
+
     this.observed = null
     this.lastSettledRunId = observed.run?.runId ?? null
 
-    if (observed.turn.messages.length === 0) {
-      this.transcript.discardTurn(observed.turn)
-    }
+    this.transcript.discardIfEmpty(render.turn)
 
     if (this.active !== null || this.status === 'error') {
       this.notify()
@@ -1032,8 +1109,8 @@ export class ChatEngine implements ChatStore {
     this.status = 'ready'
     this.notify()
 
-    if (observed.turn.messages.includes(observed.answer.message)) {
-      this.config.onFinish?.(observed.answer.message)
+    if (render.turn.messages.includes(render.answer.message)) {
+      this.config.onFinish?.(render.answer.message)
     }
 
     void this.drain()
@@ -1051,9 +1128,7 @@ export class ChatEngine implements ChatStore {
 
     this.observed = null
 
-    if (observed.turn.messages.length === 0) {
-      this.transcript.discardTurn(observed.turn)
-    }
+    this.transcript.discardIfEmpty(observed.render.turn)
 
     if (this.active === null && this.isBusy()) {
       this.status = 'ready'
@@ -1065,76 +1140,73 @@ export class ChatEngine implements ChatStore {
   /**
    * Create the state a run is rendered with.
    */
-  protected renderRun(turn: LiveTurn, resolving: string[] = []): ActiveRun {
+  protected renderRun(turn: LiveTurn, resolving: string[] = []): RunRender {
     return {
       turn,
-      controller: new AbortController(),
       answer: new StreamedMessage(this.localId('assistant')),
       resolving: new Set(resolving),
       snapshot: false,
       prompts: new Map(),
       storedReplies: new Set(),
-      run: null,
-      waiting: [],
       lastSequence: -1,
-      offset: null,
-      settle: null,
     }
   }
 
   /**
    * Apply one event from the run to what is on screen.
    */
-  protected handleEvent(event: AgUiEvent, active: ActiveRun): void {
+  protected handleEvent(event: AgUiEvent, owner: LocalRun | ObservedRun): void {
+    const render = owner.render
+
     if (
       this.status === 'submitted' ||
       this.status === 'resuming' ||
-      (this.status === 'ready' && active === this.observed)
+      (this.status === 'ready' && owner === this.observed)
     ) {
       this.status = 'streaming'
     }
 
     if (event.type === 'MESSAGES_SNAPSHOT') {
-      this.applySnapshot(event, active)
+      this.applySnapshot(event, render)
 
       return
     }
 
-    if (this.handlePromptFrame(event, active) || this.isStoredReply(event, active)) {
+    if (this.handlePromptFrame(event, render) || this.isStoredReply(event, render)) {
       return
     }
 
     if (event.type === 'RUN_FINISHED') {
-      this.adoptStoredIds(event.messageId, event.userMessageId, active)
+      this.adoptStoredIds(event.messageId, event.userMessageId, render)
 
-      if (this.finishSnapshot(event, active)) {
+      if (this.finishSnapshot(event, render)) {
         return
       }
     }
 
     if (event.type === 'RUN_STARTED') {
       this.threadId = event.threadId
-      this.recordRun({ threadId: event.threadId, runId: event.runId }, active)
+      this.recordRun({ threadId: event.threadId, runId: event.runId }, owner)
       this.notify()
 
       return
     }
 
     if (event.type === 'RUN_ERROR') {
-      this.recordRunError(event, active)
+      this.recordRunError(event, owner)
 
       return
     }
 
-    if (active.answer.startsAnotherMessage(event)) {
-      this.startAnotherAnswer(active)
+    if (render.answer.startsAnotherMessage(event)) {
+      this.startAnotherAnswer(render)
     }
 
-    if (this.resolvesPausedCall(event, active)) {
+    if (this.resolvesPausedCall(event, owner)) {
       this.recordResolvedCall(event)
     } else {
-      active.answer.apply(event)
-      this.revealAnswer(active)
+      render.answer.apply(event)
+      this.revealAnswer(render)
     }
 
     this.config.onEvent?.(event)
@@ -1151,41 +1223,36 @@ export class ChatEngine implements ChatStore {
   /**
    * Fail the answer the way a refused request does, so the queue stops behind it.
    */
-  protected recordRunError(event: RunErrorEvent, active: ActiveRun): void {
-    active.answer.apply(event)
-    this.revealAnswer(active)
+  protected recordRunError(event: RunErrorEvent, owner: LocalRun | ObservedRun): void {
+    owner.render.answer.apply(event)
+    this.revealAnswer(owner.render)
     this.config.onEvent?.(event)
 
     // Another tab's run speaks for the store only while this browser has no turn of its own on the wire.
-    if (!this.isLive(active) && (active !== this.observed || this.active !== null)) {
+    if (!this.isLive(owner) && (owner !== this.observed || this.active !== null)) {
       return
     }
 
-    this.error = event.message
-    this.errorCode = event.code ?? null
-    this.status = 'error'
-
-    this.notify()
-    this.config.onError?.(new Error(event.message))
+    this.fail(new Error(event.message), event.code ?? null)
   }
 
   /**
    * Replace what is rendered with the server's own transcript of the thread.
    */
-  protected applySnapshot(event: MessagesSnapshotEvent, active: ActiveRun): void {
-    active.snapshot = true
+  protected applySnapshot(event: MessagesSnapshotEvent, render: RunRender): void {
+    render.snapshot = true
 
-    const kept = [active.turn, this.active?.turn, ...this.pending.map((entry) => entry.turn)]
+    const kept = [render.turn, this.active?.render.turn, ...this.pending.map((entry) => entry.turn)]
 
     this.transcript.adoptSnapshot(
       event.messages,
       kept.filter((turn) => turn !== undefined),
     )
 
-    active.turn.messages = []
-    active.prompts.clear()
-    active.storedReplies.clear()
-    active.answer = new StreamedMessage(this.localId('assistant'))
+    render.turn.messages = []
+    render.prompts.clear()
+    render.storedReplies.clear()
+    render.answer = new StreamedMessage(this.localId('assistant'))
 
     this.notify()
   }
@@ -1193,8 +1260,8 @@ export class ChatEngine implements ChatStore {
   /**
    * Fold the outcome that closes a snapshot into the stored message that announced the call.
    */
-  protected finishSnapshot(event: RunFinishedEvent, active: ActiveRun): boolean {
-    if (!active.snapshot || !this.transcript.hasSnapshot() || rendersSomething(active.answer.message)) {
+  protected finishSnapshot(event: RunFinishedEvent, render: RunRender): boolean {
+    if (!render.snapshot || !this.transcript.hasSnapshot() || rendersSomething(render.answer.message)) {
       return false
     }
 
@@ -1209,9 +1276,9 @@ export class ChatEngine implements ChatStore {
   /**
    * Render the prompt frames the stream carries, keeping them out of the answer.
    */
-  protected handlePromptFrame(event: AgUiEvent, active: ActiveRun): boolean {
+  protected handlePromptFrame(event: AgUiEvent, render: RunRender): boolean {
     if (event.type === 'TEXT_MESSAGE_START' && event.role === 'user') {
-      this.recordPrompt(event, active)
+      this.recordPrompt(event, render)
       this.notify()
 
       return true
@@ -1221,12 +1288,12 @@ export class ChatEngine implements ChatStore {
       return false
     }
 
-    if (!active.prompts.has(event.messageId)) {
+    if (!render.prompts.has(event.messageId)) {
       return false
     }
 
     if (event.type === 'TEXT_MESSAGE_CONTENT') {
-      this.appendPrompt(event.messageId, event.delta, active)
+      this.appendPrompt(event.messageId, event.delta, render)
       this.notifyStreamed()
     }
 
@@ -1236,7 +1303,7 @@ export class ChatEngine implements ChatStore {
   /**
    * Determine if the frame replays a reply the transcript already carries, as a handler stores each send as it goes.
    */
-  protected isStoredReply(event: AgUiEvent, active: ActiveRun): boolean {
+  protected isStoredReply(event: AgUiEvent, render: RunRender): boolean {
     if (
       event.type !== 'TEXT_MESSAGE_START' &&
       event.type !== 'TEXT_MESSAGE_CONTENT' &&
@@ -1249,17 +1316,17 @@ export class ChatEngine implements ChatStore {
       event.type === 'TEXT_MESSAGE_START' &&
       this.transcript.stored().some((message) => message.id === event.messageId)
     ) {
-      active.storedReplies.add(event.messageId)
+      render.storedReplies.add(event.messageId)
     }
 
-    return active.storedReplies.has(event.messageId)
+    return render.storedReplies.has(event.messageId)
   }
 
   /**
    * Record a prompt the stream named, rendering it where neither the transcript nor this browser's own turn has it.
    */
-  protected recordPrompt(event: TextMessageStartEvent, active: ActiveRun): void {
-    if (active.prompts.has(event.messageId)) {
+  protected recordPrompt(event: TextMessageStartEvent, render: RunRender): void {
+    if (render.prompts.has(event.messageId)) {
       return
     }
 
@@ -1267,18 +1334,18 @@ export class ChatEngine implements ChatStore {
     const ids = event.clientMessageId === undefined ? [event.messageId] : [event.messageId, event.clientMessageId]
     const message = this.transcript.carries(ids) ? null : createUserMessage(event.messageId, '')
 
-    active.prompts.set(event.messageId, message)
+    render.prompts.set(event.messageId, message)
 
     if (message !== null) {
-      active.turn.messages = [...active.turn.messages, message]
+      render.turn.messages = [...render.turn.messages, message]
     }
   }
 
   /**
    * Append a delta to a prompt this run is rendering.
    */
-  protected appendPrompt(messageId: string, delta: string, active: ActiveRun): void {
-    const message = active.prompts.get(messageId) ?? null
+  protected appendPrompt(messageId: string, delta: string, render: RunRender): void {
+    const message = render.prompts.get(messageId) ?? null
 
     if (message === null) {
       return
@@ -1287,27 +1354,27 @@ export class ChatEngine implements ChatStore {
     // Replaced rather than mutated, so a memoized message component sees the change.
     const updated = createUserMessage(messageId, message.content + delta)
 
-    active.prompts.set(messageId, updated)
-    active.turn.messages = active.turn.messages.map((candidate) => (candidate === message ? updated : candidate))
+    render.prompts.set(messageId, updated)
+    render.turn.messages = render.turn.messages.map((candidate) => (candidate === message ? updated : candidate))
   }
 
   /**
    * Close the answer on the wire and follow the next one, as a handler sending again stored another message.
    */
-  protected startAnotherAnswer(active: ActiveRun): void {
-    active.answer.message.status = 'complete'
-    active.answer = new StreamedMessage(this.localId('assistant'))
+  protected startAnotherAnswer(render: RunRender): void {
+    render.answer.message.status = 'complete'
+    render.answer = new StreamedMessage(this.localId('assistant'))
   }
 
   /**
    * Add the answer to its turn once it has something to show.
    */
-  protected revealAnswer(active: ActiveRun): void {
-    if (active.turn.messages.includes(active.answer.message) || !rendersSomething(active.answer.message)) {
+  protected revealAnswer(render: RunRender): void {
+    if (render.turn.messages.includes(render.answer.message) || !rendersSomething(render.answer.message)) {
       return
     }
 
-    active.turn.messages = [...active.turn.messages, active.answer.message]
+    render.turn.messages = [...render.turn.messages, render.answer.message]
   }
 
   /**
@@ -1327,18 +1394,18 @@ export class ChatEngine implements ChatStore {
   /**
    * Determine if a frame of a turn the transport streamed itself is newer than the last one applied.
    */
-  protected isFresh(frame: ChatStreamFrame | undefined, active: ActiveRun): boolean {
+  protected isFresh(frame: ChatStreamFrame | undefined, render: RunRender): boolean {
     const sequence = frameSequence(frame)
 
     if (sequence === null) {
       return true
     }
 
-    if (sequence <= active.lastSequence) {
+    if (sequence <= render.lastSequence) {
       return false
     }
 
-    active.lastSequence = sequence
+    render.lastSequence = sequence
 
     return true
   }
@@ -1346,35 +1413,76 @@ export class ChatEngine implements ChatStore {
   /**
    * Record the run the turn is answered by, which is what a cancel names.
    */
-  protected recordRun(run: ChatRunRef, active: ActiveRun): void {
-    active.run = run
+  protected recordRun(run: ChatRunRef, owner: LocalRun | ObservedRun): void {
+    if (!('state' in owner)) {
+      owner.run = run
 
-    this.releaseWaiting(active)
+      return
+    }
+
+    // A run accepted to be read off the thread's stream already knows its name.
+    if (owner.state.kind === 'submitting') {
+      this.moveRun(owner, { kind: 'inline', run })
+    }
+  }
+
+  /**
+   * Move this browser's own turn on, handing its run to every cancel that waited to learn it.
+   */
+  protected moveRun(active: LocalRun, state: Exclude<LocalRunState, { kind: 'submitting' }>): void {
+    const previous = active.state
+
+    active.state = state
+
+    if (previous.kind !== 'submitting') {
+      return
+    }
+
+    for (const resolve of previous.waiting) {
+      resolve(state.run)
+    }
+  }
+
+  /**
+   * Settle this browser's own turn where it waits on the thread's stream, with the failure that ended it where one did.
+   */
+  protected settleActive(failure?: unknown): void {
+    if (this.active?.state.kind === 'accepted') {
+      this.active.state.settle(failure)
+    }
   }
 
   /**
    * Get the run the turn is answered by, waiting for the send to be accepted where it has not been.
    */
-  protected acceptedRun(active: ActiveRun): Promise<ChatRunRef | null> {
-    if (active.run !== null) {
-      return Promise.resolve(active.run)
+  protected acceptedRun(active: LocalRun): Promise<ChatRunRef | null> {
+    const state = active.state
+
+    if (state.kind !== 'submitting') {
+      return Promise.resolve(state.run)
     }
 
     return new Promise((resolve) => {
-      active.waiting = [...active.waiting, () => resolve(active.run)]
+      state.waiting = [...state.waiting, resolve]
     })
   }
 
   /**
-   * Let go of everything waiting on the run's id, whether the send named one or failed.
+   * Let go of every cancel waiting on a send that ended without naming its run.
    */
-  protected releaseWaiting(active: ActiveRun): void {
-    const waiting = active.waiting
+  protected releaseWaiting(active: LocalRun): void {
+    const state = active.state
 
-    active.waiting = []
+    if (state.kind !== 'submitting') {
+      return
+    }
+
+    const waiting = state.waiting
+
+    state.waiting = []
 
     for (const resolve of waiting) {
-      resolve()
+      resolve(null)
     }
   }
 
@@ -1415,16 +1523,16 @@ export class ChatEngine implements ChatStore {
   /**
    * Adopt the rows the run persisted, retiring this live turn.
    */
-  protected adoptStoredIds(messageId: string | undefined, userMessageId: string | undefined, active: ActiveRun): void {
+  protected adoptStoredIds(messageId: string | undefined, userMessageId: string | undefined, render: RunRender): void {
     if (typeof messageId === 'string') {
-      active.answer.message.id = messageId
+      render.answer.message.id = messageId
     }
 
     if (typeof userMessageId !== 'string') {
       return
     }
 
-    const prompt = active.turn.messages.find((message) => message.role === 'user')
+    const prompt = render.turn.messages.find((message) => message.role === 'user')
 
     if (prompt !== undefined) {
       prompt.id = userMessageId
@@ -1435,15 +1543,15 @@ export class ChatEngine implements ChatStore {
    * Determine if the event belongs to a call a resumed run is replaying, which another tab knows by the call
    * already being on screen.
    */
-  protected resolvesPausedCall(event: AgUiEvent, active: ActiveRun): boolean {
+  protected resolvesPausedCall(event: AgUiEvent, owner: LocalRun | ObservedRun): boolean {
     switch (event.type) {
       case 'TOOL_CALL_START':
       case 'TOOL_CALL_ARGS':
       case 'TOOL_CALL_END':
       case 'TOOL_CALL_RESULT':
         return (
-          active.resolving.has(event.toolCallId) ||
-          (active === this.observed && this.transcript.carriesToolCall(event.toolCallId, active.turn))
+          owner.render.resolving.has(event.toolCallId) ||
+          (owner === this.observed && this.transcript.carriesToolCall(event.toolCallId, owner.render.turn))
         )
       default:
         return false
@@ -1463,7 +1571,7 @@ export class ChatEngine implements ChatStore {
    * Get the transcript, with the turns this browser streamed folded in.
    */
   protected messages(history?: ChatMessage[]): ChatMessage[] {
-    const streaming = [this.active?.answer.message, this.observed?.answer.message]
+    const streaming = [this.active?.render.answer.message, this.observed?.render.answer.message]
 
     return this.transcript.messages(
       history,
@@ -1523,8 +1631,8 @@ export class ChatEngine implements ChatStore {
   /**
    * Record a failed run, reporting it to the store only while the run still speaks for it.
    */
-  protected handleFailure(thrown: unknown, active: ActiveRun, respondingTo?: string): void {
-    const message = active.answer.message
+  protected handleFailure(thrown: unknown, active: LocalRun, respondingTo?: string): void {
+    const message = active.render.answer.message
     const live = this.isLive(active)
 
     // A canceled fetch is a user action: keep whatever text had arrived.
@@ -1559,34 +1667,52 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    this.error = failure.message
-    this.errorCode = null
-    this.status = 'error'
-
     if (failure instanceof ChatRequestError) {
-      this.recordRequestError(failure, respondingTo)
+      this.failRequest(failure, respondingTo)
+
+      return
     }
+
+    this.fail(failure, null)
+  }
+
+  /**
+   * Report a refused request, with what it said about the fields and the approvals it was answering.
+   */
+  protected failRequest(failure: ChatRequestError, respondingTo?: string): void {
+    if (failure.isApprovalMismatch && failure.approvals.length > 0) {
+      this.restoreApprovals(respondingTo, failure.approvals)
+    }
+
+    this.fail(failure, failure.code, failure.errors)
+  }
+
+  /**
+   * Report a failure to the store, replacing whatever errors it was showing.
+   */
+  protected fail(failure: Error, code: string | null, validationErrors: Record<string, string[]> = {}): void {
+    this.error = failure.message
+    this.errorCode = code
+    this.validationErrors = validationErrors
+    this.status = 'error'
 
     this.notify()
     this.config.onError?.(failure)
   }
 
   /**
-   * Record what a refused request said about the fields and the approvals it was answering.
+   * Clear whatever errors the store was showing.
    */
-  protected recordRequestError(failure: ChatRequestError, respondingTo?: string): void {
-    this.validationErrors = failure.errors
-    this.errorCode = failure.code
-
-    if (failure.isApprovalMismatch && failure.approvals.length > 0) {
-      this.restoreApprovals(respondingTo, failure.approvals)
-    }
+  protected clearErrors(): void {
+    this.error = null
+    this.errorCode = null
+    this.validationErrors = {}
   }
 
   /**
    * Determine if the run is this browser's turn on the wire.
    */
-  protected isLive(run: ActiveRun): boolean {
+  protected isLive(run: LocalRun | ObservedRun): boolean {
     return this.active === run
   }
 
@@ -1621,11 +1747,8 @@ export class ChatEngine implements ChatStore {
     this.pending = []
     this.lastRun = null
     this.observed = null
-    this.held = []
     this.lastSettledRunId = null
-    this.error = null
-    this.errorCode = null
-    this.validationErrors = {}
+    this.clearErrors()
     this.status = 'ready'
     this.session.clear()
   }

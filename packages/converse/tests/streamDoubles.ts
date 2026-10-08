@@ -4,8 +4,8 @@
  */
 
 import type { StreamResponseFailure } from '../src/errors'
-import type { JsonEventStreamReader } from '../src/streamReader'
-import type { AgUiEvent, ChatAcceptedTurn, ChatStreamFrame } from '../src/types'
+import type { JsonEventStreamReader, JsonEventStreamRequest } from '../src/streamReader'
+import type { AgUiEvent, ChatAcceptedTurn, ChatStreamEnd, ChatStreamFrame } from '../src/types'
 
 export class FakeFailure extends Error {
   constructor(
@@ -23,16 +23,6 @@ export const isFailure = (error: unknown): error is StreamResponseFailure => err
  */
 export const csrf = ({ csrfToken }: { csrfToken?: string } = {}): Record<string, string> =>
   csrfToken === undefined ? {} : { 'X-CSRF-TOKEN': csrfToken }
-
-/**
- * A reader, as a test writes one. The event widens to `unknown`, since the `converse-stream-end` sentinel
- * travels through `onEvent` too and the AG-UI union does not name it.
- */
-export type FakeReader = (
-  request: Omit<Parameters<JsonEventStreamReader>[0], 'onEvent'> & {
-    onEvent: (event: unknown, frame: ChatStreamFrame) => void
-  },
-) => Promise<unknown>
 
 export function request(overrides: { onEvent?: (event: AgUiEvent) => void } = {}) {
   return {
@@ -60,27 +50,30 @@ export function frame(id: number | string | null, event: string | null, data: un
 /**
  * The sentinel a read of the thread's stream ends on.
  */
-export function upToDate(offset: number, live = false): { reason: 'up-to-date'; offset: number; live: boolean } {
+export function upToDate(offset: number, live = false): ChatStreamEnd {
   return { reason: 'up-to-date', offset, live }
 }
 
 /**
  * Hand the reader's `onEvent` the sentinel a read ends on, as the stream route writes it.
  */
-export function endRead(onEvent: (event: unknown, frame: ChatStreamFrame) => void, offset: number, live = false): void {
+export function endRead(onEvent: JsonEventStreamRequest['onEvent'], offset: number, live = false): void {
   const sentinel = upToDate(offset, live)
 
   onEvent(sentinel, frame(null, 'converse-stream-end', sentinel))
 }
 
 /**
+ * Hand the reader's `onEvent` a sentinel the route would never write, as the JSON the frame carried.
+ */
+export function endReadWith(onEvent: JsonEventStreamRequest['onEvent'], sentinel: unknown): void {
+  onEvent(sentinel as ChatStreamEnd, frame(null, 'converse-stream-end', sentinel))
+}
+
+/**
  * Hand the reader's `onEvent` an event, under the stream position the route wrote it at.
  */
-export function emitAt(
-  onEvent: (event: unknown, frame: ChatStreamFrame) => void,
-  sequence: number,
-  event: unknown,
-): void {
+export function emitAt(onEvent: JsonEventStreamRequest['onEvent'], sequence: number, event: AgUiEvent): void {
   onEvent(event, frame(sequence, null, event))
 }
 

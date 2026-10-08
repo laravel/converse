@@ -1,5 +1,10 @@
 import { SseStreamIdleError } from './errors'
-import type { AgUiEvent, ChatStreamFrame } from './types'
+import type { AgUiEvent, ChatStreamEnd, ChatStreamFrame } from './types'
+
+/**
+ * What a frame of a JSON event stream carries: an AG-UI event, or the sentinel a read of a thread's stream ends on.
+ */
+export type JsonStreamEvent = AgUiEvent | ChatStreamEnd
 
 /**
  * The request a JSON event stream is read with.
@@ -18,7 +23,7 @@ export type JsonEventStreamRequest = {
    * route advertises plus five seconds, or 45 seconds where it advertises none.
    */
   readIdleTimeout?: number
-  onEvent: (event: AgUiEvent, frame: ChatStreamFrame) => void
+  onEvent: (event: JsonStreamEvent, frame: ChatStreamFrame) => void
   onResponse?: (response: Response) => void
   onParseError?: (error: Error, data: string) => void
 }

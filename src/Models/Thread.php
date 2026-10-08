@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Models;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\AsCollection;
 use Illuminate\Database\Eloquent\Model;
@@ -89,13 +90,18 @@ class Thread extends Model
      */
     public function prunable(): Builder
     {
-        $cutoff = Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
+        $cutoff = static::retentionCutoff();
 
         return static::query()
             ->whereNull('subscribed_at')
             ->where('created_at', '<=', $cutoff)
             ->whereDoesntHave('messages', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff))
             ->whereDoesntHave('runs', fn (Builder $query): Builder => $query->where('created_at', '>', $cutoff));
+    }
+
+    public static function retentionCutoff(): CarbonInterface
+    {
+        return Date::now()->subDays(max(1, (int) config('converse.storage.retention')));
     }
 
     protected function pruning(): void

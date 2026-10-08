@@ -38,8 +38,12 @@ class TurnEvents
     {
         $start = ['type' => 'TEXT_MESSAGE_START', 'messageId' => $messageId, 'role' => $role];
 
+        if ($clientMessageId !== null) {
+            $start['clientMessageId'] = $clientMessageId;
+        }
+
         return [
-            $clientMessageId === null ? $start : [...$start, 'clientMessageId' => $clientMessageId],
+            $start,
             ['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => $messageId, 'delta' => $content],
             ['type' => 'TEXT_MESSAGE_END', 'messageId' => $messageId],
         ];

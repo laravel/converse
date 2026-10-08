@@ -176,7 +176,11 @@ it('answers a stored message only once, even when its run did not complete', fun
     postWebTurn('hello', 'helper')->assertAccepted();
     Run::query()->update(['status' => RunStatus::Failed]);
 
-    postWebTurn('hello', 'helper')->assertStatus(409)->assertJson(['message' => 'This message was already sent.']);
+    postWebTurn('hello', 'helper')
+        ->assertStatus(409)
+        ->assertExactJson(['message' => 'This message was already sent.', 'threadId' => 'thread-1', 'runId' => null, 'offset' => 8]);
+
+    expect(Run::query()->pluck('status')->all())->toBe([RunStatus::Failed, RunStatus::Failed]);
 });
 
 it('answers a new message with a new reply', function (): void {

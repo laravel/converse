@@ -107,7 +107,7 @@ it('stops handing back a cancelled run once a later turn answered', function ():
 
     postWebTurn('again', 'memory', 'm2');
 
-    expect(Converse::chat('memory')['offset'])->toBe($this->runs->threadSequence(webThread(7, bot: 'memory')));
+    expect(Converse::chat('memory')['offset'])->toBe($this->runs->lastEventSequence(webThread(7, bot: 'memory')));
 });
 
 it("hands back nothing once the cancelled run's log is gone", function (): void {
