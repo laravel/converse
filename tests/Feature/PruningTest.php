@@ -13,8 +13,8 @@ use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
@@ -236,9 +236,11 @@ it('prunes the events of runs that finished before the retention period', functi
     $runs->append('run-live', [['type' => 'RUN_STARTED']]);
     Run::query()->whereKey('run-live')->update(['created_at' => now()->subDays(40)]);
 
-    $this->artisan('model:prune', ['--model' => [RunEvent::class]]);
+    $this->artisan('model:prune', ['--model' => [ThreadEvent::class]]);
 
-    expect(RunEvent::query()->pluck('run_id')->sort()->values()->all())->toBe(['run-live', 'run-recent'])
+    expect(ThreadEvent::query()->pluck('run_id')->sort()->values()->all())->toBe(['run-live', 'run-recent'])
+        ->and(ThreadEvent::query()->orderBy('sequence')->pluck('sequence')->all())->toBe([3, 4])
+        ->and(app(RunStore::class)->threadSequence($thread))->toBe(4)
         ->and(Run::query()->count())->toBe(3);
 });
 
@@ -253,8 +255,8 @@ it('prunes the events of runs abandoned before the retention period', function (
     $runs->append('run-stale', [['type' => 'RUN_STARTED']]);
     Date::setTestNow();
 
-    $this->artisan('model:prune', ['--model' => [RunEvent::class]]);
+    $this->artisan('model:prune', ['--model' => [ThreadEvent::class]]);
 
-    expect(RunEvent::query()->pluck('run_id')->all())->toBe(['run-stale'])
+    expect(ThreadEvent::query()->pluck('run_id')->all())->toBe(['run-stale'])
         ->and(Run::query()->whereNull('finished_at')->count())->toBe(2);
 });

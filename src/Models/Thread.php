@@ -28,6 +28,7 @@ use Laravel\Converse\Thread as ConverseThread;
  * @property ThreadType $type
  * @property string|null $agent_conversation_id
  * @property Collection<string, PausedApproval>|null $pending_approvals
+ * @property int $last_event_sequence
  * @property CarbonImmutable|null $subscribed_at
  * @property array<string, mixed>|null $meta
  */
@@ -54,6 +55,7 @@ class Thread extends Model
             'type' => ThreadType::class,
             'meta' => 'array',
             'pending_approvals' => AsCollection::of([PausedApproval::class, 'fromStoredArray']),
+            'last_event_sequence' => 'integer',
             'subscribed_at' => 'immutable_datetime',
         ];
     }
@@ -72,6 +74,14 @@ class Thread extends Model
     public function runs(): HasMany
     {
         return $this->hasMany(ConverseManager::runModel(), 'thread_id');
+    }
+
+    /**
+     * @return HasMany<ThreadEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(ConverseManager::threadEventModel(), 'thread_id')->orderBy('sequence');
     }
 
     /**

@@ -36,7 +36,7 @@ export type ResumableConnectionFactory = (
 export type AdapterConnections = {
   resumableConnection: ResumableConnectionFactory
   /**
-   * The transport a payload's chat runs on: a JSON send that claims a run, then a stream of the run's events.
+   * The transport a payload's chat runs on: a JSON send that claims a run, and a follow of the thread's stream.
    */
   connectionFor: (source: () => ChatSource, options?: ConnectionOptions) => ChatConnection
 }
@@ -68,12 +68,12 @@ const connections = connectionsFor({
 })
 
 /**
- * Build the resumable transport, which reopens a run from where it left off.
+ * Build the resumable transport, which follows a thread's stream from where it left off.
  */
 export const resumableConnection: ResumableConnectionFactory = connections.resumableConnection
 
 /**
- * Build the transport a payload's chat runs on, which rejoins the run on reload.
+ * Build the transport a payload's chat runs on, which follows the thread from the payload's offset.
  */
 export const connectionFor: AdapterConnections['connectionFor'] = connections.connectionFor
 

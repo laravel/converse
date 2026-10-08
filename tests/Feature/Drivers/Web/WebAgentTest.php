@@ -24,7 +24,7 @@ use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
@@ -91,7 +91,7 @@ it('keeps a web agent bot handler turn in the transcript once its run log is gon
 
     postWebTurn()->assertAccepted();
 
-    RunEvent::query()->delete();
+    ThreadEvent::query()->delete();
 
     $chat = Converse::chat('support');
 
@@ -112,11 +112,8 @@ it('hands a reload the web agent bot handler turn that was cancelled before it a
 
     postWebTurn()->assertAccepted();
 
-    $runId = Run::query()->sole()->id;
-
-    RunEvent::query()->create(['run_id' => $runId, 'sequence' => 99, 'payload' => ['type' => 'RUN_CANCELLED']]);
-
-    expect(Converse::chat('support')['resume'])->toBe(['threadId' => 'thread-1', 'runId' => $runId]);
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Cancelled)
+        ->and(Converse::chat('support')['offset'])->toBe(0);
 });
 
 it('keeps agent turns and handler turns of a web agent bot in order after a reload', function (): void {
@@ -130,7 +127,7 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
 
     postWebTurn('/help billing', messageId: 'm2')->assertAccepted();
 
-    RunEvent::query()->delete();
+    ThreadEvent::query()->delete();
 
     $messages = Converse::chat('support')['messages'];
 
@@ -214,7 +211,7 @@ it('answers a message only once, however often it is sent', function (): void {
 
     postWebTurn()
         ->assertStatus(409)
-        ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'lastSequence' => -1]);
+        ->assertExactJson(['message' => 'This message was already sent.', 'threadId' => 'thread-1', 'runId' => null, 'offset' => 10]);
 
     expect(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['Hi there', 'Hello!'])
         ->and(Run::query()->count())->toBe(1);

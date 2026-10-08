@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectionsFor, transportFor } from '../src/connection'
 import { ChatRequestError, toRequestError } from '../src/errors'
 import type { ChatConnection, ChatSource } from '../src/types'
-import { FakeFailure, csrf, frame, isFailure, request, sessionResponse, type FakeReader } from './streamDoubles'
+import { FakeFailure, acceptedResponse, csrf, endRead, isFailure, request, type FakeReader } from './streamDoubles'
 
 function payload(overrides: Partial<ChatSource> = {}): ChatSource {
   return {
@@ -17,10 +17,19 @@ function payload(overrides: Partial<ChatSource> = {}): ChatSource {
   }
 }
 
-function finishedRead() {
+/** A reader that catches up once and then stops the follow, the way a page going away does. */
+function caughtUpRead(controller: AbortController) {
   return vi.fn().mockImplementation(async ({ onEvent }: Parameters<FakeReader>[0]) => {
-    onEvent({ reason: 'finished' }, frame(0, 'converse-stream-end', { reason: 'finished' }))
+    endRead(onEvent, 0)
+    controller.abort()
   })
+}
+
+/** Follow a thread through the connection until the reader stops it. */
+function follow(connection: ChatConnection, controller: AbortController): Promise<unknown> {
+  return Promise.resolve(
+    connection.attach?.({ threadId: 'conv-1', offset: -1, signal: controller.signal, onEvent: () => {} }),
+  ).catch((error: unknown) => error)
 }
 
 afterEach(() => {
@@ -29,7 +38,7 @@ afterEach(() => {
 })
 
 describe('the default connection', () => {
-  it('can rejoin a run on reload and stop one', () => {
+  it('can follow a thread and stop a run', () => {
     const { connectionFor } = connectionsFor({ read: vi.fn(), csrf, isResponseFailure: isFailure })
 
     const connection = connectionFor(() => payload())
@@ -38,43 +47,53 @@ describe('the default connection', () => {
     expect(connection.cancel).toBeInstanceOf(Function)
   })
 
-  it('reads the payload per turn, so a replaced one is followed', async () => {
+  it('reads the payload per request, so a replaced one is followed', async () => {
     const fetch = vi
       .fn()
-      .mockImplementation(async () => sessionResponse({ threadId: 'conv-1', runId: 'run-1', cursor: -1 }))
+      .mockImplementation(async () => acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 
     vi.stubGlobal('fetch', fetch)
 
-    const read = finishedRead()
+    const first = new AbortController()
+    const second = new AbortController()
+    const read = vi.fn()
     const { connectionFor } = connectionsFor({ read, csrf, isResponseFailure: isFailure })
 
     let source = payload()
     const connection = connectionFor(() => source)
 
+    read.mockImplementationOnce(caughtUpRead(first))
     await connection(request())
+    await follow(connection, first)
+
     source = payload({ endpoint: '/chat/other', streamEndpoint: '/chat/other/:thread/stream' })
+    read.mockImplementationOnce(caughtUpRead(second))
     await connection(request())
+    await follow(connection, second)
 
     expect(fetch.mock.calls.map((call) => call[0])).toEqual(['/chat/assistant', '/chat/other'])
     expect(read.mock.calls.map((call) => call[0].url)).toEqual([
-      '/chat/assistant/conv-1/stream?run=run-1&after=-1',
-      '/chat/other/conv-1/stream?run=run-1&after=-1',
+      '/chat/assistant/conv-1/stream?offset=-1&follow=0',
+      '/chat/other/conv-1/stream?offset=-1&follow=0',
     ])
   })
 
   it('forwards the headers, credentials and CSRF token it was built with', async () => {
-    const fetch = vi.fn().mockResolvedValue(sessionResponse({ threadId: 'conv-1', runId: 'run-1', cursor: -1 }))
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 
     vi.stubGlobal('fetch', fetch)
 
-    const read = finishedRead()
+    const controller = new AbortController()
+    const read = caughtUpRead(controller)
     const { connectionFor } = connectionsFor({ read, csrf, isResponseFailure: isFailure })
-
-    await connectionFor(() => payload(), {
+    const connection = connectionFor(() => payload(), {
       headers: { 'X-Persona': 'terse' },
       credentials: 'include',
       csrfToken: 'token-1',
-    })(request())
+    })
+
+    await connection(request())
+    await follow(connection, controller)
 
     expect(fetch.mock.calls[0][1]).toMatchObject({
       credentials: 'include',
@@ -88,15 +107,15 @@ describe('the default connection', () => {
   })
 
   it("reports a refused read through the adapter's own failure predicate", async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(sessionResponse({ threadId: 'conv-1', runId: 'run-1', cursor: -1 })),
-    )
-
     const read = vi.fn().mockRejectedValue(new FakeFailure(422, JSON.stringify({ message: 'That is too long.' })))
     const { connectionFor } = connectionsFor({ read, csrf, isResponseFailure: isFailure })
 
-    await expect(connectionFor(() => payload())(request())).rejects.toMatchObject({
+    await expect(
+      follow(
+        connectionFor(() => payload()),
+        new AbortController(),
+      ),
+    ).resolves.toMatchObject({
       name: 'ChatRequestError',
       status: 422,
       message: 'That is too long.',
@@ -137,7 +156,10 @@ describe('a refused turn', () => {
   })
 
   it('is not an approval mismatch for a 409 that names no mismatch', () => {
-    const error = toRequestError({ status: 409, body: JSON.stringify({ message: 'Busy.', runId: null }) })
+    const error = toRequestError({
+      status: 409,
+      body: JSON.stringify({ message: 'Busy.', threadId: 'conv-1', runId: 'run-1', offset: 3 }),
+    })
 
     expect(error.code).toBeNull()
     expect(error.isApprovalMismatch).toBe(false)
@@ -169,7 +191,7 @@ describe('the transport a chat is given options for', () => {
   it('reads the options afresh for every request', async () => {
     const fetch = vi
       .fn()
-      .mockImplementation(async () => sessionResponse({ threadId: 'conv-1', runId: 'run-1', cursor: -1 }))
+      .mockImplementation(async () => acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 
     vi.stubGlobal('fetch', fetch)
 
@@ -179,10 +201,9 @@ describe('the transport a chat is given options for', () => {
       () => ({ headers }),
     )
 
-    // The stream route is not answered, so each turn stops at its send.
-    await connection(request()).catch(() => {})
+    await connection(request())
     headers = { 'X-Tenant': 'two' }
-    await connection(request()).catch(() => {})
+    await connection(request())
 
     const sent = fetch.mock.calls.filter((call) => call[0] === '/chat/assistant').map((call) => call[1].headers)
 
@@ -227,7 +248,7 @@ describe('the transport a chat is given options for', () => {
 
     await transport.attach?.({
       threadId: 'conv-1',
-      session: null,
+      offset: -1,
       signal: new AbortController().signal,
       onEvent: () => {},
     })

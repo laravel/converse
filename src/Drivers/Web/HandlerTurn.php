@@ -45,7 +45,7 @@ class HandlerTurn implements Turn
 
         $this->promptMessageId = $this->eventId() ?? (string) Str::uuid7();
 
-        return TurnEvents::message($this->promptMessageId, 'user', $this->text());
+        return TurnEvents::message($this->promptMessageId, 'user', $this->text(), clientMessageId: $this->eventId());
     }
 
     public function promptMessageId(): ?string

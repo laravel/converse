@@ -22,6 +22,7 @@
 - [Anchoring The Transcript](#anchoring-the-transcript)
 - [Waiting For A Turn](#waiting-for-a-turn)
 - [Markdown](#markdown)
+- [Syncing Other Tabs](#syncing-other-tabs)
 - [The Transport](#the-transport)
 - [License](#license)
 
@@ -44,7 +45,7 @@ Requires Vue 3.5 or later.
 
 Laravel Converse manages the client-side state for a conversation with a Converse bot. It tracks messages, streamed responses, pending approvals, queued prompts, and errors while you render the interface.
 
-Your Laravel application stores the thread. Each message is sent as a JSON `POST` request that claims a run for the thread, and the run's AG-UI events are then read from a stream that a reloaded page rejoins.
+Your Laravel application stores the thread. Each message is sent as a JSON `POST` request that claims a run for the thread, and the thread's AG-UI events, every turn on it included, are read from one stream that every open tab follows and a reloaded page picks back up.
 
 To get started, pass the chat payload returned by your controller to the `<Chat>` component:
 
@@ -94,7 +95,7 @@ Route::get('/chat', fn (Request $request) => Inertia::render('Chat', [
 ]))->middleware('auth');
 ```
 
-Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams a run's events and rejoins a run already in flight, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
+Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams the thread's events from a given offset, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
 
 A page rendered with `new` still carries the `new` query parameter, so a reload would start yet another conversation. The page should drop the parameter once it loads, keeping every other parameter and the hash:
 
@@ -443,13 +444,25 @@ import { renderStreamingMarkdown } from "@laravel/converse-vue";
 
 It is a convenience, not a requirement. You may use it, `marked`, or nothing at all. The server never sends HTML.
 
+## Syncing Other Tabs
+
+A chat stops reading the thread once nothing on it is live, so an idle page holds no connection open, and a turn sent from another tab or device appears on the next send or reload. The `sync` function catches up on the thread from the offset already read, and follows any run that is live until it finishes. Calling it while a read is in flight reuses that read, so you may call it on an interval, when the window regains focus, or from a broadcast:
+
+```ts
+const { sync } = useChat(() => props.chat);
+
+setInterval(() => sync(), 5000);
+
+Echo.private(`chat.${userId}`).listen("MessageSent", () => sync());
+```
+
 ## The Transport
 
-By default, each message is sent as a JSON `POST` request to `payload.endpoint`, which claims a run for the thread and answers with where its log starts. The run's events are then read with a `GET` request to `payload.streamEndpoint` as server-sent events. A dropped connection reconnects from the last event it applied, and a reloaded page rejoins the run from where it left off. The CSRF token is discovered for you, from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
+By default, each message is sent as a JSON `POST` request to `payload.endpoint`, which claims a run for the thread and answers with the run's ID and the thread `offset` its events begin after. Every event on the thread, whichever tab or device sent the turn, is read with a `GET` request to `payload.streamEndpoint` as server-sent events, each carrying its position in the thread as its `id`. The chat keeps that read open while a run on the thread is live, so a turn another tab started keeps arriving after a reload, and its own prompt, which comes back on the same stream, is recognised rather than shown twice. Once nothing is live, the read ends. A dropped connection reconnects from the last event it applied. The CSRF token is discovered for you, from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
 
 The payload's `streamEndpoint` is the `converse.{connection}.stream` route with `:thread` standing in for the thread ID, so the URL follows the `domain` and `prefix` you configured rather than being written out again in the page.
 
-The payload's `resume` names the run to rejoin. A chat that reads one attaches to that run on mount, so a reloaded page picks the answer back up. The `status` value is `resuming` while a rejoined run's earlier events replay, and `onSessionChange` reports where the cursor moved to as each event is applied.
+The payload's `offset` is the thread position its transcript was rendered at. A chat that reads one follows the thread from there on mount, so a reloaded page picks up an answer that was still arriving without replaying the ones it already shows. The `status` value is `resuming` while that catch-up is in flight, the `session` value holds the thread ID and the offset read so far, and `onSessionChange` reports each move of it. A message sent while a turn from another tab is answering waits for it, as `queue` says, and `cancel` stops whichever run is answering.
 
 You may send the request yourself by passing a `connection`:
 

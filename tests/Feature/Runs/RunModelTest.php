@@ -7,8 +7,8 @@ use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread;
+use Laravel\Converse\Models\ThreadEvent;
 
 beforeEach(function (): void {
     $this->thread = Thread::query()->create([
@@ -22,7 +22,7 @@ beforeEach(function (): void {
 afterEach(function (): void {
     ConverseManager::useThreadModel(Thread::class);
     ConverseManager::useRunModel(Run::class);
-    ConverseManager::useRunEventModel(RunEvent::class);
+    ConverseManager::useThreadEventModel(ThreadEvent::class);
 });
 
 function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Running, int $timeout = 30, ?DateTimeInterface $expiresAt = null): Run
@@ -36,12 +36,17 @@ function startRun(Thread $thread, string $id, RunStatus $status = RunStatus::Run
     ]);
 }
 
+function threadEvent(Thread $thread, int $sequence, ?string $runId = null): ThreadEvent
+{
+    return ConverseManager::threadEventModel()::query()->create(['thread_id' => $thread->id, 'run_id' => $runId, 'sequence' => $sequence, 'payload' => '{}']);
+}
+
 it('stores a run with its events in sequence order', function (): void {
     $run = startRun($this->thread, 'run-1');
 
-    $run->events()->createMany([
-        ['sequence' => 2, 'payload' => '{"type":"TEXT_MESSAGE_CONTENT"}'],
-        ['sequence' => 1, 'payload' => '{"type":"RUN_STARTED"}'],
+    $this->thread->events()->createMany([
+        ['run_id' => 'run-1', 'sequence' => 2, 'payload' => '{"type":"TEXT_MESSAGE_CONTENT"}'],
+        ['run_id' => 'run-1', 'sequence' => 1, 'payload' => '{"type":"RUN_STARTED"}'],
     ]);
 
     $run = Run::query()->findOrFail('run-1');
@@ -53,7 +58,19 @@ it('stores a run with its events in sequence order', function (): void {
         ->and($this->thread->runs()->sole()->is($run))->toBeTrue()
         ->and($run->events->pluck('sequence')->all())->toBe([1, 2])
         ->and($run->events->first()->run->is($run))->toBeTrue()
+        ->and($run->events->first()->thread->is($this->thread))->toBeTrue()
         ->and($run->events->first()->created_at)->toBeInstanceOf(DateTimeImmutable::class);
+});
+
+it('orders the events of every run on a thread in one sequence', function (): void {
+    startRun($this->thread, 'run-1', RunStatus::Completed);
+    startRun($this->thread, 'run-2');
+
+    threadEvent($this->thread, 2, 'run-2');
+    threadEvent($this->thread, 1, 'run-1');
+
+    expect($this->thread->events->pluck('run_id', 'sequence')->all())->toBe([1 => 'run-1', 2 => 'run-2'])
+        ->and(Thread::query()->findOrFail($this->thread->id)->last_event_sequence)->toBe(0);
 });
 
 it('lets the database refuse a second live run on a thread', function (): void {
@@ -70,12 +87,22 @@ it('keeps any number of finished runs on a thread', function (): void {
     expect(Run::query()->count())->toBe(3);
 });
 
-it('refuses a duplicate sequence number in a run', function (): void {
-    $run = startRun($this->thread, 'run-1');
+it('refuses a duplicate sequence number in a thread', function (): void {
+    startRun($this->thread, 'run-1', RunStatus::Completed);
+    startRun($this->thread, 'run-2');
 
-    $run->events()->create(['sequence' => 1, 'payload' => '{}']);
-    $run->events()->create(['sequence' => 1, 'payload' => '{}']);
+    threadEvent($this->thread, 1, 'run-1');
+    threadEvent($this->thread, 1, 'run-2');
 })->throws(UniqueConstraintViolationException::class);
+
+it('numbers each thread from its own sequence', function (): void {
+    $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'type' => ThreadType::DirectMessage]);
+
+    threadEvent($this->thread, 1);
+    threadEvent($other, 1);
+
+    expect(ThreadEvent::query()->count())->toBe(2);
+});
 
 it('scopes live and stale runs', function (): void {
     $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'type' => ThreadType::DirectMessage]);
@@ -91,21 +118,24 @@ it('scopes live and stale runs', function (): void {
 });
 
 it('deletes runs and their events with their thread', function (): void {
-    startRun($this->thread, 'run-1')->events()->create(['sequence' => 1, 'payload' => '{}']);
+    startRun($this->thread, 'run-1');
+    threadEvent($this->thread, 1, 'run-1');
 
     $this->thread->delete();
 
     expect(Run::query()->count())->toBe(0)
-        ->and(RunEvent::query()->count())->toBe(0);
+        ->and(ThreadEvent::query()->count())->toBe(0);
 });
 
 it('stores runs through swapped custom models', function (): void {
     ConverseManager::useRunModel(RunModelTestRun::class);
-    ConverseManager::useRunEventModel(RunModelTestEvent::class);
+    ConverseManager::useThreadEventModel(RunModelTestEvent::class);
 
-    startRun($this->thread, 'run-1')->events()->create(['sequence' => 1, 'payload' => '{}']);
+    startRun($this->thread, 'run-1');
+    threadEvent($this->thread, 1, 'run-1');
 
     expect($this->thread->runs()->sole())->toBeInstanceOf(RunModelTestRun::class)
+        ->and($this->thread->events()->sole())->toBeInstanceOf(RunModelTestEvent::class)
         ->and(RunModelTestEvent::query()->sole()->run)->toBeInstanceOf(RunModelTestRun::class);
 });
 
@@ -113,9 +143,9 @@ it('uses the converse storage connection', function (): void {
     config()->set('converse.storage.connection', 'converse-testing');
 
     expect((new Run)->getConnectionName())->toBe('converse-testing')
-        ->and((new RunEvent)->getConnectionName())->toBe('converse-testing');
+        ->and((new ThreadEvent)->getConnectionName())->toBe('converse-testing');
 });
 
 class RunModelTestRun extends Run {}
 
-class RunModelTestEvent extends RunEvent {}
+class RunModelTestEvent extends ThreadEvent {}

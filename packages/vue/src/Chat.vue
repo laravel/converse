@@ -115,6 +115,7 @@ defineExpose({ ...thread, composer: composerBindings })
     :reject="thread.reject"
     :retry="thread.retry"
     :attach="thread.attach"
+    :sync="thread.sync"
     :cancel="thread.cancel"
     :clear-error="thread.clearError"
     :composer="composerBindings"

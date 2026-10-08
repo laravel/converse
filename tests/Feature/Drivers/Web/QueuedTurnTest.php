@@ -15,7 +15,7 @@ use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\User;
 
@@ -42,7 +42,17 @@ it('queues the turn on the converse queue and leaves the run queued', function (
     Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 600 && $job->tries === 1);
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Queued)
-        ->and($response->json('cursor'))->toBe(3);
+        ->and($response->json('offset'))->toBe(0)
+        ->and(threadEventTypes())->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END']);
+});
+
+it('shows every tab the prompt of a queued turn and keeps them following', function (): void {
+    postWebTurn()->assertAccepted();
+
+    $stream = serverSentEvents($this->get('/converse/support/web/thread-1/stream?offset=0&follow=0'));
+
+    expect(collect($stream['events'])->pluck('payload.delta')->filter()->values()->all())->toBe(['Hi there'])
+        ->and($stream['end'])->toBe(['reason' => 'up-to-date', 'offset' => 3, 'live' => true]);
 });
 
 it('runs the queued turn on a worker without storing the prompt twice', function (): void {
@@ -146,5 +156,5 @@ it('ends a queued run with an error once the worker gives up on building its tur
     $job->failed(new AgentException('The worker gave up.'));
 
     expect($runs->status('run-1'))->toBe(RunStatus::Failed)
-        ->and(RunEvent::query()->pluck('payload')->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
+        ->and(ThreadEvent::query()->pluck('payload')->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
 });

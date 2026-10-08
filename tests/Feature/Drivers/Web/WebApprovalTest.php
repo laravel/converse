@@ -18,6 +18,7 @@ use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 
@@ -87,7 +88,7 @@ it('resumes the paused turn with the decision', function (): void {
 
     decide('tool-1')->assertAccepted();
 
-    expect(json_encode(runEventPayloads()))->toContain('Deployment deleted.')
+    expect(json_encode(threadEventPayloads()))->toContain('Deployment deleted.')
         ->and(Run::query()->count())->toBe(2);
 });
 
@@ -135,9 +136,15 @@ it('hands a reloaded chat the approvals it is paused on', function (): void {
     postWebTurn('delete it')->assertAccepted();
     storePausedToolCall();
 
-    $frames = streamFrames($this->get('/converse/support/web/thread-1/stream'));
+    expect(Converse::chat('support')['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'reason' => 'approval_required', 'toolCallId' => 'tool-1']);
 
-    expect($frames->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
+    ThreadEvent::query()->delete();
+
+    $frames = streamFrames($this->get('/converse/support/web/thread-1/stream?offset=0&follow=0'));
+
+    expect($frames->first()['type'])->toBe('MESSAGES_SNAPSHOT')
+        ->and($frames)->toHaveCount(2)
+        ->and($frames->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
         ->and($frames->last()['outcome']['type'])->toBe('interrupt')
         ->and($frames->last()['outcome']['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'reason' => 'approval_required', 'toolCallId' => 'tool-1']);
 });

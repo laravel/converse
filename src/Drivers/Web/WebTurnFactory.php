@@ -65,6 +65,7 @@ class WebTurnFactory
             context: $this->context,
             conversationId: $conversationId,
             userMessageId: $userMessageId,
+            clientMessageId: $event instanceof Message ? $event->id() : null,
         );
     }
 

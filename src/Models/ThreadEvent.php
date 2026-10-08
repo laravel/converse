@@ -14,19 +14,21 @@ use Laravel\Converse\ConverseManager;
 
 /**
  * @property int $id
- * @property string $run_id
+ * @property int $thread_id
+ * @property string|null $run_id
  * @property int $sequence
  * @property array<mixed> $payload
  * @property CarbonImmutable|null $created_at
- * @property-read Run $run
+ * @property-read Thread $thread
+ * @property-read Run|null $run
  */
-class RunEvent extends Model
+class ThreadEvent extends Model
 {
     use MassPrunable;
 
     public const null UPDATED_AT = null;
 
-    protected $table = 'converse_run_events';
+    protected $table = 'converse_thread_events';
 
     /** @var array<int, string> */
     protected $guarded = [];
@@ -46,6 +48,14 @@ class RunEvent extends Model
             'payload' => 'array',
             'created_at' => 'immutable_datetime',
         ];
+    }
+
+    /**
+     * @return BelongsTo<Thread, $this>
+     */
+    public function thread(): BelongsTo
+    {
+        return $this->belongsTo(ConverseManager::threadModel(), 'thread_id');
     }
 
     /**

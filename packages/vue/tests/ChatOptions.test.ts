@@ -204,47 +204,38 @@ describe('catching up', () => {
     return new Promise((resolve) => setTimeout(resolve, 0))
   }
 
-  it('catches up on mount from the run the payload names', async () => {
+  it('catches up on mount from the offset the payload names', async () => {
     const attached: ChatAttachRequest[] = []
 
     const { app, slot } = mount({
       chat: {
         endpoint: '/chat',
         threadId: 'conv-1',
-        resume: { threadId: 'conv-1', runId: 'run-1' },
+        offset: 3,
       },
       connection: attachable(attached),
     })
 
     // Disabled until the catch-up is done, which is what `resuming` is for.
     expect(slot().status).toBe('resuming')
-    // The page names the run; the position in it is not the page's to name. This screen holds none of
-    // that run's frames, so the read starts at the beginning of it.
-    expect(slot().session).toEqual({
-      threadId: 'conv-1',
-      runId: 'run-1',
-      cursor: -1,
-    })
+    // The page names the position its transcript was rendered at, which is where the read starts.
+    expect(slot().session).toEqual({ threadId: 'conv-1', offset: 3 })
 
     await flush()
 
     expect(attached.map((request) => request.threadId)).toEqual(['conv-1'])
-    expect(attached[0].session).toEqual({
-      threadId: 'conv-1',
-      runId: 'run-1',
-      cursor: -1,
-    })
+    expect(attached[0].offset).toBe(3)
     expect(slot().status).toBe('ready')
     expect(slot().messages[0].content).toBe('Caught up')
 
     app.unmount()
   })
 
-  it('stays put when the page names no run', async () => {
+  it('stays put when the page names no offset', async () => {
     const attached: ChatAttachRequest[] = []
 
     const { app, slot } = mount({
-      chat: { endpoint: '/chat', threadId: 'conv-1', resume: null },
+      chat: { endpoint: '/chat', threadId: 'conv-1', offset: null },
       connection: attachable(attached),
     })
 
@@ -260,18 +251,16 @@ describe('catching up', () => {
   it('hands the slot an attach it can call itself', async () => {
     const attached: ChatAttachRequest[] = []
 
-    // A payload that speaks no resume contract at all, which is what a hand-built one looks like.
     const { app, slot } = mount({
-      chat: { endpoint: '/chat', threadId: 'conv-1' },
+      chat: { endpoint: '/chat', threadId: 'conv-1', offset: 3 },
       connection: attachable(attached),
     })
 
-    // No run to rejoin, so nothing happened on mount.
-    expect(attached).toEqual([])
-
+    await flush()
     await slot().attach()
 
-    expect(attached.map((request) => request.threadId)).toEqual(['conv-1'])
+    // Once on mount, and once more for the slot's own call.
+    expect(attached.map((request) => request.threadId)).toEqual(['conv-1', 'conv-1'])
 
     app.unmount()
   })

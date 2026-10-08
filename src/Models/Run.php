@@ -22,7 +22,6 @@ use Laravel\Converse\Enums\RunStatus;
  * @property string|null $prompt_message_id
  * @property string|null $client_message_id
  * @property RunStatus $status
- * @property int $last_sequence
  * @property CarbonImmutable|null $finished_at
  * @property CarbonImmutable|null $expires_at
  * @property CarbonImmutable $created_at
@@ -52,7 +51,6 @@ class Run extends Model
     {
         return [
             'status' => RunStatus::class,
-            'last_sequence' => 'integer',
             'finished_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
@@ -69,11 +67,11 @@ class Run extends Model
     }
 
     /**
-     * @return HasMany<RunEvent, $this>
+     * @return HasMany<ThreadEvent, $this>
      */
     public function events(): HasMany
     {
-        return $this->hasMany(ConverseManager::runEventModel(), 'run_id')->orderBy('sequence');
+        return $this->hasMany(ConverseManager::threadEventModel(), 'run_id')->orderBy('sequence');
     }
 
     public static function threadLockFor(int $threadId): string

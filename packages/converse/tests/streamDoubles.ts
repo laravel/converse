@@ -5,7 +5,7 @@
 
 import type { StreamResponseFailure } from '../src/errors'
 import type { JsonEventStreamReader } from '../src/streamReader'
-import type { AgUiEvent, ChatSession, ChatStreamFrame } from '../src/types'
+import type { AgUiEvent, ChatAcceptedTurn, ChatStreamFrame } from '../src/types'
 
 export class FakeFailure extends Error {
   constructor(
@@ -42,8 +42,8 @@ export function request(overrides: { onEvent?: (event: AgUiEvent) => void } = {}
   }
 }
 
-export function sessionResponse(session: ChatSession): Response {
-  return new Response(JSON.stringify(session), {
+export function acceptedResponse(turn: ChatAcceptedTurn): Response {
+  return new Response(JSON.stringify(turn), {
     status: 202,
     headers: { 'Content-Type': 'application/json' },
   })
@@ -57,8 +57,32 @@ export function frame(id: number | string | null, event: string | null, data: un
   }
 }
 
-// The frame the stream route answers a stale cursor with: the live run, and its last sequence.
-export const superseded = { reason: 'superseded', runId: 'run-live', lastSequence: 3 }
+/**
+ * The sentinel a read of the thread's stream ends on.
+ */
+export function upToDate(offset: number, live = false): { reason: 'up-to-date'; offset: number; live: boolean } {
+  return { reason: 'up-to-date', offset, live }
+}
+
+/**
+ * Hand the reader's `onEvent` the sentinel a read ends on, as the stream route writes it.
+ */
+export function endRead(onEvent: (event: unknown, frame: ChatStreamFrame) => void, offset: number, live = false): void {
+  const sentinel = upToDate(offset, live)
+
+  onEvent(sentinel, frame(null, 'converse-stream-end', sentinel))
+}
+
+/**
+ * Hand the reader's `onEvent` an event, under the stream position the route wrote it at.
+ */
+export function emitAt(
+  onEvent: (event: unknown, frame: ChatStreamFrame) => void,
+  sequence: number,
+  event: unknown,
+): void {
+  onEvent(event, frame(sequence, null, event))
+}
 
 export function streamResponse(headers: Record<string, string> = {}): Response {
   return new Response('', {

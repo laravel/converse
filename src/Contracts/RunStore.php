@@ -9,6 +9,7 @@ use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadEventRange;
 
 interface RunStore
 {
@@ -21,24 +22,17 @@ interface RunStore
      *
      * @throws RunNoLongerLiveException
      */
-    public function append(string $runId, array $payloads): int;
-
-    /**
-     * @return array<int, array{sequence: int, payload: array<mixed>}>
-     */
-    public function read(string $runId, int $after, int $limit = 200): array;
+    public function append(string $runId, array $payloads): ThreadEventRange;
 
     /**
      * @param  list<array<string, mixed>>  $payloads
      */
-    public function appendPrompt(string $runId, ?string $messageId, array $payloads): int;
+    public function appendPrompt(string $runId, ?string $messageId, array $payloads): ThreadEventRange;
 
     /**
      * @param  array<string, mixed>  $payload
      */
     public function cancel(string $runId, array $payload): bool;
-
-    public function lastSequence(string $runId): int;
 
     public function status(string $runId): RunStatus;
 
@@ -57,8 +51,17 @@ interface RunStore
      */
     public function latestThread(array $threads): ?Thread;
 
+    public function threadSequence(Thread $thread): int;
+
+    public function firstAvailableSequence(Thread $thread): ?int;
+
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'}|array{reason: 'idle', lastSequence: int}>
+     * @return array<int, array{sequence: int, payload: array<mixed>}>
      */
-    public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator;
+    public function readThread(Thread $thread, int $after, int $limit = 200): array;
+
+    /**
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{reason: 'up-to-date', offset: int, live: bool}>
+     */
+    public function followThread(Thread $thread, int $after, int $pollMilliseconds, int $idleMilliseconds, int $heartbeatMilliseconds = 0): Generator;
 }

@@ -10,7 +10,7 @@ use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 
@@ -27,7 +27,7 @@ it('hands a first visit to a handler bot a fresh conversation', function (): voi
 
     expect($chat['threadId'])->toMatch('/^[0-9a-f-]{36}$/')
         ->and($chat['messages'])->toBe([])
-        ->and($chat['resume'])->toBeNull();
+        ->and($chat['offset'])->toBe(0);
 });
 
 it('hands a reload the handler conversation in order', function (): void {
@@ -66,9 +66,9 @@ it('picks the handler conversation the user wrote in last', function (): void {
 it('brings a handler conversation back as a snapshot once its log is gone', function (): void {
     postWebTurn('first', 'helper');
 
-    RunEvent::query()->delete();
+    ThreadEvent::query()->delete();
 
-    $snapshot = serverSentEvents($this->get('/converse/helper/web/thread-1/stream'))['events'][1]['payload'];
+    $snapshot = serverSentEvents($this->get('/converse/helper/web/thread-1/stream?follow=0'))['events'][0]['payload'];
 
     expect($snapshot['type'])->toBe('MESSAGES_SNAPSHOT')
         ->and(collect($snapshot['messages'])->pluck('content')->all())->toBe(['first', 'Re: first']);
@@ -83,7 +83,7 @@ it("never hands one user another user's handler conversation", function (): void
 
     expect($chat['threadId'])->not->toBe('thread-1')
         ->and($chat['messages'])->toBe([])
-        ->and($this->get('/converse/helper/web/thread-1/stream')->streamedContent())->not->toContain('secret');
+        ->and($this->get('/converse/helper/web/thread-1/stream?offset=-1&follow=0')->streamedContent())->not->toContain('secret');
 });
 
 it('hands a reload the handler turn that was cancelled before it answered', function (): void {
@@ -93,9 +93,9 @@ it('hands a reload the handler turn that was cancelled before it answered', func
 
     $sent = postWebTurn('hello', 'helper');
 
-    RunEvent::query()->create(['run_id' => $sent->json('runId'), 'sequence' => 99, 'payload' => ['type' => 'RUN_CANCELLED']]);
-
-    expect(Converse::chat('helper')['resume'])->toBe(['threadId' => 'thread-1', 'runId' => $sent->json('runId')]);
+    expect(app(RunStore::class)->status($sent->json('runId')))->toBe(RunStatus::Cancelled)
+        ->and(app(RunStore::class)->threadSequence(webThread(bot: 'helper')))->toBeGreaterThan(0)
+        ->and(Converse::chat('helper')['offset'])->toBe(0);
 });
 
 it("knows the newest handler message is the bot's own reply", function (): void {

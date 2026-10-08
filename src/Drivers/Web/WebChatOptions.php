@@ -18,6 +18,7 @@ class WebChatOptions
         protected int $runTimeoutSeconds = 600,
         protected int $idleTimeoutSeconds = 30,
         protected int $pollMilliseconds = 100,
+        protected int $heartbeatSeconds = 2,
     ) {}
 
     /**
@@ -35,6 +36,7 @@ class WebChatOptions
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? $defaults->runTimeoutSeconds),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? $defaults->idleTimeoutSeconds),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? $defaults->pollMilliseconds),
+            heartbeatSeconds: (int) ($config['heartbeat_seconds'] ?? $defaults->heartbeatSeconds),
         );
     }
 
@@ -70,6 +72,11 @@ class WebChatOptions
     public function pollMilliseconds(): int
     {
         return $this->pollMilliseconds;
+    }
+
+    public function heartbeatMilliseconds(): int
+    {
+        return $this->heartbeatSeconds * 1000;
     }
 
     public function runsTurnsAfterResponse(): bool

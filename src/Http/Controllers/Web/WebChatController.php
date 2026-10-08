@@ -51,11 +51,11 @@ class WebChatController
         $live = $this->runs->liveRun($thread);
 
         if ($live instanceof RunState) {
-            return $this->busy($live);
+            return $this->busy($request, $live);
         }
 
         if ($this->alreadyAnswered($request)) {
-            throw DuplicateMessageException::forMessage((string) $request->messageId());
+            throw DuplicateMessageException::forMessage($request->messageId())->withThread($request->threadId(), $this->runs->threadSequence($thread));
         }
 
         if (! $this->decisionsMatchPendingApprovals($request)) {
@@ -63,15 +63,15 @@ class WebChatController
         }
 
         if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId())) {
-            return $this->busy($this->runs->liveRun($thread));
+            return $this->busy($request, $this->runs->liveRun($thread));
         }
 
-        $cursor = $this->finishingRunOnFailure($request->runId(), fn (): int => $this->start($request, $event, $options));
+        $offset = $this->finishingRunOnFailure($request, fn (): int => $this->start($request, $event, $options));
 
         return new JsonResponse([
             'threadId' => $request->threadId(),
             'runId' => $request->runId(),
-            'cursor' => $cursor,
+            'offset' => $offset,
         ], 202, ['Cache-Control' => 'no-store']);
     }
 
@@ -128,7 +128,7 @@ class WebChatController
     {
         $turn = $this->factory->make($request->bot(), $event, $request->thread(), $request->chat(), $request->participant(), $request->runId());
 
-        $cursor = $this->turns->recordPrompt($turn, $request->runId());
+        $prompt = $this->turns->recordPrompt($turn, $request->runId());
 
         dispatch(new RunWebTurn(
             thread: $request->thread(),
@@ -141,7 +141,7 @@ class WebChatController
             userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
         ))->afterResponse($options->runsTurnsAfterResponse());
 
-        return $cursor;
+        return $prompt->previousSequence();
     }
 
     /**
@@ -150,12 +150,16 @@ class WebChatController
      * @param  Closure(): TResult  $callback
      * @return TResult
      */
-    protected function finishingRunOnFailure(string $runId, Closure $callback): mixed
+    protected function finishingRunOnFailure(WebChatRequest $request, Closure $callback): mixed
     {
         try {
             return $callback();
+        } catch (DuplicateMessageException $exception) {
+            $this->runs->finish($request->runId(), RunStatus::Failed);
+
+            throw $exception->withThread($request->threadId(), $this->runs->threadSequence($request->thread()));
         } catch (Throwable $throwable) {
-            $this->runs->finish($runId, RunStatus::Failed);
+            $this->runs->finish($request->runId(), RunStatus::Failed);
 
             throw $throwable;
         }
@@ -170,12 +174,20 @@ class WebChatController
         ], 409, ['Cache-Control' => 'no-store']);
     }
 
-    protected function busy(?RunState $live): JsonResponse
+    protected function busy(WebChatRequest $request, ?RunState $live): JsonResponse
     {
         return new JsonResponse([
             'message' => 'This chat thread is already answering.',
+            'threadId' => $request->threadId(),
             'runId' => $live?->id(),
-            'lastSequence' => $live?->lastSequence() ?? -1,
+            'offset' => $this->busyOffset($request->thread(), $live),
         ], 409, ['Cache-Control' => 'no-store']);
+    }
+
+    protected function busyOffset(Thread $thread, ?RunState $live): int
+    {
+        $firstSequence = $live?->firstSequence();
+
+        return $firstSequence === null ? $this->runs->threadSequence($thread) : $firstSequence - 1;
     }
 }

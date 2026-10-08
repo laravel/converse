@@ -31,12 +31,14 @@ export class ChatRequestError extends Error {
 }
 
 /**
- * Thrown for a turn the server refused because another run holds the thread, naming that run.
+ * Thrown for a turn the server refused because another run holds the thread, naming that run and the stream
+ * position its events begin after.
  */
 export class ChatThreadBusyError extends Error {
   constructor(
     public readonly threadId: string,
     public readonly runId: string,
+    public readonly offset: number,
   ) {
     super('The chat thread is already answering another turn.')
     this.name = 'ChatThreadBusyError'

@@ -9,13 +9,14 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
+use Laravel\Converse\ThreadEventRange;
 use Throwable;
 
 class TurnRunner
 {
     public function __construct(protected RunStore $runs) {}
 
-    public function recordPrompt(Turn $turn, string $runId): int
+    public function recordPrompt(Turn $turn, string $runId): ThreadEventRange
     {
         $events = $turn->recordPrompt();
 

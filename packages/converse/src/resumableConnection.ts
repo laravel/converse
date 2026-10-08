@@ -7,9 +7,10 @@ import {
   type StreamResponseFailure,
 } from './errors'
 import { isStreamResponseError, requestInit } from './eventStream'
-import { frameSequence, numericCursor } from './session'
+import { frameSequence, numericOffset } from './session'
 import type { ConnectionOptions, CsrfHeaders, JsonEventStreamReader } from './streamReader'
 import type {
+  ChatAcceptedTurn,
   ChatAttachRequest,
   ChatConnection,
   ChatConnectionRequest,
@@ -17,6 +18,7 @@ import type {
   ChatSession,
   ChatSource,
   ChatStreamFrame,
+  ChatStreamPosition,
 } from './types'
 
 /**
@@ -37,7 +39,10 @@ export type ResumableConnectionConfig = ResumableConnectionOptions & {
  * The options a resumable connection takes beside its payload.
  */
 export type ResumableConnectionOptions = ConnectionOptions & {
-  onCursor?: (session: ChatSession) => void
+  onOffset?: (session: ChatSession) => void
+  /**
+   * How many reads in a row may fail before the connection stops following the thread.
+   */
   idleAttempts?: number
   /**
    * How long, in milliseconds, a read waits for the next frame. Defaults to the follow window the stream route
@@ -47,29 +52,29 @@ export type ResumableConnectionOptions = ConnectionOptions & {
 }
 
 /**
- * Where a read starts, with a null run for a thread this browser has never read.
- */
-type FollowStart = { threadId: string; runId: string | null; cursor: number }
-
-/**
  * What a following read needs from the request it is serving.
  */
-type FollowRequest = Pick<ChatConnectionRequest, 'signal' | 'onEvent' | 'onSessionChange'>
+type FollowRequest = Pick<ChatAttachRequest, 'signal' | 'onEvent' | 'onUpToDate'>
 
 /**
- * Why the server stopped writing the stream.
+ * What one read of the stream ended with.
  */
-type StreamEndReason = 'idle' | 'finished' | 'superseded'
+type ReadState = {
+  end: ChatStreamPosition | null
+  failure: unknown
+  applied: boolean
+  delivering: boolean
+}
 
 /**
- * The sentinel that closes a read, and what the server says about the run behind it.
- */
-type StreamEnd = { reason: StreamEndReason; runId: string | null; live: boolean | null }
-
-/**
- * How many reads in a row may apply no frame before the read gives up.
+ * How many reads in a row may fail before the connection gives up.
  */
 const DEFAULT_IDLE_ATTEMPTS = 5
+
+/**
+ * The most, in milliseconds, a follower waits before reconnecting, so tabs whose reads ended together spread out.
+ */
+const RECONNECT_JITTER = 250
 
 /**
  * What a stream endpoint carries where the thread id belongs.
@@ -98,7 +103,7 @@ export function resumableConnectionConfig(
 }
 
 /**
- * Create a connection that follows a run's durable log, reconnecting where it is cut off.
+ * Create a connection that sends turns and follows a thread's durable stream, reconnecting where it is cut off.
  */
 export function createResumableConnection({
   url,
@@ -106,184 +111,147 @@ export function createResumableConnection({
   read,
   csrf,
   isResponseFailure = isStreamResponseError,
-  onCursor,
+  onOffset,
   headers,
   credentials,
   csrfToken,
   idleAttempts = DEFAULT_IDLE_ATTEMPTS,
   readIdleTimeout,
 }: ResumableConnectionConfig): ChatConnection {
+  // Counted so a read that found nothing live while a send claimed the thread is followed by another.
+  let sends = 0
+
   /**
    * Determine if the error is a response the server refused.
    */
   const refused = (error: unknown): error is StreamResponseFailure => isResponseFailure(error)
 
   /**
-   * Read the run's log from the cursor, catching up first where the caller asks for it.
+   * Read the thread's stream once from the offset, handing each new frame over and moving the offset past it.
    */
-  const follow = async (start: FollowStart, request: FollowRequest, catchUp = false): Promise<void> => {
-    let runId = start.runId
-    let after = start.cursor
+  const readOnce = async (
+    threadId: string,
+    position: { offset: number; bounded: boolean },
+    request: FollowRequest,
+  ): Promise<ReadState> => {
+    const readState: ReadState = { end: null, failure: null, applied: false, delivering: false }
+    // The interrupts that close a snapshot travel under the snapshot's own position.
+    let snapshotAt: number | null = null
+
+    try {
+      await read({
+        url: withStreamOffset(streamUrl(threadId), position.offset, position.bounded),
+        method: 'GET',
+        signal: request.signal,
+        headers,
+        credentials,
+        csrfToken,
+        csrf,
+        readIdleTimeout,
+        onEvent: (event, frame) => {
+          const end = streamEnd(event, frame)
+
+          if (end !== null) {
+            readState.end = end
+
+            return
+          }
+
+          const sequence = frameSequence(frame)
+
+          if (sequence === null) {
+            throw new Error('A resumable chat stream frame is missing its SSE id.')
+          }
+
+          // A reconnect may overlap the frame the last read already applied.
+          if (sequence <= position.offset && sequence !== snapshotAt) {
+            return
+          }
+
+          snapshotAt = isSnapshot(event) ? sequence : null
+
+          readState.delivering = true
+          request.onEvent(event, frame)
+          readState.delivering = false
+
+          position.offset = sequence
+          readState.applied = true
+          onOffset?.({ threadId, offset: sequence })
+        },
+      })
+    } catch (error) {
+      // A throw from the caller's handler is the app's own failure, not a dropped connection.
+      if (request.signal.aborted || readState.delivering) {
+        throw error
+      }
+
+      if (!isTransientStreamError(error, refused)) {
+        throw refused(error) ? toRequestError(error) : error
+      }
+
+      readState.failure = error
+    }
+
+    return readState
+  }
+
+  /**
+   * Follow the thread's stream from the offset until the signal is aborted, catching up with a bounded read first.
+   */
+  const follow = async (threadId: string, offset: number, request: FollowRequest): Promise<void> => {
+    const position = { offset, bounded: true }
     let attempt = 0
     // The budget rather than the backoff: `attempt` shapes how long to wait, this whether to wait at all.
-    let stalled = 0
-    let bounded = catchUp
-    // A read that named no run may be answered by a snapshot, whose `RUN_STARTED` names a run the log does not hold.
-    let provisional = false
-
-    const publish = (): void => {
-      if (runId !== null && !provisional) {
-        publishSession({ threadId: start.threadId, runId, cursor: after }, request, onCursor)
-      }
-    }
-
-    /**
-     * Pay for a read that showed nothing, or give up on the run.
-     */
-    const spendBudget = async (applied: boolean, reason: unknown, live = false): Promise<void> => {
-      if (applied) {
-        stalled = 0
-      } else if (!live) {
-        stalled += 1
-      }
-
-      if (stalled > idleAttempts) {
-        throw new ChatStreamStalledError(stalled, reason)
-      }
-
-      await waitForBackoff(applied ? 0 : attempt, request.signal)
-      attempt = applied ? 1 : attempt + 1
-    }
+    let failures = 0
 
     for (;;) {
-      const readState: {
-        endReason: StreamEndReason | 'none'
-        supersededBy: string | null
-        live: boolean | null
-        applied: boolean
-        delivering: boolean
-      } = {
-        endReason: 'none',
-        supersededBy: null,
-        live: null,
-        applied: false,
-        delivering: false,
-      }
+      request.signal.throwIfAborted()
 
-      try {
-        await read({
-          url: withStreamCursor(streamUrl(start.threadId), runId, after, bounded),
-          method: 'GET',
-          signal: request.signal,
-          headers,
-          credentials,
-          csrfToken,
-          csrf,
-          readIdleTimeout,
-          onEvent: (event, frame) => {
-            const sentinel = streamEnd(event, frame)
+      const sendsBefore = sends
+      const readState = await readOnce(threadId, position, request)
 
-            if (sentinel !== null) {
-              readState.endReason = sentinel.reason
-              readState.supersededBy = sentinel.runId
-              readState.live = sentinel.live
+      // A read that failed or was cut off before its sentinel left the bounded question unanswered, so the
+      // retry asks it again. One that applied a frame was progress, which the budget starts over from.
+      if (readState.end === null) {
+        failures = readState.applied ? 0 : failures + 1
 
-              return
-            }
-
-            const sequence = frameSequence(frame)
-
-            if (sequence === null) {
-              throw new Error('A resumable chat stream frame is missing its SSE id.')
-            }
-
-            const started = runStartedIn(event)
-
-            // A `RUN_STARTED` at or below the cursor is a log narrated from the top, so the cursor rewinds
-            // with it, and the rewind is published before the frame is applied.
-            if (started !== null && sequence <= after) {
-              runId = started
-              after = sequence - 1
-              publish()
-            } else if (started !== null && runId === null) {
-              runId = started
-              provisional = true
-            } else if (provisional) {
-              runId = isSnapshot(event) ? null : runId
-              provisional = false
-            }
-
-            // A reconnect may overlap the frame the last read already applied.
-            if (sequence <= after) {
-              return
-            }
-
-            readState.delivering = true
-            request.onEvent(event, frame)
-            readState.delivering = false
-
-            after = sequence
-            readState.applied = true
-            publish()
-          },
-        })
-      } catch (error) {
-        // A throw from the caller's handler is the app's own failure, not a dropped connection.
-        if (request.signal.aborted || readState.delivering) {
-          throw error
+        if (failures > idleAttempts) {
+          throw new ChatStreamStalledError(failures, readState.failure)
         }
 
-        if (!isTransientStreamError(error, refused)) {
-          throw refused(error) ? toRequestError(error) : error
-        }
-
-        // A read that never reached the server leaves the bounded question unanswered, so the retry asks it again.
-        await spendBudget(readState.applied, error)
+        await waitForBackoff(readState.applied ? 0 : attempt, request.signal)
+        attempt = readState.applied ? 1 : attempt + 1
 
         continue
       }
 
-      // The read ended with no snapshot behind the `RUN_STARTED`, so the run it named is the one the log holds.
-      if (provisional) {
-        provisional = false
-        publish()
+      failures = 0
+      attempt = 0
+
+      if (readState.end.offset > position.offset) {
+        position.offset = readState.end.offset
+        onOffset?.({ threadId, offset: position.offset })
       }
 
-      if (readState.endReason === 'finished') {
+      request.onUpToDate?.({ offset: position.offset, live: readState.end.live })
+
+      // Nothing live is the end of the follow, unless a send claimed the thread after the server last looked.
+      if (!readState.end.live && sends === sendsBefore) {
         return
       }
 
-      // The cursor is a sequence in a log nobody is writing any more, so the named run starts from the top.
-      if (readState.endReason === 'superseded') {
-        runId = readState.supersededBy
-        after = -1
-        attempt = 0
-        // The reads spent on the run this one replaces were not spent on this one.
-        stalled = 0
-        publish()
-
-        continue
+      // The catch-up goes straight on to following; a follow that ran out its window waits a little first.
+      if (!position.bounded) {
+        await sleep(Math.floor(Math.random() * RECONNECT_JITTER), request.signal)
       }
 
-      // The catch-up reached the end of a run that had not finished, so there is a turn in flight to follow right away.
-      if (bounded) {
-        bounded = false
-        attempt = 0
-
-        continue
-      }
-
-      // The server reads the run's lease before it writes this sentinel, so waiting on a run it calls live is
-      // not a stall. A server old enough to say nothing leaves the budget as the only way out.
-      await spendBudget(readState.applied, null, readState.live === true)
+      position.bounded = false
     }
   }
 
   const connection: ChatConnection = async (request: ChatConnectionRequest) => {
-    let session: ChatSession
-
     try {
-      session = await openSession({
+      return await openTurn({
         url: typeof url === 'function' ? url() : url,
         body: request.body,
         signal: request.signal,
@@ -293,23 +261,14 @@ export function createResumableConnection({
         csrf,
       })
     } catch (error) {
-      throw busyRun(error, request.body) ?? error
+      throw busyThread(error) ?? error
+    } finally {
+      sends += 1
     }
-
-    publishSession(session, request, onCursor)
-
-    await follow(
-      {
-        threadId: session.threadId,
-        runId: session.runId,
-        cursor: session.cursor,
-      },
-      request,
-    )
   }
 
   /**
-   * Stop the run for good, which settles its log and releases its claim on the thread.
+   * Stop the run for good, which settles it on the thread's stream and releases its claim on the thread.
    */
   connection.cancel = async ({ threadId, runId }: ChatRunRef): Promise<void> => {
     // No signal: a page that is going away still wants the run it started to stop.
@@ -324,21 +283,9 @@ export function createResumableConnection({
   }
 
   /**
-   * Catch up on a thread with nothing to send, claiming no run of its own.
+   * Follow a thread's stream from the offset, every run on it included.
    */
-  connection.attach = async (request: ChatAttachRequest): Promise<void> => {
-    const session = request.session?.threadId === request.threadId ? request.session : null
-
-    await follow(
-      {
-        threadId: request.threadId,
-        runId: session?.runId ?? null,
-        cursor: session?.cursor ?? -1,
-      },
-      request,
-      true,
-    )
-  }
+  connection.attach = (request: ChatAttachRequest): Promise<void> => follow(request.threadId, request.offset, request)
 
   return connection
 }
@@ -373,14 +320,8 @@ function cancelEndpointFor(streamEndpoint: string, runId: string): string {
 /**
  * Get the refusal for a thread another run is answering, or null where the refusal is something else.
  */
-function busyRun(error: unknown, body: Record<string, unknown>): ChatThreadBusyError | null {
+function busyThread(error: unknown): ChatThreadBusyError | null {
   if (!(error instanceof ChatRequestError) || error.status !== 409) {
-    return null
-  }
-
-  const threadId = body.threadId
-
-  if (typeof threadId !== 'string' || threadId === '') {
     return null
   }
 
@@ -392,17 +333,20 @@ function busyRun(error: unknown, body: Record<string, unknown>): ChatThreadBusyE
     return null
   }
 
-  if (!isRecord(payload) || typeof payload.runId !== 'string') {
+  // A duplicate or a run that settled before the server could name it names no run to wait for.
+  if (!isRecord(payload) || typeof payload.threadId !== 'string' || typeof payload.runId !== 'string') {
     return null
   }
 
-  return new ChatThreadBusyError(threadId, payload.runId)
+  const offset = numericOffset(payload.offset)
+
+  return offset === null ? null : new ChatThreadBusyError(payload.threadId, payload.runId, offset)
 }
 
 /**
- * Claim a run for the turn, and get the session it answers with.
+ * Send the turn, and get the run the server accepted it as.
  */
-async function openSession({
+async function openTurn({
   url,
   body,
   signal,
@@ -418,7 +362,7 @@ async function openSession({
   credentials?: RequestCredentials
   csrfToken?: string
   csrf: CsrfHeaders
-}): Promise<ChatSession> {
+}): Promise<ChatAcceptedTurn> {
   const response = await fetch(
     url,
     requestInit({ method: 'POST', accept: 'application/json', body, signal, headers, credentials, csrfToken, csrf }),
@@ -428,67 +372,41 @@ async function openSession({
     throw toRequestError({ status: response.status, body: await response.text() })
   }
 
-  return parseSession(await response.json())
+  return parseAcceptedTurn(await response.json())
 }
 
 /**
- * Parse the session the send route answered with.
+ * Parse the turn the send route accepted.
  */
-function parseSession(value: unknown): ChatSession {
+function parseAcceptedTurn(value: unknown): ChatAcceptedTurn {
   if (!isRecord(value) || typeof value.threadId !== 'string' || typeof value.runId !== 'string') {
-    throw new Error('The chat endpoint did not return a resumable session.')
+    throw new Error('The chat endpoint did not return an accepted turn.')
   }
 
-  const cursor = numericCursor(value.cursor)
+  const offset = numericOffset(value.offset)
 
-  if (cursor === null) {
-    throw new Error('The chat endpoint returned a resumable session without a cursor.')
+  if (offset === null) {
+    throw new Error('The chat endpoint returned an accepted turn without an offset.')
   }
 
-  return { threadId: value.threadId, runId: value.runId, cursor }
+  return { threadId: value.threadId, runId: value.runId, offset }
 }
 
 /**
- * Announce the session to the store and to the caller.
+ * Read the sentinel that says the read caught up, or null for any other frame.
  */
-function publishSession(
-  session: ChatSession,
-  request: Pick<ChatConnectionRequest, 'onSessionChange'>,
-  onCursor: ((session: ChatSession) => void) | undefined,
-): void {
-  request.onSessionChange?.(session)
-  onCursor?.(session)
-}
-
-/**
- * Read the sentinel that says why the server stopped writing, or null for any other frame.
- */
-function streamEnd(event: unknown, frame: ChatStreamFrame): StreamEnd | null {
+function streamEnd(event: unknown, frame: ChatStreamFrame): ChatStreamPosition | null {
   if (frame.event !== 'converse-stream-end') {
     return null
   }
 
-  if (!isRecord(event) || !isStreamEndReason(event.reason)) {
+  const offset = isRecord(event) ? numericOffset(event.offset) : null
+
+  if (!isRecord(event) || event.reason !== 'up-to-date' || offset === null || typeof event.live !== 'boolean') {
     throw new Error('The chat stream sent an invalid converse-stream-end sentinel.')
   }
 
-  // Only `superseded` carries a run, and it is the one fact the client cannot recover on its own.
-  if (event.reason === 'superseded' && typeof event.runId !== 'string') {
-    throw new Error('The chat stream sent a superseded converse-stream-end sentinel without a run.')
-  }
-
-  return {
-    reason: event.reason,
-    runId: typeof event.runId === 'string' ? event.runId : null,
-    live: typeof event.live === 'boolean' ? event.live : null,
-  }
-}
-
-/**
- * Determine if the value is a reason the stream may end with.
- */
-function isStreamEndReason(value: unknown): value is StreamEndReason {
-  return value === 'idle' || value === 'finished' || value === 'superseded'
+  return { offset, live: event.live }
 }
 
 /**
@@ -499,30 +417,12 @@ function isSnapshot(event: unknown): boolean {
 }
 
 /**
- * Get the run a `RUN_STARTED` names, which is the half of the cursor the client cannot invent.
+ * Add the offset to the stream URL, asking for a bounded read where the caller is catching up.
  */
-function runStartedIn(event: unknown): string | null {
-  if (!isRecord(event) || event.type !== 'RUN_STARTED' || typeof event.runId !== 'string') {
-    return null
-  }
-
-  return event.runId
-}
-
-/**
- * Add the cursor to the stream URL, asking for a bounded read where the caller is catching up.
- */
-function withStreamCursor(url: string, runId: string | null, after: number, bounded: boolean): string {
+function withStreamOffset(url: string, offset: number, bounded: boolean): string {
   return rewriteUrl(url, (parsed) => {
-    if (runId !== null) {
-      parsed.searchParams.set('run', runId)
-    }
-
-    parsed.searchParams.set('after', String(after))
-
-    if (bounded) {
-      parsed.searchParams.set('follow', '0')
-    }
+    parsed.searchParams.set('offset', String(offset))
+    parsed.searchParams.set('follow', bounded ? '0' : '1')
   })
 }
 

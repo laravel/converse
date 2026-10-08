@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Requests\Web;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
 class WebChatStreamRequest extends FormRequest
@@ -18,20 +17,14 @@ class WebChatStreamRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'run' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
-            'after' => ['nullable', 'integer'],
+            'offset' => ['nullable', 'integer', 'min:-1'],
             'follow' => ['nullable', 'boolean'],
         ];
     }
 
-    public function runId(): ?string
+    public function offset(): int
     {
-        return $this->filled('run') ? $this->string('run')->toString() : null;
-    }
-
-    public function lastSequence(): int
-    {
-        return $this->integer('after', -1);
+        return $this->integer('offset', -1);
     }
 
     public function following(): bool
@@ -41,8 +34,8 @@ class WebChatStreamRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if (! $this->has('after') && $this->hasHeader('Last-Event-ID')) {
-            $this->merge(['after' => $this->header('Last-Event-ID')]);
+        if (! $this->has('offset') && $this->hasHeader('Last-Event-ID')) {
+            $this->merge(['offset' => $this->header('Last-Event-ID')]);
         }
     }
 }

@@ -21,6 +21,7 @@ return new class extends Migration
             $table->string('type')->nullable();
             $table->string('agent_conversation_id')->nullable();
             $table->json('pending_approvals')->nullable();
+            $table->unsignedInteger('last_event_sequence')->default(0);
             $table->timestamp('subscribed_at')->nullable();
             $table->json('meta')->nullable();
             $table->timestamps();
@@ -52,7 +53,6 @@ return new class extends Migration
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
             $table->string('thread_lock')->unique();
             $table->string('status', 20);
-            $table->unsignedInteger('last_sequence')->default(0);
             $table->string('prompt_message_id', 64)->nullable();
             $table->string('client_message_id', 64)->nullable();
             $table->timestamp('finished_at')->nullable();
@@ -63,15 +63,17 @@ return new class extends Migration
             $table->index(['thread_id', 'client_message_id']);
         });
 
-        Schema::create('converse_run_events', function (Blueprint $table): void {
+        Schema::create('converse_thread_events', function (Blueprint $table): void {
             $table->id();
-            $table->string('run_id', 64);
-            $table->foreign('run_id')->references('id')->on('converse_runs')->cascadeOnDelete();
+            $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
+            $table->string('run_id', 64)->nullable();
+            $table->foreign('run_id')->references('id')->on('converse_runs')->nullOnDelete();
             $table->unsignedInteger('sequence');
             $table->longText('payload');
             $table->timestamp('created_at')->nullable();
 
-            $table->unique(['run_id', 'sequence']);
+            $table->unique(['thread_id', 'sequence']);
+            $table->index(['run_id', 'sequence']);
         });
     }
 
@@ -80,7 +82,7 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('converse_run_events');
+        Schema::dropIfExists('converse_thread_events');
         Schema::dropIfExists('converse_runs');
         Schema::dropIfExists('converse_messages');
         Schema::dropIfExists('converse_threads');

@@ -78,6 +78,7 @@ export function Chat({
     reject: thread.reject,
     retry: thread.retry,
     attach: thread.attach,
+    sync: thread.sync,
     cancel: thread.cancel,
     clearError: thread.clearError,
     composer: composerBindings,

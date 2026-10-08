@@ -13,7 +13,7 @@ use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
@@ -92,7 +92,7 @@ it('keeps a command answered by an agent bot handler after a reload', function (
 
     postWebTurn('/help billing')->assertAccepted();
 
-    RunEvent::query()->delete();
+    ThreadEvent::query()->delete();
 
     $chat = Converse::chat('support');
 

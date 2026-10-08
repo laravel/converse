@@ -17,3 +17,11 @@ it('runs turns after the response unless told to queue them', function (string $
     'queued' => ['queued', false],
     'auto' => ['auto', true],
 ]);
+
+it('reads the heartbeat interval from the config', function (array $config, int $milliseconds): void {
+    expect(WebChatOptions::fromConfig($config)->heartbeatMilliseconds())->toBe($milliseconds);
+})->with([
+    'every two seconds by default' => [[], 2000],
+    'configured' => [['heartbeat_seconds' => '3'], 3000],
+    'disabled' => [['heartbeat_seconds' => 0], 0],
+]);

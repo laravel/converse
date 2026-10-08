@@ -19,12 +19,13 @@ use Laravel\Converse\Enums\ThreadType;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
 use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Storage\Concerns\InteractsWithThreadRows;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadEventRange;
 
 class DatabaseRunStore implements RunStore
 {
@@ -70,18 +71,18 @@ class DatabaseRunStore implements RunStore
     /**
      * @param  list<array<string, mixed>>  $payloads
      */
-    public function append(string $runId, array $payloads): int
+    public function append(string $runId, array $payloads): ThreadEventRange
     {
-        return $this->withLiveRun($runId, fn (Run $run): int => $this->insertEvents($run, $payloads));
+        return $this->withLiveRun($runId, fn (Run $run): ThreadEventRange => $this->insertEvents($run, $payloads));
     }
 
     /**
      * @param  list<array<string, mixed>>  $payloads
      */
-    public function appendPrompt(string $runId, ?string $messageId, array $payloads): int
+    public function appendPrompt(string $runId, ?string $messageId, array $payloads): ThreadEventRange
     {
-        return $this->withLiveRun($runId, function (Run $run) use ($messageId, $payloads): int {
-            $run->forceFill(['prompt_message_id' => $messageId]);
+        return $this->withLiveRun($runId, function (Run $run) use ($messageId, $payloads): ThreadEventRange {
+            $run->forceFill(['prompt_message_id' => $messageId])->save();
 
             return $this->insertEvents($run, $payloads);
         });
@@ -103,26 +104,6 @@ class DatabaseRunStore implements RunStore
         } catch (RunNoLongerLiveException) {
             return false;
         }
-    }
-
-    /**
-     * @return array<int, array{sequence: int, payload: array<mixed>}>
-     */
-    public function read(string $runId, int $after, int $limit = 200): array
-    {
-        return $this->newRunEventQuery()
-            ->where('run_id', $runId)
-            ->where('sequence', '>', $after)
-            ->orderBy('sequence')
-            ->limit($limit)
-            ->get()
-            ->map(fn (RunEvent $event): array => ['sequence' => $event->sequence, 'payload' => $event->payload])
-            ->all();
-    }
-
-    public function lastSequence(string $runId): int
-    {
-        return $this->find($runId)->last_sequence;
     }
 
     public function status(string $runId): RunStatus
@@ -202,16 +183,43 @@ class DatabaseRunStore implements RunStore
         return $run instanceof Run ? $threads->get($run->thread->external_id) : null;
     }
 
+    public function threadSequence(Thread $thread): int
+    {
+        return (int) $this->threadQuery($thread)->value('last_event_sequence');
+    }
+
+    public function firstAvailableSequence(Thread $thread): ?int
+    {
+        $sequence = $this->threadEventQuery($thread)->min('sequence');
+
+        return $sequence === null ? null : (int) $sequence;
+    }
+
     /**
-     * @return Generator<int, array{sequence: int, payload: array<mixed>}, mixed, array{reason: 'finished'}|array{reason: 'idle', lastSequence: int}>
+     * @return array<int, array{sequence: int, payload: array<mixed>}>
      */
-    public function follow(string $runId, int $after, int $pollMilliseconds, int $idleMilliseconds): Generator
+    public function readThread(Thread $thread, int $after, int $limit = 200): array
+    {
+        return $this->threadEventQuery($thread)
+            ->where('sequence', '>', $after)
+            ->orderBy('sequence')
+            ->limit($limit)
+            ->get()
+            ->map(fn (ThreadEvent $event): array => ['sequence' => $event->sequence, 'payload' => $event->payload])
+            ->all();
+    }
+
+    /**
+     * @return Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{reason: 'up-to-date', offset: int, live: bool}>
+     */
+    public function followThread(Thread $thread, int $after, int $pollMilliseconds, int $idleMilliseconds, int $heartbeatMilliseconds = 0): Generator
     {
         $silentSince = Date::now()->getPreciseTimestamp(3);
+        $lastYieldAt = $silentSince;
 
         while (true) {
-            $finished = $this->status($runId)->finished();
-            $events = $this->read($runId, $after);
+            $live = $this->liveRun($thread) instanceof RunState;
+            $events = $this->readThread($thread, $after);
 
             foreach ($events as $event) {
                 $after = $event['sequence'];
@@ -219,18 +227,23 @@ class DatabaseRunStore implements RunStore
                 yield $event;
             }
 
+            $now = Date::now()->getPreciseTimestamp(3);
+
             if ($events !== []) {
-                $silentSince = Date::now()->getPreciseTimestamp(3);
+                $silentSince = $now;
+                $lastYieldAt = $now;
 
                 continue;
             }
 
-            if ($finished) {
-                return ['reason' => 'finished'];
+            if (! $live || $now - $silentSince >= $idleMilliseconds) {
+                return ['reason' => 'up-to-date', 'offset' => $after, 'live' => $live];
             }
 
-            if (Date::now()->getPreciseTimestamp(3) - $silentSince >= $idleMilliseconds) {
-                return ['reason' => 'idle', 'lastSequence' => $this->lastSequence($runId)];
+            if ($heartbeatMilliseconds > 0 && $now - $lastYieldAt >= $heartbeatMilliseconds) {
+                $lastYieldAt = $now;
+
+                yield null;
             }
 
             Sleep::for($pollMilliseconds)->milliseconds();
@@ -270,14 +283,17 @@ class DatabaseRunStore implements RunStore
     /**
      * @param  list<array<string, mixed>>  $payloads
      */
-    protected function insertEvents(Run $run, array $payloads): int
+    protected function insertEvents(Run $run, array $payloads): ThreadEventRange
     {
-        $sequence = $run->last_sequence;
+        $threadRow = ConverseManager::threadModel()::query()->lockForUpdate()->findOrFail($run->thread_id);
+        $previous = $threadRow->last_event_sequence;
+        $sequence = $previous;
         $now = Date::now();
         $rows = [];
 
         foreach ($payloads as $payload) {
             $rows[] = [
+                'thread_id' => $threadRow->id,
                 'run_id' => $run->id,
                 'sequence' => ++$sequence,
                 'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
@@ -285,11 +301,11 @@ class DatabaseRunStore implements RunStore
             ];
         }
 
-        $this->newRunEventQuery()->insert($rows);
+        $this->newThreadEventQuery()->insert($rows);
 
-        $run->forceFill(['last_sequence' => $sequence])->save();
+        $threadRow->forceFill(['last_event_sequence' => $sequence])->save();
 
-        return $sequence;
+        return new ThreadEventRange($previous, $sequence);
     }
 
     /**
@@ -301,11 +317,19 @@ class DatabaseRunStore implements RunStore
     }
 
     /**
-     * @return Builder<RunEvent>
+     * @return Builder<ThreadEvent>
      */
-    protected function newRunEventQuery(): Builder
+    protected function newThreadEventQuery(): Builder
     {
-        return ConverseManager::runEventModel()::query();
+        return ConverseManager::threadEventModel()::query();
+    }
+
+    /**
+     * @return Builder<ThreadEvent>
+     */
+    protected function threadEventQuery(Thread $thread): Builder
+    {
+        return $this->newThreadEventQuery()->whereIn('thread_id', $this->threadQuery($thread)->select('id'));
     }
 
     protected function threadRow(Thread $thread): ThreadModel
@@ -336,7 +360,9 @@ class DatabaseRunStore implements RunStore
             return null;
         }
 
-        return new RunState($run->id, $run->last_sequence, $run->prompt_message_id);
+        $firstSequence = $this->newThreadEventQuery()->where('run_id', $run->id)->min('sequence');
+
+        return new RunState($run->id, $firstSequence === null ? null : (int) $firstSequence, $run->prompt_message_id);
     }
 
     protected function find(string $runId): Run

@@ -47,9 +47,9 @@ it('writes what the handler sends to the run log', function (): void {
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    postWebTurn('hello', 'helper')->assertAccepted()->assertJson(['cursor' => 3]);
+    postWebTurn('hello', 'helper')->assertAccepted()->assertJson(['offset' => 0]);
 
-    $log = runEventPayloads();
+    $log = threadEventPayloads();
 
     expect(collect($log)->pluck('type')->all())->toBe([
         'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
@@ -57,7 +57,8 @@ it('writes what the handler sends to the run log', function (): void {
         'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
         'RUN_FINISHED',
     ])
-        ->and($log[0])->toMatchArray(['messageId' => 'm1', 'role' => 'user'])
+        ->and($log[0])->toBe(['type' => 'TEXT_MESSAGE_START', 'messageId' => 'm1', 'role' => 'user', 'clientMessageId' => 'm1'])
+        ->and($log[4])->not->toHaveKey('clientMessageId')
         ->and($log[1]['delta'])->toBe('hello')
         ->and($log[4]['role'])->toBe('assistant')
         ->and($log[5]['delta'])->toBe('Hello, you said hello.')
@@ -99,8 +100,8 @@ it('ends a handler that throws with a masked error', function (): void {
 
     postWebTurn('hello', 'helper');
 
-    expect(collect(runEventPayloads())->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.'])
-        ->and(json_encode(runEventPayloads()))->not->toContain('secret')
+    expect(collect(threadEventPayloads())->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.'])
+        ->and(json_encode(threadEventPayloads()))->not->toContain('secret')
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed);
 });
 
@@ -116,7 +117,7 @@ it('stops a cancelled handler on its next message', function (): void {
     postWebTurn('hello', 'helper');
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Cancelled)
-        ->and(json_encode(runEventPayloads()))->not->toContain('Too late.');
+        ->and(json_encode(threadEventPayloads()))->not->toContain('Too late.');
 });
 
 it('runs a queued handler turn on a worker', function (): void {
@@ -161,7 +162,7 @@ it('answers a message only once, however often it is sent', function (): void {
 
     postWebTurn('hello', 'helper')
         ->assertStatus(409)
-        ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'lastSequence' => -1]);
+        ->assertExactJson(['message' => 'This message was already sent.', 'threadId' => 'thread-1', 'runId' => null, 'offset' => 8]);
 
     expect(Laravel\Converse\Models\Message::query()->where('role', 'bot')->count())->toBe(1)
         ->and(Run::query()->live()->count())->toBe(0);

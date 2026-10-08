@@ -44,6 +44,7 @@ class AgentTurn implements Turn
         protected ThreadContext $context,
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,
+        protected ?string $clientMessageId = null,
     ) {}
 
     /**
@@ -62,7 +63,7 @@ class AgentTurn implements Turn
         $this->userMessageId = $this->storePrompt($conversationId, $message);
         $this->promptMessageId = $this->userMessageId;
 
-        return TurnEvents::message($this->promptMessageId, 'user', $message->content ?? '');
+        return TurnEvents::message($this->promptMessageId, 'user', $message->content ?? '', clientMessageId: $this->clientMessageId);
     }
 
     public function promptMessageId(): ?string

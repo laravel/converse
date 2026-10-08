@@ -10,7 +10,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
-use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
@@ -37,7 +37,7 @@ it('stops a live run and frees its thread', function (): void {
         ->assertExactJson(['status' => 'accepted', 'threadId' => 'thread-1', 'runId' => 'run-1']);
 
     expect($this->runs->status('run-1'))->toBe(RunStatus::Cancelled)
-        ->and(RunEvent::query()->orderByDesc('sequence')->first()->payload)->toBe(['type' => 'RUN_CANCELLED', 'threadId' => 'thread-1', 'runId' => 'run-1'])
+        ->and(ThreadEvent::query()->orderByDesc('sequence')->first()->payload)->toBe(['type' => 'RUN_CANCELLED', 'threadId' => 'thread-1', 'runId' => 'run-1'])
         ->and($this->runs->claim($this->thread, 'run-2', 630))->toBeTrue();
 });
 
@@ -90,13 +90,14 @@ function cancelledMidAnswer(): string
 it('hands a reload the cancelled run so the partial answer comes back', function (): void {
     cancelledMidAnswer();
 
-    $chat = Converse::chat('memory');
+    $offset = Converse::chat('memory')['offset'];
+    $replay = serverSentEvents($this->get("/converse/memory/web/thread-1/stream?offset={$offset}&follow=0"));
 
-    expect($chat['resume'])->toBe(['threadId' => 'thread-1', 'runId' => 'run-1']);
-
-    $replay = $this->get('/converse/memory/web/thread-1/stream?run=run-1')->streamedContent();
-
-    expect($replay)->toContain('Half an ans')->toContain('RUN_CANCELLED')->toContain('"reason":"finished"');
+    expect($offset)->toBe(0)
+        ->and($replay['events'][0]['payload'])->toMatchArray(['type' => 'TEXT_MESSAGE_START', 'role' => 'user'])
+        ->and(collect($replay['events'])->pluck('payload.delta')->filter()->values()->all())->toBe(['hi', 'Half an ans'])
+        ->and(collect($replay['events'])->last()['payload']['type'])->toBe('RUN_CANCELLED')
+        ->and($replay['end'])->toBe(['reason' => 'up-to-date', 'offset' => 6, 'live' => false]);
 });
 
 it('stops handing back a cancelled run once a later turn answered', function (): void {
@@ -106,15 +107,15 @@ it('stops handing back a cancelled run once a later turn answered', function ():
 
     postWebTurn('again', 'memory', 'm2');
 
-    expect(Converse::chat('memory')['resume'])->toBeNull();
+    expect(Converse::chat('memory')['offset'])->toBe($this->runs->threadSequence(webThread(7, bot: 'memory')));
 });
 
 it("hands back nothing once the cancelled run's log is gone", function (): void {
     cancelledMidAnswer();
 
-    RunEvent::query()->delete();
+    ThreadEvent::query()->delete();
 
-    expect(Converse::chat('memory')['resume'])->toBeNull();
+    expect(Converse::chat('memory')['offset'])->toBe(6);
 });
 
 it('hands back nothing when the conversation store cannot page', function (): void {
@@ -123,7 +124,7 @@ it('hands back nothing when the conversation store cannot page', function (): vo
     $store = app(ConversationStore::class);
     app()->instance(ConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
 
-    expect(Converse::chat('memory')['resume'])->toBeNull();
+    expect(Converse::chat('memory')['offset'])->toBe(6);
 });
 
 it('hands back nothing for an interrupted run without a recorded prompt', function (): void {
@@ -131,7 +132,7 @@ it('hands back nothing for an interrupted run without a recorded prompt', functi
 
     Run::query()->update(['prompt_message_id' => null]);
 
-    expect(Converse::chat('memory')['resume'])->toBeNull();
+    expect(Converse::chat('memory')['offset'])->toBe(6);
 });
 
 it('hands back the newest interrupted run, even when two share a second', function (): void {

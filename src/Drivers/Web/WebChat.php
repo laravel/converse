@@ -14,7 +14,6 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
-use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
 
 class WebChat
@@ -23,12 +22,12 @@ class WebChat
         protected BotRegistrar $registrar,
         protected ConversationStore $conversations,
         protected RunStore $runs,
-        protected WebTranscript $transcript,
+        protected WebThreadSnapshot $snapshots,
         protected Auth $auth,
     ) {}
 
     /**
-     * @return array{threadId: string, resume: array{threadId: string, runId: string}|null, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
+     * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
      */
     public function payload(Bot $bot, bool $new = false, ?string $connection = null): array
     {
@@ -38,39 +37,18 @@ class WebChat
 
         $threadId = $this->threadId($bot, $driver, $user, $new);
         $thread = $driver->thread($user, $threadId, $bot->name());
-        $state = $this->transcript->state($thread);
+        $snapshot = $this->snapshots->for($thread);
 
         return [
             'threadId' => $threadId,
-            'resume' => $this->runToRejoin($thread),
+            'offset' => $snapshot['offset'],
             'endpoint' => $driver->url($bot),
             'streamEndpoint' => $driver->streamUrl($bot),
-            'messages' => $state['messages'],
-            'interrupts' => $state['interrupts'],
+            'messages' => $snapshot['messages'],
+            'interrupts' => $snapshot['interrupts'],
             'transcriptPath' => null,
             'capabilities' => $bot instanceof AgentBot ? ['streaming' => true, 'approvals' => true] : ['streaming' => true],
         ];
-    }
-
-    /**
-     * @return array{threadId: string, runId: string}|null
-     */
-    protected function runToRejoin(Thread $thread): ?array
-    {
-        $run = $this->runs->liveRun($thread) ?? $this->interruptedRun($thread);
-
-        return $run instanceof RunState ? ['threadId' => (string) $thread->id(), 'runId' => $run->id()] : null;
-    }
-
-    protected function interruptedRun(Thread $thread): ?RunState
-    {
-        $run = $this->runs->lastInterruptedRun($thread);
-
-        if (! $run instanceof RunState || $run->promptMessageId() === null) {
-            return null;
-        }
-
-        return $run->promptMessageId() === $this->transcript->newestUserMessageId($thread) ? $run : null;
     }
 
     protected function threadId(Bot $bot, WebDriver $driver, Authenticatable $user, bool $new): string

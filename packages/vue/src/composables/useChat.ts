@@ -32,7 +32,7 @@ export type UseChatReturn = {
   messages: ComputedRef<ChatMessage[]>
   threadId: ComputedRef<string | null>
   /**
-   * The run this browser is following, and where in its log it is.
+   * The thread this browser is following, and how far through its stream it has read.
    */
   session: ComputedRef<ChatSession | null>
   streaming: ComputedRef<boolean>
@@ -50,6 +50,7 @@ export type UseChatReturn = {
   reject: (toolCallId: string) => Promise<void>
   retry: () => Promise<void>
   attach: () => Promise<void>
+  sync: () => Promise<void>
   cancel: () => Promise<void>
   clearError: () => void
   reset: () => void
@@ -131,6 +132,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     reject: store.reject,
     retry: store.retry,
     attach: store.attach,
+    sync: store.sync,
     cancel: store.cancel,
     clearError: store.clearError,
     reset: store.reset,

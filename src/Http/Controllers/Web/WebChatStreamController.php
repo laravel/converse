@@ -9,7 +9,7 @@ use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
-use Laravel\Converse\Drivers\Web\WebTranscript;
+use Laravel\Converse\Drivers\Web\WebThreadSnapshot;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\RunState;
@@ -20,115 +20,112 @@ class WebChatStreamController
 {
     public function __construct(
         protected RunStore $runs,
-        protected WebTranscript $transcript,
+        protected WebThreadSnapshot $snapshots,
     ) {}
 
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
     {
-        $live = $this->runs->liveRun($request->thread());
-        $run = $this->run($request, $live);
-
         if ($request->hasSession()) {
             $request->session()->save();
         }
 
-        return $this->stream($request->driver()->options(), $this->events($request, $live, $run));
-    }
-
-    protected function run(WebChatStreamRequest $request, ?RunState $live): ?RunState
-    {
-        $requested = $request->runId();
-
-        if ($live instanceof RunState || $requested === null) {
-            return $live;
-        }
-
-        return $this->runs->findRun($request->thread(), $requested) ?? abort(404, 'The requested chat run does not exist.');
+        return $this->stream($request->driver()->options(), $this->events($request));
     }
 
     /**
      * @return Generator<int, string>
      */
-    protected function events(WebChatStreamRequest $request, ?RunState $live, ?RunState $run): Generator
+    protected function events(WebChatStreamRequest $request): Generator
     {
-        if ($this->isSuperseded($request, $live)) {
-            yield $this->endOfStream(['reason' => 'superseded', 'runId' => $live?->id(), 'lastSequence' => $live?->lastSequence()]);
+        $thread = $request->thread();
+        $offset = $request->offset();
 
-            return;
-        }
-
-        if (! $run instanceof RunState || ($run !== $live && $this->eventsWerePruned($run))) {
-            yield from $this->snapshot($request->thread(), $request->runId(), $request->lastSequence());
-
-            return;
+        if ($this->wasPruned($thread, $offset)) {
+            $offset = yield from $this->snapshot($thread);
         }
 
         if (! $request->following()) {
-            yield from $this->catchUp($run, $request->lastSequence());
+            yield from $this->catchUp($thread, $offset);
 
             return;
         }
 
-        yield from $this->follow($request->driver()->options(), $run, $request->lastSequence());
+        yield from $this->follow($request->driver()->options(), $thread, $offset);
     }
 
-    protected function isSuperseded(WebChatStreamRequest $request, ?RunState $live): bool
+    protected function wasPruned(Thread $thread, int $offset): bool
     {
-        return $live instanceof RunState && $request->runId() !== null && $request->runId() !== $live->id();
+        $firstSequence = $this->runs->firstAvailableSequence($thread);
+
+        if ($firstSequence === null) {
+            return max($offset, 0) < $this->runs->threadSequence($thread);
+        }
+
+        return max($offset, 0) < $firstSequence - 1;
+    }
+
+    /**
+     * @return Generator<int, string, mixed, int>
+     */
+    protected function snapshot(Thread $thread): Generator
+    {
+        $snapshot = $this->snapshots->for($thread);
+
+        yield $this->event($snapshot['offset'], ['type' => 'MESSAGES_SNAPSHOT', 'messages' => $snapshot['messages']]);
+
+        if ($snapshot['interrupts'] !== []) {
+            yield $this->event($snapshot['offset'], TurnEvents::runFinished($thread->id(), (string) Str::uuid7(), $snapshot['interrupts']));
+        }
+
+        return $snapshot['offset'];
     }
 
     /**
      * @return Generator<int, string>
      */
-    protected function follow(WebChatOptions $options, RunState $run, int $after): Generator
+    protected function follow(WebChatOptions $options, Thread $thread, int $offset): Generator
     {
-        $events = $this->runs->follow($run->id(), $after, $options->pollMilliseconds(), $options->followWindowMilliseconds());
+        $events = $this->runs->followThread(
+            $thread,
+            $offset,
+            pollMilliseconds: $options->pollMilliseconds(),
+            idleMilliseconds: $options->followWindowMilliseconds(),
+            heartbeatMilliseconds: $options->heartbeatMilliseconds(),
+        );
 
         foreach ($events as $event) {
-            yield $this->event($event['sequence'], $event['payload']);
+            yield $event === null ? $this->heartbeat() : $this->event($event['sequence'], $event['payload']);
         }
 
-        $end = $events->getReturn();
-
-        if ($end['reason'] === 'finished') {
-            yield $this->endOfStream(['reason' => 'finished']);
-
-            return;
-        }
-
-        yield $this->idleEndOfStream($run, $end['lastSequence']);
+        yield $this->endOfStream($events->getReturn());
     }
 
     /**
      * @return Generator<int, string>
      */
-    protected function catchUp(RunState $run, int $after): Generator
+    protected function catchUp(Thread $thread, int $offset): Generator
     {
-        $finished = $this->runs->status($run->id())->finished();
-        $lastSequence = $this->runs->lastSequence($run->id());
+        $live = $this->runs->liveRun($thread) instanceof RunState;
+        $lastSequence = $this->runs->threadSequence($thread);
 
-        foreach ($this->eventsUpTo($run, $after, $lastSequence) as $event) {
-            $after = $event['sequence'];
-
+        foreach ($this->eventsUpTo($thread, $offset, $lastSequence) as $event) {
             yield $this->event($event['sequence'], $event['payload']);
         }
 
-        if ($finished) {
-            yield $this->endOfStream(['reason' => 'finished']);
-
-            return;
-        }
-
-        yield $this->idleEndOfStream($run, max($after, $lastSequence));
+        yield $this->endOfStream([
+            'reason' => 'up-to-date',
+            'offset' => max($offset, $lastSequence),
+            'live' => $live,
+        ]);
     }
 
     /**
      * @return Generator<int, array{sequence: int, payload: array<mixed>}>
      */
-    protected function eventsUpTo(RunState $run, int $after, int $lastSequence): Generator
+    protected function eventsUpTo(Thread $thread, int $offset, int $lastSequence): Generator
     {
-        while ($after < $lastSequence) {
-            $events = $this->runs->read($run->id(), $after);
+        while ($offset < $lastSequence) {
+            $events = $this->runs->readThread($thread, $offset);
 
             if ($events === []) {
                 return;
@@ -136,33 +133,8 @@ class WebChatStreamController
 
             yield from $events;
 
-            $after = $events[array_key_last($events)]['sequence'];
+            $offset = $events[array_key_last($events)]['sequence'];
         }
-    }
-
-    /**
-     * @return Generator<int, string>
-     */
-    protected function snapshot(Thread $thread, ?string $runId, int $after): Generator
-    {
-        $runId ??= (string) Str::uuid7();
-        $state = $this->transcript->state($thread);
-        $sequence = max($after, 0);
-
-        yield $this->event(++$sequence, TurnEvents::runStarted($thread->id(), $runId));
-        yield $this->event(++$sequence, ['type' => 'MESSAGES_SNAPSHOT', 'messages' => $state['messages']]);
-        yield $this->event(++$sequence, TurnEvents::runFinished($thread->id(), $runId, $state['interrupts']));
-        yield $this->endOfStream(['reason' => 'finished']);
-    }
-
-    protected function eventsWerePruned(RunState $run): bool
-    {
-        return $this->runs->read($run->id(), -1, 1) === [];
-    }
-
-    protected function idleEndOfStream(RunState $run, int $lastSequence): string
-    {
-        return $this->endOfStream(['reason' => 'idle', 'lastSequence' => $lastSequence, 'live' => ! $this->runs->status($run->id())->finished()]);
     }
 
     /**
@@ -171,6 +143,11 @@ class WebChatStreamController
     protected function event(int $sequence, array $payload): string
     {
         return "id: {$sequence}\n".$this->data($payload);
+    }
+
+    protected function heartbeat(): string
+    {
+        return ": ping\n\n";
     }
 
     /**

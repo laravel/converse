@@ -39,7 +39,7 @@ beforeEach(function (): void {
  */
 function webFrames(TestResponse $response): Collection
 {
-    return streamFrames(test()->get("/converse/support/web/{$response->json('threadId')}/stream?run={$response->json('runId')}&after={$response->json('cursor')}"));
+    return streamFrames(test()->get("/converse/support/web/{$response->json('threadId')}/stream?offset={$response->json('offset')}&follow=0"));
 }
 
 it('streams an agent turn to the signed in user', function (): void {
@@ -49,12 +49,15 @@ it('streams an agent turn to the signed in user', function (): void {
 
     $response->assertAccepted()
         ->assertHeader('Cache-Control', 'no-store, private')
-        ->assertExactJson(['threadId' => 'thread-1', 'runId' => Run::query()->sole()->id, 'cursor' => 3]);
+        ->assertExactJson(['threadId' => 'thread-1', 'runId' => Run::query()->sole()->id, 'offset' => 0]);
 
-    expect(webFrames($response)->first())->toMatchArray(['type' => 'RUN_STARTED', 'threadId' => 'thread-1'])
-        ->and(webFrames($response)->first()['runId'])->not->toBe('run-1')->toBe(Run::query()->sole()->id)
-        ->and(webFrames($response)->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
-        ->and(webFrames($response)->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))->toBe('Hello!');
+    $frames = webFrames($response);
+
+    expect($frames->first())->toMatchArray(['type' => 'TEXT_MESSAGE_START', 'role' => 'user', 'clientMessageId' => 'm1'])
+        ->and($frames->first()['messageId'])->not->toBe('m1')->toBe(DB::table('agent_conversation_messages')->where('role', 'user')->value('id'))
+        ->and($frames->firstWhere('type', 'RUN_STARTED'))->toMatchArray(['threadId' => 'thread-1', 'runId' => Run::query()->sole()->id])
+        ->and($frames->last())->toMatchArray(['type' => 'RUN_FINISHED', 'threadId' => 'thread-1'])
+        ->and($frames->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all())->toBe(['Hi there', 'Hello!']);
 
     PersistentMemoryAgent::assertPrompted('Hi there');
 });
@@ -70,7 +73,7 @@ it('resolves the agent from a closure', function (): void {
 
     $response = postWebTurn();
 
-    expect(webFrames($response)->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->implode(''))->toBe('Hello!');
+    expect(webFrames($response)->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->last())->toBe('Hello!');
 });
 
 it('fails loudly when the closure does not resolve an agent', function (): void {
@@ -186,7 +189,7 @@ it('starts a fresh conversation when the browser names none', function (): void 
 
     $response = postWebTurn(threadId: null);
 
-    expect(webFrames($response)->first()['threadId'])->toBeString()->toMatch('/^[0-9a-f-]{36}$/');
+    expect(webFrames($response)->firstWhere('type', 'RUN_STARTED')['threadId'])->toBeString()->toMatch('/^[0-9a-f-]{36}$/');
 });
 
 it('rejects a conversation id in the internal thread form', function (string $threadId): void {
@@ -260,12 +263,12 @@ it('writes the turn to the run log and completes the run', function (): void {
     $streamed = webFrames($response)->pluck('type')->all();
 
     $run = Run::query()->sole();
-    $logged = runEventTypes();
+    $logged = threadEventTypes();
 
     expect($run->status)->toBe(RunStatus::Completed)
         ->and($run->finished_at)->not->toBeNull()
-        ->and(array_slice($logged, 0, 3))->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END'])
-        ->and(array_slice($logged, 3))->toBe($streamed)
+        ->and(array_slice($logged, 0, 4))->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END', 'RUN_STARTED'])
+        ->and($logged)->toBe($streamed)
         ->and(DB::table('agent_conversation_messages')->where('role', 'user')->count())->toBe(1);
 });
 
@@ -306,7 +309,7 @@ it('tells a second sender the thread is still answering', function (): void {
     postWebTurn()
         ->assertStatus(409)
         ->assertHeader('Cache-Control', 'no-store, private')
-        ->assertExactJson(['message' => 'This chat thread is already answering.', 'runId' => 'live-run', 'lastSequence' => 2]);
+        ->assertExactJson(['message' => 'This chat thread is already answering.', 'threadId' => 'thread-1', 'runId' => 'live-run', 'offset' => 0]);
 
     PersistentMemoryAgent::assertNeverPrompted();
 });

@@ -13,6 +13,7 @@ import type {
   ChatAttachRequest,
   ChatConnection,
   ChatConnectionRequest,
+  ChatSession,
   ChatSource,
 } from '@laravel/converse'
 import { act, cleanup, render, screen } from '@testing-library/react'
@@ -108,9 +109,17 @@ function Harness({ initial, connection }: { initial: ChatSource; connection: Cha
   )
 }
 
-/** `useChat` on a payload that may name a run, rendering the status the composer would read. */
-function ResumeHarness({ source, connection }: { source: ChatSource; connection?: ChatConnection }) {
-  const chat = useChat(source, { connection })
+/** `useChat` on a payload that may name an offset, rendering the status the composer would read. */
+function ResumeHarness({
+  source,
+  connection,
+  onSessionChange,
+}: {
+  source: ChatSource
+  connection?: ChatConnection
+  onSessionChange?: (session: ChatSession | null) => void
+}) {
+  const chat = useChat(source, { connection, onSessionChange })
 
   latest = chat
 
@@ -118,7 +127,7 @@ function ResumeHarness({ source, connection }: { source: ChatSource; connection?
     <div>
       <span data-testid="status">{chat.status}</span>
       <span data-testid="content">{chat.messages.map((message) => message.content).join('|')}</span>
-      <span data-testid="session">{String(chat.session?.runId ?? null)}</span>
+      <span data-testid="session">{String(chat.session?.offset ?? null)}</span>
     </div>
   )
 }
@@ -241,7 +250,7 @@ describe('subscribing', () => {
 })
 
 describe('catching up', () => {
-  it('catches up on mount from the run the payload names', async () => {
+  it('catches up on mount from the offset the payload names', async () => {
     const attached: ChatAttachRequest[] = []
 
     render(
@@ -249,7 +258,7 @@ describe('catching up', () => {
         source={{
           endpoint: '/chat',
           threadId: 'conv-1',
-          resume: { threadId: 'conv-1', runId: 'run-live' },
+          offset: 3,
         }}
         connection={attachable(attached)}
       />,
@@ -261,11 +270,30 @@ describe('catching up', () => {
       await flush()
     })
 
-    expect(attached.map((request) => request.session)).toEqual([{ threadId: 'conv-1', runId: 'run-live', cursor: -1 }])
+    expect(attached.map((request) => [request.threadId, request.offset])).toEqual([['conv-1', 3]])
     expect(screen.getByTestId('content').textContent).toBe('Caught up')
   })
 
-  it('rejoins the run on mount through the default transport', async () => {
+  it('reports each offset the thread is read to, and holds it on the session', async () => {
+    const sessions: (ChatSession | null)[] = []
+
+    render(
+      <ResumeHarness
+        source={{ endpoint: '/chat', threadId: 'conv-1', offset: 3 }}
+        connection={attachable([])}
+        onSessionChange={(session) => sessions.push(session)}
+      />,
+    )
+
+    await act(async () => {
+      await flush()
+    })
+
+    expect(sessions).toEqual([{ threadId: 'conv-1', offset: 4 }])
+    expect(screen.getByTestId('session').textContent).toBe('4')
+  })
+
+  it('follows the thread on mount through the default transport', async () => {
     const fetch = vi.fn((_url: string, init: RequestInit) => {
       return new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
@@ -280,7 +308,7 @@ describe('catching up', () => {
           endpoint: '/chat',
           threadId: 'conv-1',
           streamEndpoint: '/chat/:thread/stream',
-          resume: { threadId: 'conv-1', runId: 'run-1' },
+          offset: 3,
         }}
       />,
     )
@@ -306,7 +334,7 @@ describe('catching up', () => {
         source={{
           endpoint: '/chat',
           threadId: 'conv-1',
-          resume: { threadId: 'conv-1', runId: 'run-1' },
+          offset: 3,
         }}
         connection={connection}
       />,
@@ -337,6 +365,29 @@ describe('catching up', () => {
     stop()
 
     expect(seen).toEqual([])
+  })
+})
+
+describe('syncing', () => {
+  it('reads the thread again from where it caught up to, once the last read has ended', async () => {
+    const attached: ChatAttachRequest[] = []
+
+    render(
+      <ResumeHarness source={{ endpoint: '/chat', threadId: 'conv-1', offset: 3 }} connection={attachable(attached)} />,
+    )
+
+    await act(async () => {
+      await flush()
+    })
+
+    await act(async () => {
+      await latest.sync()
+    })
+
+    expect(attached.map((request) => [request.threadId, request.offset])).toEqual([
+      ['conv-1', 3],
+      ['conv-1', 4],
+    ])
   })
 })
 

@@ -3,8 +3,8 @@
  *
  * The composable body is `setup()`, which runs in both environments, so every side effect in it is
  * reachable from the server process. The one that matters is the mount-time catch-up: a server-rendered
- * payload carrying a `resume` block is precisely what puts a session on the store, so the SSR pass takes
- * that branch on exactly the pages the feature was built for.
+ * payload carrying an `offset` is precisely what puts a session on the store, so the SSR pass takes that
+ * branch on exactly the pages the feature was built for.
  *
  * This file runs in the default node environment on purpose — no `jsdom`, no `window`. Stubbing a server
  * would prove nothing; the absence of a DOM is the condition under test.
@@ -27,17 +27,17 @@ function attachable(attached: ChatAttachRequest[]): ChatConnection {
   return connection
 }
 
-/** A page the server rendered mid-answer: the payload names the run to rejoin. */
+/** A page the server rendered mid-answer: the payload names the offset to follow the thread from. */
 function liveSource() {
   return {
     endpoint: '/chat',
     threadId: 'conv-1',
-    resume: { threadId: 'conv-1', runId: 'run-live' },
+    offset: 12,
   }
 }
 
 describe('a server render', () => {
-  it('does not read the run it was told about', async () => {
+  it('does not read the thread it was told about', async () => {
     const attached: ChatAttachRequest[] = []
 
     const Page = defineComponent({
@@ -95,11 +95,7 @@ describe('a server render', () => {
     await renderToString(createSSRApp(Page))
 
     // Declined, not discarded: hydration runs the same `setup()` with a `window`, and this is what it
-    // reads to decide it has a run to rejoin.
-    expect(session).toEqual({
-      threadId: 'conv-1',
-      runId: 'run-live',
-      cursor: -1,
-    })
+    // reads to decide it has a thread to follow.
+    expect(session).toEqual({ threadId: 'conv-1', offset: 12 })
   })
 })

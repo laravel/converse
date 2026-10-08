@@ -58,7 +58,7 @@ const DEFAULT_READ_IDLE_TIMEOUT = 45000
 const FOLLOW_WINDOW_HEADER = 'X-Converse-Follow-Window-Milliseconds'
 
 /**
- * Build the reader a run's log is followed with, giving up on a read that goes quiet.
+ * Build the reader a thread's stream is followed with, giving up on a read that goes quiet.
  */
 export function resumableReaderFor(read: JsonEventStreamReader): JsonEventStreamReader {
   return async ({

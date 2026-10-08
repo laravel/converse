@@ -1,5 +1,5 @@
 /**
- * The wrapper the run's log is followed through: the idle timer, and the signal the reader is run on.
+ * The wrapper the thread's stream is followed through: the idle timer, and the signal the reader is run on.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -24,8 +24,8 @@ describe('the resumable reader', () => {
         frame(17, null, { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' }),
       )
       onEvent(
-        { reason: 'idle', lastSequence: 18 } as unknown as AgUiEvent,
-        frame(18, 'converse-stream-end', { reason: 'idle', lastSequence: 18 }),
+        { reason: 'up-to-date', offset: 18, live: false } as unknown as AgUiEvent,
+        frame(18, 'converse-stream-end', { reason: 'up-to-date', offset: 18, live: false }),
       )
     })
 
@@ -66,11 +66,11 @@ describe('the resumable reader', () => {
         },
       },
       {
-        event: { reason: 'idle', lastSequence: 18 },
+        event: { reason: 'up-to-date', offset: 18, live: false },
         frame: {
           event: 'converse-stream-end',
           id: '18',
-          data: '{"reason":"idle","lastSequence":18}',
+          data: '{"reason":"up-to-date","offset":18,"live":false}',
         },
       },
     ])

@@ -134,7 +134,7 @@ export class Transcript {
   /**
    * Get the transcript, with the turns this browser streamed folded in.
    */
-  public messages(history?: ChatMessage[], streaming?: ChatMessage): ChatMessage[] {
+  public messages(history?: ChatMessage[], streaming: ChatMessage[] = []): ChatMessage[] {
     const stored = this.stored(history)
     const storedIds = new Set(stored.map((message) => message.id))
 
@@ -143,8 +143,31 @@ export class Transcript {
       .filter((turn) => !turn.messages.some((message) => storedIds.has(message.id)))
       .flatMap((turn) => turn.messages)
 
-    // The answer on the wire is mutated in place, so it is copied into every snapshot.
-    return [...stored, ...live].map((message) => this.render(Object.is(message, streaming) ? { ...message } : message))
+    // The answers on the wire are mutated in place, so they are copied into every snapshot.
+    return [...stored, ...live].map((message) => this.render(streaming.includes(message) ? { ...message } : message))
+  }
+
+  /**
+   * Determine if the transcript or a turn this browser is rendering carries a message under one of the ids.
+   */
+  public carries(ids: string[]): boolean {
+    return this.everyMessage().some((message) => ids.includes(message.id))
+  }
+
+  /**
+   * Determine if a message outside the given turn carries the tool call, as a paused one being resumed does.
+   */
+  public carriesToolCall(toolCallId: string, except: LiveTurn): boolean {
+    return this.everyMessage(except).some((message) => message.toolCalls.some((call) => call.id === toolCallId))
+  }
+
+  /**
+   * Get the transcript and the messages of every turn this browser is rendering, but the one left out.
+   */
+  protected everyMessage(except?: LiveTurn): ChatMessage[] {
+    const turns = this.turns.filter((turn) => turn !== except)
+
+    return [...this.stored(), ...turns.flatMap((turn) => turn.messages)]
   }
 
   /**
@@ -194,7 +217,7 @@ export class Transcript {
   }
 
   /**
-   * Record how a replayed call turned out.
+   * Record how a replayed call turned out, which answers the approval the message carrying it was waiting on.
    */
   public recordResolvedCall(event: ToolCallResultEvent): void {
     this.resolved.set(event.toolCallId, {
@@ -202,6 +225,12 @@ export class Transcript {
       error: event.metadata?.error ?? null,
       state: toolCallStateFrom(event),
     })
+
+    const paused = this.everyMessage().find((message) => message.toolCalls.some((call) => call.id === event.toolCallId))
+
+    if (paused !== undefined && !this.overrides.has(paused.id)) {
+      this.answered.add(paused.id)
+    }
   }
 
   /**

@@ -19,6 +19,7 @@ import type {
   ChatAttachRequest,
   ChatConnection,
   ChatConnectionRequest,
+  ChatSession,
   ChatSource,
 } from '@laravel/converse'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -207,12 +208,12 @@ describe('the payload prop', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('catching up', () => {
-  it('catches up on mount from the run the payload names', async () => {
+  it('catches up on mount from the offset the payload names', async () => {
     const attached: ChatAttachRequest[] = []
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        resume: { threadId: 'conv-1', runId: 'run-live' },
+        offset: 3,
       }),
       {
         connection: attachable(attached),
@@ -223,11 +224,24 @@ describe('catching up', () => {
 
     await flush()
 
-    expect(attached.map((request) => request.session)).toEqual([{ threadId: 'conv-1', runId: 'run-live', cursor: -1 }])
+    expect(attached.map((request) => [request.threadId, request.offset])).toEqual([['conv-1', 3]])
     expect(chat.messages.value[0].content).toBe('Caught up')
   })
 
-  it('rejoins the run on mount through the default transport', async () => {
+  it('reports each offset the thread is read to, and holds it on the session', async () => {
+    const sessions: (ChatSession | null)[] = []
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), {
+      connection: attachable([]),
+      onSessionChange: (session) => sessions.push(session),
+    })
+
+    await flush()
+
+    expect(sessions).toEqual([{ threadId: 'conv-1', offset: 4 }])
+    expect(chat.session.value).toEqual({ threadId: 'conv-1', offset: 4 })
+  })
+
+  it('follows the thread on mount through the default transport', async () => {
     const fetch = vi.fn((_url: string, init: RequestInit) => {
       return new Promise<Response>((_resolve, reject) => {
         init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
@@ -240,7 +254,7 @@ describe('catching up', () => {
       sourceRef({
         threadId: 'conv-1',
         streamEndpoint: '/chat/:thread/stream',
-        resume: { threadId: 'conv-1', runId: 'run-1' },
+        offset: 3,
       }),
     )
 
@@ -261,7 +275,7 @@ describe('catching up', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
-        resume: { threadId: 'conv-1', runId: 'run-1' },
+        offset: 3,
       }),
       {
         connection,
@@ -282,6 +296,21 @@ describe('catching up', () => {
     stop()
 
     expect(seen).toEqual([])
+  })
+})
+
+describe('syncing', () => {
+  it('reads the thread again from where it caught up to, once the last read has ended', async () => {
+    const attached: ChatAttachRequest[] = []
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), { connection: attachable(attached) })
+
+    await flush()
+    await chat.sync()
+
+    expect(attached.map((request) => [request.threadId, request.offset])).toEqual([
+      ['conv-1', 3],
+      ['conv-1', 4],
+    ])
   })
 })
 

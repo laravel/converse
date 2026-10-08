@@ -32,7 +32,7 @@ it('lets a direct message handler win over the mention handler', function (): vo
 
     postWebTurn('hello')->assertAccepted();
 
-    expect(json_encode(runEventPayloads()))->toContain('From the direct message handler.')->not->toContain('From the mention handler.');
+    expect(json_encode(threadEventPayloads()))->toContain('From the direct message handler.')->not->toContain('From the mention handler.');
 });
 
 it('leaves direct messages on other platforms to a mention-only bot unanswered', function (): void {

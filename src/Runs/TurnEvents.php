@@ -34,10 +34,12 @@ class TurnEvents
     /**
      * @return list<array<string, mixed>>
      */
-    public static function message(string $messageId, string $role, string $content): array
+    public static function message(string $messageId, string $role, string $content, ?string $clientMessageId = null): array
     {
+        $start = ['type' => 'TEXT_MESSAGE_START', 'messageId' => $messageId, 'role' => $role];
+
         return [
-            ['type' => 'TEXT_MESSAGE_START', 'messageId' => $messageId, 'role' => $role],
+            $clientMessageId === null ? $start : [...$start, 'clientMessageId' => $clientMessageId],
             ['type' => 'TEXT_MESSAGE_CONTENT', 'messageId' => $messageId, 'delta' => $content],
             ['type' => 'TEXT_MESSAGE_END', 'messageId' => $messageId],
         ];

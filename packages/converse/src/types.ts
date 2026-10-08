@@ -82,6 +82,8 @@ export type TextMessageStartEvent = {
   type: 'TEXT_MESSAGE_START'
   messageId: string
   role: string
+  // On a prompt, the id the browser that sent it rendered it under.
+  clientMessageId?: string
 }
 
 export type TextMessageContentEvent = {
@@ -346,20 +348,12 @@ export type InfiniteScrollProps = {
 export type ChatTranscript = AgUiMessage[] | { data: AgUiMessage[] }
 
 /**
- * The server's answer to whether there is a run to rejoin.
- */
-export type ChatResume = {
-  threadId: string
-  runId: string
-}
-
-/**
  * Everything the server puts in the page for a chat to mount on.
  */
 export type ChatPayload = {
   threadId: string | null
-  // A block names the run to rejoin, and `null` says there is none.
-  resume?: ChatResume | null
+  // The thread's stream position the transcript was rendered at, which a chat follows the thread from.
+  offset?: number | null
   endpoint: string
   // The stream route with `:thread` standing in for the thread id.
   streamEndpoint?: string | null
@@ -372,7 +366,7 @@ export type ChatPayload = {
 }
 
 /**
- * The run a session is following.
+ * A run on a thread, which is what a cancel names.
  */
 export type ChatRunRef = {
   threadId: string
@@ -380,10 +374,26 @@ export type ChatRunRef = {
 }
 
 /**
- * A position in that run's log, which lives in the page and never outlives it.
+ * A turn the server accepted: the run answering it, and the stream position its events begin after.
  */
-export type ChatSession = ChatRunRef & {
-  cursor: number
+export type ChatAcceptedTurn = ChatRunRef & {
+  offset: number
+}
+
+/**
+ * How far through the thread's stream this browser has read.
+ */
+export type ChatSession = {
+  threadId: string
+  offset: number
+}
+
+/**
+ * Where a read of the thread's stream caught up to, and whether a run on the thread is still queued or running.
+ */
+export type ChatStreamPosition = {
+  offset: number
+  live: boolean
 }
 
 export type ChatStreamFrame = {
@@ -392,29 +402,32 @@ export type ChatStreamFrame = {
   data: string
 }
 
+/**
+ * Sending a turn. A transport that streams the answer itself hands it to `onEvent` and resolves once the turn
+ * is over; one whose answer arrives on the thread's stream resolves with the turn the server accepted.
+ */
 export type ChatConnectionRequest = {
   body: Record<string, unknown>
   signal: AbortSignal
   onEvent: (event: AgUiEvent, frame?: ChatStreamFrame) => void
-  onSessionChange?: (session: ChatSession) => void
 }
 
 /**
- * Mounting on a thread with nothing to send, where the run is whichever one the thread already has.
+ * Following a thread's stream from an offset, which carries on until the signal is aborted.
  */
 export type ChatAttachRequest = {
   threadId: string
-  session: ChatSession | null
+  offset: number
   signal: AbortSignal
   onEvent: (event: AgUiEvent, frame?: ChatStreamFrame) => void
-  onSessionChange?: (session: ChatSession) => void
+  onUpToDate?: (position: ChatStreamPosition) => void
 }
 
 /**
- * A transport, with an optional `attach` for the ones that can catch up and `cancel` for the ones that
+ * A transport, with an optional `attach` for the ones that can follow a thread and `cancel` for the ones that
  * can stop a run on the server rather than only on the wire.
  */
-export type ChatConnection = ((request: ChatConnectionRequest) => Promise<void>) & {
+export type ChatConnection = ((request: ChatConnectionRequest) => Promise<ChatAcceptedTurn | void>) & {
   attach?: (request: ChatAttachRequest) => Promise<void>
   cancel?: (request: ChatRunRef) => Promise<void>
 }

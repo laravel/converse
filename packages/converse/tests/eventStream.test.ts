@@ -96,11 +96,15 @@ describe('readJsonEvents', () => {
         'id: 1\ndata: {"type":"RUN_STARTED"}\n\n',
         ': keep-alive\n\n',
         'data: {"type":"TEXT_MESSAGE_END"}\n\n',
-        'event: converse-stream-end\nid: 2\ndata: {"reason":"finished"}\n\n',
+        'event: converse-stream-end\nid: 2\ndata: {"reason":"up-to-date","offset":2,"live":false}\n\n',
       ]),
     )
 
-    expect(events).toEqual([{ type: 'RUN_STARTED' }, { type: 'TEXT_MESSAGE_END' }, { reason: 'finished' }])
+    expect(events).toEqual([
+      { type: 'RUN_STARTED' },
+      { type: 'TEXT_MESSAGE_END' },
+      { reason: 'up-to-date', offset: 2, live: false },
+    ])
     expect(frames.map(({ event, id }) => [event, id])).toEqual([
       [null, '1'],
       [null, '1'],

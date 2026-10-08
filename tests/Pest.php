@@ -21,7 +21,7 @@ use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
-use Laravel\Converse\Models\RunEvent;
+use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Tests\TestCase;
 use Laravel\Converse\Thread;
@@ -188,17 +188,17 @@ function workQueuedWebTurns(): void
 /**
  * @return list<array<string, mixed>>
  */
-function runEventPayloads(): array
+function threadEventPayloads(): array
 {
-    return RunEvent::query()->orderBy('sequence')->pluck('payload')->all();
+    return ThreadEvent::query()->orderBy('sequence')->pluck('payload')->all();
 }
 
 /**
  * @return list<string>
  */
-function runEventTypes(): array
+function threadEventTypes(): array
 {
-    return collect(runEventPayloads())->pluck('type')->all();
+    return collect(threadEventPayloads())->pluck('type')->all();
 }
 
 /**
@@ -206,7 +206,7 @@ function runEventTypes(): array
  */
 function runTextDeltas(): array
 {
-    return collect(runEventPayloads())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all();
+    return collect(threadEventPayloads())->where('type', 'TEXT_MESSAGE_CONTENT')->pluck('delta')->all();
 }
 
 /**
@@ -218,6 +218,10 @@ function serverSentEvents(TestResponse $response): array
     $end = null;
 
     foreach (explode("\n\n", trim($response->streamedContent())) as $chunk) {
+        if (str_starts_with($chunk, ':')) {
+            continue;
+        }
+
         $data = json_decode(Str::after($chunk, 'data: '), true, flags: JSON_THROW_ON_ERROR);
 
         if (str_starts_with($chunk, 'event: converse-stream-end')) {

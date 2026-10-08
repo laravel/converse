@@ -47,7 +47,7 @@ const stop = chat.subscribe(() => {
 await chat.send("Hello");
 ```
 
-The state carries the transcript, the status, the session and any pending approvals, and `getState` reuses the last snapshot while nothing it was built from has moved, so it may be handed straight to `useSyncExternalStore` or an equivalent. Alongside `send`, the store exposes `respond`, `approve`, `reject`, `retry`, `attach`, `cancel`, `clearError` and `reset`. An adapter calls `mount` once its component is on the page: it catches up on the run the payload names, and returns the teardown that stops reading it.
+The state carries the transcript, the status, the session and any pending approvals, and `getState` reuses the last snapshot while nothing it was built from has moved, so it may be handed straight to `useSyncExternalStore` or an equivalent. Alongside `send`, the store exposes `respond`, `approve`, `reject`, `retry`, `attach`, `sync`, `cancel`, `clearError` and `reset`. An adapter calls `mount` once its component is on the page: it follows the thread from the offset the payload names, and returns the teardown that stops reading it.
 
 ## The Composer
 
@@ -77,11 +77,19 @@ const chat = createChat({
 });
 ```
 
-Each turn is sent as a JSON `POST` request to the payload's `endpoint`, which claims a run and answers with where its log starts. The run's events are then read with a `GET` request to the payload's `streamEndpoint` as server-sent events. A dropped connection reconnects from the last event it applied, a reloaded page rejoins the run through `attach`, and `cancel` stops the run on the server.
+Each turn is sent as a JSON `POST` request to the payload's `endpoint`, which claims a run and answers with `{ threadId, runId, offset }`, the offset being the thread position the run's events begin after. A thread's events, every run on it included, are read through `attach` with a `GET` request to the payload's `streamEndpoint` as server-sent events, `?offset=` naming the position already read: a bounded catch-up first (`follow=0`), then reads that wait for new events (`follow=1`). Each read ends with a `converse-stream-end` event carrying `{ "reason": "up-to-date", "offset", "live" }`, where `live` says a run on the thread is still queued or running. While it is, the next read starts from that offset after a short, jittered pause; once it is not, the follow ends, so an idle page holds no connection open. A dropped connection reconnects from the last event it applied, and `cancel` stops a run on the server.
 
 `transportFor` wraps it for an adapter: it takes a getter for `connection`, `headers`, `csrfToken` and `credentials`, and reads it at the start of every request, so a changed option reaches the next turn.
 
-`resumableConnection` builds the same transport from the payload, and takes the options `connectionFor` does not, such as `idleAttempts` and `readIdleTimeout`.
+The store's `sync` method catches up on the thread from the offset already read and follows any run that is live, reusing a read already in flight, so a page may pick up turns from other tabs on its own schedule:
+
+```ts
+setInterval(() => chat.sync(), 5000);
+
+Echo.private(`chat.${userId}`).listen("MessageSent", () => chat.sync());
+```
+
+`resumableConnection` builds the same transport from the payload, and takes the options `connectionFor` does not, such as `onOffset`, `idleAttempts` and `readIdleTimeout`.
 
 ## Markdown
 

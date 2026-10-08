@@ -33,7 +33,7 @@ export type UseChatOptions = {
   onFinish?: (message: ChatMessage) => void
   onError?: (error: Error) => void
   /**
-   * Called with where the cursor moved to.
+   * Called with the thread and how far through its stream this browser has read, each time that moves.
    */
   onSessionChange?: (session: ChatSession | null) => void
 }

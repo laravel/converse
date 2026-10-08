@@ -1,139 +1,103 @@
-import type { ChatResume, ChatSession, ChatStreamFrame } from './types'
+import type { ChatSession, ChatStreamFrame } from './types'
 
 /**
- * The run a browser is following, and how far through its log it has read.
+ * The thread a browser is following, and how far through its stream it has read.
  */
 export class SessionTracker {
   protected session: ChatSession | null
 
-  // A store that has just mounted has rendered no frame of the run it names, so it reads from the start.
-  protected highestAppliedFrameIndex = -1
-
   constructor(
-    resume: ChatResume | null | undefined,
+    threadId: string | null,
+    offset: number | null | undefined,
     protected onChange: (session: ChatSession | null) => void,
   ) {
-    // Absent and null say the same thing: the page named no run, so there is nothing to rejoin.
-    this.session =
-      resume === undefined || resume === null
-        ? null
-        : {
-            threadId: resume.threadId,
-            runId: resume.runId,
-            cursor: -1,
-          }
+    // A payload that names no offset gives nothing to follow from, so the session starts with the first turn sent.
+    this.session = threadId === null || typeof offset !== 'number' ? null : { threadId, offset }
   }
 
   /**
-   * Get the run being followed, or null where this browser is following none.
+   * Get the thread being followed, or null where this browser is following none.
    */
   public current(): ChatSession | null {
     return this.session
   }
 
   /**
-   * Take the run the server named, over whatever this browser had kept.
+   * Start following the thread from the offset, unless this browser is reading it already.
    */
-  public adoptResume(resume: ChatResume): void {
-    if (this.session?.threadId === resume.threadId && this.session.runId === resume.runId) {
+  public begin(threadId: string, offset: number): ChatSession {
+    // A browser further behind on the same thread keeps its own offset, or the frames in between are skipped.
+    if (this.session?.threadId === threadId) {
+      return this.session
+    }
+
+    this.session = { threadId, offset }
+    this.onChange(this.session)
+
+    return this.session
+  }
+
+  /**
+   * Move the offset to the frame's position, where the frame is past it.
+   */
+  public advance(frame: ChatStreamFrame | undefined): void {
+    const sequence = frameSequence(frame)
+
+    if (sequence !== null) {
+      this.catchUp(sequence)
+    }
+  }
+
+  /**
+   * Move the offset to where a read of the stream caught up to.
+   */
+  public catchUp(offset: number): void {
+    if (this.session === null || offset <= this.session.offset) {
       return
     }
 
-    this.session = {
-      threadId: resume.threadId,
-      runId: resume.runId,
-      cursor: -1,
-    }
-    this.highestAppliedFrameIndex = -1
-
-    this.onChange(this.session)
+    this.moveTo(this.session, offset)
   }
 
   /**
-   * Adopt the session the transport reported, and determine if it moved.
-   */
-  public adoptSession(session: ChatSession): boolean {
-    if (sameSession(this.session, session)) {
-      return false
-    }
-
-    const rewound =
-      this.session === null || this.session.runId !== session.runId || session.cursor < this.session.cursor
-
-    this.session = { ...session }
-    this.highestAppliedFrameIndex = rewound ? session.cursor : Math.max(this.highestAppliedFrameIndex, session.cursor)
-
-    this.onChange(this.session)
-
-    return true
-  }
-
-  /**
-   * Determine if the frame is newer than the last one applied, recording it where it is.
-   */
-  public shouldApplyFrame(frame: ChatStreamFrame | undefined): boolean {
-    const sequence = frameSequence(frame)
-
-    if (sequence === null) {
-      return true
-    }
-
-    if (sequence <= this.highestAppliedFrameIndex) {
-      return false
-    }
-
-    this.highestAppliedFrameIndex = sequence
-
-    if (this.session !== null && this.session.cursor !== sequence) {
-      this.session = { ...this.session, cursor: sequence }
-      this.onChange(this.session)
-    }
-
-    return true
-  }
-
-  /**
-   * Forget the run this browser was following.
+   * Forget the thread this browser was following.
    */
   public clear(): void {
-    if (this.session === null && this.highestAppliedFrameIndex === -1) {
+    if (this.session === null) {
       return
     }
 
     this.session = null
-    this.highestAppliedFrameIndex = -1
 
     this.onChange(null)
   }
+
+  /**
+   * Move the session to the offset, replacing rather than mutating it so a snapshot of the state keeps its own.
+   */
+  protected moveTo(session: ChatSession, offset: number): void {
+    this.session = { threadId: session.threadId, offset }
+
+    this.onChange(this.session)
+  }
 }
 
 /**
- * Get the frame's place in the log it was read from, or null where it has none.
+ * Get the frame's position in the stream it was read from, or null where it has none.
  */
 export function frameSequence(frame: ChatStreamFrame | undefined): number | null {
-  return numericCursor(frame?.id)
+  return numericOffset(frame?.id)
 }
 
 /**
- * Read a cursor that may have arrived as a number or a string.
+ * Read an offset that may have arrived as a number or a string.
  */
-export function numericCursor(value: unknown): number | null {
-  const cursor = typeof value === 'string' && value !== '' ? Number(value) : value
+export function numericOffset(value: unknown): number | null {
+  const offset = typeof value === 'string' && value !== '' ? Number(value) : value
 
-  if (typeof cursor !== 'number' || !Number.isInteger(cursor)) {
+  if (typeof offset !== 'number' || !Number.isInteger(offset)) {
     return null
   }
 
-  return cursor
-}
-
-/**
- * Determine if the two sessions name the same place in the same run.
- */
-function sameSession(current: ChatSession | null, incoming: ChatSession | null): boolean {
-  return (
-    current?.threadId === incoming?.threadId &&
-    current?.runId === incoming?.runId &&
-    current?.cursor === incoming?.cursor
-  )
+  return offset
 }
