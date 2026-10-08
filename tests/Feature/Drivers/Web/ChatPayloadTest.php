@@ -34,7 +34,7 @@ it('hands a returning user their conversation with its transcript', function ():
     PersistentMemoryAgent::fake(fn (string $prompt): string => "Re: {$prompt}");
 
     postWebTurn('hi');
-    postWebTurn('again');
+    postWebTurn('again', messageId: 'm2');
 
     $chat = Converse::chat('support');
 
@@ -54,7 +54,7 @@ it('picks the most recently active conversation', function (): void {
     $this->travel(1)->minute();
     postWebTurn('second', threadId: 'newer');
     $this->travel(1)->minute();
-    postWebTurn('back again', threadId: 'older');
+    postWebTurn('back again', messageId: 'm2', threadId: 'older');
 
     expect(Converse::chat('support')['threadId'])->toBe('older');
 });

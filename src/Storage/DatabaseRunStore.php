@@ -30,7 +30,7 @@ class DatabaseRunStore implements RunStore
 {
     use InteractsWithThreadRows;
 
-    public function claim(Thread $thread, string $runId, int $timeoutSeconds): bool
+    public function claim(Thread $thread, string $runId, int $timeoutSeconds, ?string $messageId = null): bool
     {
         $threadRow = $this->threadRow($thread);
 
@@ -42,6 +42,7 @@ class DatabaseRunStore implements RunStore
                 'thread_id' => $threadRow->id,
                 'thread_lock' => Run::threadLockFor($threadRow->id),
                 'status' => RunStatus::Queued,
+                'client_message_id' => $messageId,
                 'expires_at' => $this->deadline($timeoutSeconds),
             ]);
         } catch (UniqueConstraintViolationException) {
@@ -151,6 +152,15 @@ class DatabaseRunStore implements RunStore
 
             return $this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadId))->first();
         });
+    }
+
+    public function answered(Thread $thread, string $messageId): bool
+    {
+        return $this->newRunQuery()
+            ->whereIn('thread_id', $this->threadQuery($thread)->select('id'))
+            ->where('client_message_id', $messageId)
+            ->where('status', RunStatus::Completed)
+            ->exists();
     }
 
     public function findRun(Thread $thread, string $runId): ?RunState

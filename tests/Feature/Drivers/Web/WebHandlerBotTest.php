@@ -167,6 +167,17 @@ it('answers a message only once, however often it is sent', function (): void {
         ->and(Run::query()->live()->count())->toBe(0);
 });
 
+it('answers a stored message only once, even when its run did not complete', function (): void {
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('Hello!');
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    postWebTurn('hello', 'helper')->assertAccepted();
+    Run::query()->update(['status' => RunStatus::Failed]);
+
+    postWebTurn('hello', 'helper')->assertStatus(409)->assertJson(['message' => 'This message was already sent.']);
+});
+
 it('answers a new message with a new reply', function (): void {
     DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Re: {$message->text()}");
 

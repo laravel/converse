@@ -54,11 +54,13 @@ return new class extends Migration
             $table->string('status', 20);
             $table->unsignedInteger('last_sequence')->default(0);
             $table->string('prompt_message_id', 64)->nullable();
+            $table->string('client_message_id', 64)->nullable();
             $table->timestamp('finished_at')->nullable();
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
 
             $table->index(['thread_id', 'status']);
+            $table->index(['thread_id', 'client_message_id']);
         });
 
         Schema::create('converse_run_events', function (Blueprint $table): void {

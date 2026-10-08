@@ -213,6 +213,18 @@ it('never expires a run without a timeout', function (): void {
         ->and($this->store->liveRun($this->thread))->toBeInstanceOf(RunState::class);
 });
 
+it('knows which messages a completed run answered', function (): void {
+    $this->store->claim($this->thread, 'run-1', 30, 'm1');
+
+    expect($this->store->answered($this->thread, 'm1'))->toBeFalse();
+
+    $this->store->finish('run-1', RunStatus::Completed);
+
+    expect($this->store->answered($this->thread, 'm1'))->toBeTrue()
+        ->and($this->store->answered($this->thread, 'm2'))->toBeFalse()
+        ->and($this->store->answered(new Thread('web', 'user:7', 'thread-2', directMessage: true, bot: 'support'), 'm1'))->toBeFalse();
+});
+
 it('describes the live run of a thread', function (): void {
     expect($this->store->liveRun($this->thread))->toBeNull();
 

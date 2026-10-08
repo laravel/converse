@@ -50,6 +50,15 @@ it('answers a command only once, however often it is sent', function (): void {
     expect(MessageModel::query()->where('role', 'bot')->count())->toBe(1);
 });
 
+it('answers a stored command only once, even when its run did not complete', function (): void {
+    Converse::bot('helper', CommandsAndMessagesBot::class)->connection('web');
+
+    postWebTurn('/help', 'helper')->assertAccepted();
+    Run::query()->update(['status' => RunStatus::Failed]);
+
+    postWebTurn('/help', 'helper')->assertStatus(409)->assertJson(['message' => 'This message was already sent.']);
+});
+
 it('routes plain text as a message', function (): void {
     Converse::bot('helper', CommandsAndMessagesBot::class)->connection('web');
 

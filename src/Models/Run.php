@@ -20,6 +20,7 @@ use Laravel\Converse\Enums\RunStatus;
  * @property int $thread_id
  * @property string $thread_lock
  * @property string|null $prompt_message_id
+ * @property string|null $client_message_id
  * @property RunStatus $status
  * @property int $last_sequence
  * @property CarbonImmutable|null $finished_at

@@ -205,6 +205,34 @@ it('answers a web turn with an agent that remembers through the trait alone', fu
     TraitMemoryAgent::assertPrompted('Hi there');
 });
 
+it('answers a message only once, however often it is sent', function (): void {
+    PersistentMemoryAgent::fake(['Hello!', 'Again!']);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    postWebTurn()->assertAccepted();
+
+    postWebTurn()
+        ->assertStatus(409)
+        ->assertExactJson(['message' => 'This message was already sent.', 'runId' => null, 'lastSequence' => -1]);
+
+    expect(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['Hi there', 'Hello!'])
+        ->and(Run::query()->count())->toBe(1);
+});
+
+it('answers a message again when its earlier run did not complete', function (): void {
+    PersistentMemoryAgent::fake(['Hello!', 'Again!']);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    postWebTurn()->assertAccepted();
+    Run::query()->update(['status' => RunStatus::Failed]);
+
+    postWebTurn()->assertAccepted();
+
+    expect(Run::query()->count())->toBe(2);
+});
+
 it('builds the chat payload while Converse is faked', function (): void {
     Converse::fake();
 

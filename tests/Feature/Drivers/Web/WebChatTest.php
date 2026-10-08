@@ -152,7 +152,7 @@ it("remembers the conversation on the signed in user's thread", function (): voi
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     postWebTurn('hello');
-    postWebTurn('again');
+    postWebTurn('again', messageId: 'm2');
 
     $conversationId = app(ConversationStore::class)->agentConversation(webThread(7));
     $conversation = DB::table('agent_conversations')->sole();

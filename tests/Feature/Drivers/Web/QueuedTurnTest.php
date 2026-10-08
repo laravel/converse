@@ -62,7 +62,7 @@ it('continues the conversation on the worker for the next turn', function (): vo
     postWebTurn('first');
     workQueuedWebTurns();
     Queue::fake();
-    postWebTurn('second');
+    postWebTurn('second', messageId: 'm2');
     workQueuedWebTurns();
 
     expect(DB::table('agent_conversations')->count())->toBe(1)

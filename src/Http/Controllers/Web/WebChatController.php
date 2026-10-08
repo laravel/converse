@@ -16,6 +16,7 @@ use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Routing\EventRouter;
@@ -53,11 +54,15 @@ class WebChatController
             return $this->busy($live);
         }
 
+        if ($this->alreadyAnswered($request)) {
+            throw DuplicateMessageException::forMessage((string) $request->messageId());
+        }
+
         if (! $this->decisionsMatchPendingApprovals($request)) {
             return $this->approvalMismatch($thread);
         }
 
-        if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds())) {
+        if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId())) {
             return $this->busy($this->runs->liveRun($thread));
         }
 
@@ -81,6 +86,17 @@ class WebChatController
         }
 
         return $this->router->answers($request->bot(), $event, $request->thread());
+    }
+
+    protected function alreadyAnswered(WebChatRequest $request): bool
+    {
+        $messageId = $request->messageId();
+
+        if ($messageId === null) {
+            return false;
+        }
+
+        return $this->runs->answered($request->thread(), $messageId);
     }
 
     protected function decisionsMatchPendingApprovals(WebChatRequest $request): bool
