@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Enums\ThreadType;
@@ -77,7 +78,7 @@ it('orders the events of every run on a thread in one sequence', function (): vo
 it('lets the database refuse a second live run on a thread', function (): void {
     startRun($this->thread, 'run-1');
 
-    startRun($this->thread, 'run-2');
+    DB::transaction(fn (): Run => startRun($this->thread, 'run-2'));
 })->throws(UniqueConstraintViolationException::class);
 
 it('keeps any number of finished runs on a thread', function (): void {
@@ -93,7 +94,8 @@ it('refuses a duplicate sequence number in a thread', function (): void {
     startRun($this->thread, 'run-2');
 
     threadEvent($this->thread, 1, 'run-1');
-    threadEvent($this->thread, 1, 'run-2');
+
+    DB::transaction(fn (): ThreadEvent => threadEvent($this->thread, 1, 'run-2'));
 })->throws(UniqueConstraintViolationException::class);
 
 it('numbers each thread from its own sequence', function (): void {
@@ -143,7 +145,7 @@ it('deletes the events of a deleted run', function (): void {
 });
 
 it('refuses an event without a run', function (): void {
-    ThreadEvent::query()->create(['thread_id' => $this->thread->id, 'sequence' => 1, 'payload' => '{}']);
+    DB::transaction(fn () => ThreadEvent::query()->create(['thread_id' => $this->thread->id, 'sequence' => 1, 'payload' => '{}']));
 })->throws(QueryException::class);
 
 it('stores runs through swapped custom models', function (): void {
@@ -159,6 +161,7 @@ it('stores runs through swapped custom models', function (): void {
 });
 
 it('uses the converse storage connection', function (): void {
+    config()->set('database.connections.converse-testing', config('database.connections.'.config('database.default')));
     config()->set('converse.storage.connection', 'converse-testing');
 
     expect((new Run)->getConnectionName())->toBe('converse-testing')

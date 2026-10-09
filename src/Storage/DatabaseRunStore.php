@@ -39,15 +39,17 @@ class DatabaseRunStore implements RunStore
 
         $this->expireStaleRuns($threadRow->id);
 
+        $query = $this->newRunQuery();
+
         try {
-            $this->newRunQuery()->create([
+            $query->withSavepointIfNeeded(fn (): Run => $query->create([
                 'id' => $runId,
                 'thread_id' => $threadRow->id,
                 'thread_lock' => Run::threadLockFor($threadRow->id),
                 'status' => RunStatus::Queued,
                 'client_message_id' => $messageId,
                 'expires_at' => $this->deadline($timeoutSeconds),
-            ]);
+            ]));
         } catch (UniqueConstraintViolationException) {
             return false;
         }

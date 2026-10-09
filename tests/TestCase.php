@@ -21,16 +21,14 @@ abstract class TestCase extends Orchestra
     {
         $app['config']->set('cache.default', 'array');
         $app['config']->set('queue.default', 'sync');
-        $app['config']->set('database.default', 'testing');
+        $app['config']->set('database.default', env('DB_CONNECTION', 'testing'));
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
     }
 
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom([
-            __DIR__.'/../database/migrations',
-            __DIR__.'/../vendor/laravel/ai/database/migrations',
-        ]);
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        $this->loadMigrationsFrom(__DIR__.'/../vendor/laravel/ai/database/migrations');
     }
 
     /**
