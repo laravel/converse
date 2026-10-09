@@ -93,7 +93,7 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
         () => current().options,
       ),
       history: () => valueOf(current().options.history),
-      queue: options.queue,
+      queue: () => current().options.queue,
       scope,
       onEvent: (event) => current().options.onEvent?.(event),
       onFinish: (message) => current().options.onFinish?.(message),

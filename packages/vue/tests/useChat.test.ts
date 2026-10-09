@@ -19,6 +19,7 @@ import type {
   ChatAttachRequest,
   ChatConnection,
   ChatConnectionRequest,
+  ChatQueue,
   ChatSession,
   ChatSource,
 } from '@laravel/converse'
@@ -364,6 +365,31 @@ describe('the state it forwards', () => {
     expect(chat.queued.value).toEqual([
       { id: chat.messages.value[chat.messages.value.length - 1].id, content: 'Second' },
     ])
+
+    held.resolve()
+    await running
+  })
+
+  it('reads a queue ref each time a message arrives busy', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+    const queue = ref<ChatQueue>('drop')
+
+    next(async () => {
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection, queue })
+    const running = chat.send('First')
+
+    await nextTick()
+
+    expect(await chat.send('Second')).toBe(false)
+
+    queue.value = 'queue'
+
+    expect(await chat.send('Third')).toBe(true)
+    expect(chat.queued.value.map((entry) => entry.content)).toEqual(['Third'])
 
     held.resolve()
     await running

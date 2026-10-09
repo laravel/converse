@@ -81,7 +81,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     source: payload,
     connection,
     history: () => toValue(options.history),
-    queue: options.queue,
+    queue: () => toValue(options.queue),
     scope,
     onEvent: options.onEvent,
     onFinish: options.onFinish,

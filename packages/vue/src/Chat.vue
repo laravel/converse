@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AgUiEvent, ChatConnection, ChatMessage, ChatSource } from '@laravel/converse'
+import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSource } from '@laravel/converse'
 import { isAwaitingContent } from '@laravel/converse'
 import { computed } from 'vue'
 import { useChat } from './composables/useChat'
@@ -14,9 +14,9 @@ const props = withDefaults(
      */
     chat: ChatSource
     /**
-     * What to do with a message typed while an answer is streaming.
+     * What to do with a message typed while an answer is streaming, read afresh each time one is.
      */
-    queue?: UseChatOptions['queue']
+    queue?: ChatQueue
     /**
      * The transcript, when it does not come from the payload.
      */
@@ -51,7 +51,7 @@ const props = withDefaults(
 )
 
 const thread = useChat(() => props.chat, {
-  queue: props.queue,
+  queue: () => props.queue,
   history: () => props.history,
   connection: computed(() => props.connection),
   headers: () => props.headers,

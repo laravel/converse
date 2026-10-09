@@ -15,9 +15,9 @@ export type UseChatOptions = {
    */
   history?: MaybeRefOrGetter<ChatMessage[] | undefined>
   /**
-   * What to do with a message typed while an answer is streaming.
+   * What to do with a message typed while an answer is streaming, read afresh each time one is.
    */
-  queue?: ChatQueue
+  queue?: MaybeRefOrGetter<ChatQueue | undefined>
   /**
    * Extra headers to send with every request.
    */

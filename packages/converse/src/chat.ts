@@ -53,7 +53,7 @@ export type ChatStoreConfig = {
   source: () => ChatSource
   connection: ChatConnection
   history?: () => ChatMessage[] | undefined
-  queue?: ChatQueue
+  queue?: ChatQueue | (() => ChatQueue | undefined)
   scope?: string
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
@@ -1664,7 +1664,9 @@ export class ChatEngine implements ChatStore {
    * Get the behavior for a message sent while a run is on the wire.
    */
   protected queueBehavior(): ChatQueue {
-    return this.config.queue ?? 'queue'
+    const queue = typeof this.config.queue === 'function' ? this.config.queue() : this.config.queue
+
+    return queue ?? 'queue'
   }
 
   /**

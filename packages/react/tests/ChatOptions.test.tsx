@@ -6,7 +6,7 @@
  */
 
 import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage } from '@laravel/converse'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Chat } from '../src/Chat'
 import type { ChatProps, ChatRenderProps } from '../src/types'
@@ -90,6 +90,52 @@ describe('<Chat>', () => {
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).toMatchObject({ messages: [expect.objectContaining({ content: 'Hello' })] })
     expect(finished.map((message) => message.content)).toEqual(['Hi'])
+  })
+
+  it('applies a changed queue prop to the next busy message without re-mounting', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const prompts: unknown[] = []
+
+    const connection: ChatConnection = async ({ body }) => {
+      prompts.push((body.messages as { content: string }[])[0].content)
+
+      await held
+    }
+
+    const chat = (queue: ChatProps['queue']) => (
+      <Chat chat={{ endpoint: '/chat' }} connection={connection} queue={queue}>
+        {(rendered) => {
+          latest = rendered
+
+          return null
+        }}
+      </Chat>
+    )
+
+    const { rerender } = render(chat('drop'))
+    const send = latest.send
+    let running: Promise<boolean> = Promise.resolve(true)
+
+    await act(async () => {
+      running = send('First')
+    })
+
+    expect(await act(() => send('Second'))).toBe(false)
+
+    rerender(chat('queue'))
+
+    expect(await act(() => latest.send('Third'))).toBe(true)
+    expect(latest.send).toBe(send)
+    expect(latest.queued.map((message) => message.content)).toEqual(['Third'])
+    expect(latest.messages.map((message) => message.content)).toContain('First')
+
+    await act(async () => {
+      release()
+      await running
+    })
+
+    await waitFor(() => expect(prompts).toEqual(['First', 'Third']))
   })
 
   it('reports a transport failure to the handler it was given', async () => {

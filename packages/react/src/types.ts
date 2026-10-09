@@ -17,7 +17,7 @@ export type UseChatOptions = {
    */
   history?: ValueOrGetter<ChatMessage[] | undefined>
   /**
-   * What to do with a message typed while an answer is streaming.
+   * What to do with a message typed while an answer is streaming, read afresh each time one is.
    */
   queue?: ChatQueue
   /**
@@ -75,7 +75,7 @@ export type ChatRenderProps = Omit<UseChatReturn, 'store'> & {
 export type ChatProps = {
   chat: ChatSource
   /**
-   * What to do with a message typed while an answer is streaming.
+   * What to do with a message typed while an answer is streaming, read afresh each time one is.
    */
   queue?: UseChatOptions['queue']
   /**

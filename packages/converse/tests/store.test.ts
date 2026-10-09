@@ -21,6 +21,7 @@ import type {
   ChatConnectionRequest,
   ChatMessage,
   ChatPayload,
+  ChatQueue,
   ChatRunRef,
   ChatSession,
   ChatSource,
@@ -4206,6 +4207,32 @@ describe('a message sent while this browser is busy', () => {
 
     held.resolve()
     await running
+  })
+
+  it('reads the behavior afresh each time a message arrives busy', async () => {
+    const { connection, next, requests } = transport()
+    const held = deferred()
+    let queue: ChatQueue = 'drop'
+
+    next(async () => {
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection, queue: () => queue })
+    const running = chat.send('First')
+
+    await settle()
+
+    expect(await chat.send('Second')).toBe(false)
+
+    queue = 'queue'
+
+    expect(await chat.send('Third')).toBe(true)
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Third'])
+
+    held.resolve()
+    await running
+    await vi.waitFor(() => expect(requests.map(promptIn)).toEqual(['First', 'Third']))
   })
 
   it('stops the live run on the server under interrupt, then sends', async () => {

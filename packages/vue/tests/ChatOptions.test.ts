@@ -97,6 +97,39 @@ describe('<Chat>', () => {
     app.unmount()
   })
 
+  it('applies a changed queue prop to the next busy message without re-mounting', async () => {
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const prompts: unknown[] = []
+
+    const connection: ChatConnection = async ({ body }) => {
+      prompts.push((body.messages as { content: string }[])[0].content)
+
+      await held
+    }
+
+    const queue = ref<'drop' | 'queue'>('drop')
+    const { app, slot } = mount(() => ({ chat: { endpoint: '/chat' }, connection, queue: queue.value }))
+    const send = slot().send
+    const running = send('First')
+
+    expect(await send('Second')).toBe(false)
+
+    queue.value = 'queue'
+    await nextTick()
+
+    expect(await slot().send('Third')).toBe(true)
+    expect(slot().send).toBe(send)
+    expect(slot().queued.map((message) => message.content)).toEqual(['Third'])
+    expect(slot().messages.map((message) => message.content)).toContain('First')
+
+    release()
+    await running
+    await vi.waitFor(() => expect(prompts).toEqual(['First', 'Third']))
+
+    app.unmount()
+  })
+
   it('reports a transport failure to the handler it was given', async () => {
     const failures: Error[] = []
 
