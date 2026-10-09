@@ -48,14 +48,7 @@ class InstallCommand extends Command
 
         $this->installBot($files);
 
-        $framework = $this->framework();
-
-        if ($framework === null) {
-            $this->components->warn('No Vue or React dependency was found in [package.json], so no chat page was published.');
-        } else {
-            $this->publishPage($files, $framework);
-            $this->installNodeDependencies($framework);
-        }
+        $this->scaffoldPage($files);
 
         if (! $this->option('without-migration-prompt') && confirm('Would you like to run the database migrations now?', default: true)) {
             $this->call('migrate');
@@ -156,13 +149,31 @@ class InstallCommand extends Command
         $this->components->info('Registered the ['.static::BOT.'] bot on the web connection in [routes/bot.php].');
     }
 
+    protected function scaffoldPage(Filesystem $files): void
+    {
+        $framework = $this->framework();
+
+        if ($framework === null) {
+            $this->components->warn('No Vue or React dependency was found in [package.json], so no chat page was published.');
+
+            return;
+        }
+
+        if (! $this->packageJsonHas(static::FRAMEWORKS[$framework]['inertia'])) {
+            $this->components->warn("No Inertia adapter was found in [package.json], so no chat page was published. Install [@laravel/converse-{$framework}] and render its <Chat> component with the payload of Converse::chat('".static::BOT."').");
+
+            return;
+        }
+
+        $this->publishPage($files, $framework);
+        $this->installNodeDependencies($framework);
+    }
+
     protected function publishPage(Filesystem $files, string $framework): void
     {
-        ['page' => $page, 'extension' => $extension, 'inertia' => $adapter] = static::FRAMEWORKS[$framework];
+        ['page' => $page, 'extension' => $extension] = static::FRAMEWORKS[$framework];
 
-        $inertia = $this->packageJsonHas($adapter);
-        $directory = $inertia ? 'pages' : 'components';
-        $path = resource_path("js/{$directory}/{$page}.{$extension}");
+        $path = resource_path("js/pages/{$page}.{$extension}");
 
         if ($files->exists($path) && ! $this->option('force')) {
             $this->components->warn("A chat page already exists at [{$path}].");
@@ -171,12 +182,6 @@ class InstallCommand extends Command
             $files->put($path, $this->stub($files, "chat.{$extension}"));
 
             $this->components->info("Published the chat page to [{$path}].");
-        }
-
-        if (! $inertia) {
-            $this->components->info("Mount the component with the payload of Converse::chat('".static::BOT."') as its [chat] prop.");
-
-            return;
         }
 
         $this->registerRoute($files, $page);

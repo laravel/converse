@@ -157,16 +157,22 @@ it('adds its route next to another chat route', function (): void {
     expect(File::get(base_path('routes/web.php')))->toContain("Converse::chat('assistant'");
 });
 
-it('publishes a component without a route when the application does not use Inertia', function (): void {
-    packageJson([], ['vue' => '^3.5']);
+it('publishes no page and says how to render the chat when the application does not use Inertia', function (string $framework, array $dependencies): void {
+    packageJson([], $dependencies);
 
-    install(node: false);
+    $this->artisan('converse:install')
+        ->expectsOutputToContain("No Inertia adapter was found in [package.json], so no chat page was published. Install [@laravel/converse-{$framework}] and render its <Chat> component with the payload of Converse::chat('assistant').")
+        ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
+        ->assertSuccessful();
 
-    expect(File::exists(resource_path('js/components/Chat.vue')))->toBeTrue()
+    expect(File::isDirectory(resource_path('js')))->toBeFalse()
         ->and(File::get(base_path('routes/web.php')))->not->toContain('Converse::chat(');
 
     Process::assertNothingRan();
-});
+})->with([
+    'vue' => ['vue', ['vue' => '^3.5']],
+    'react' => ['react', ['react' => '^19.0']],
+]);
 
 it('publishes no page when the application uses neither Vue nor React', function (): void {
     $this->artisan('converse:install')
@@ -255,7 +261,7 @@ it('overwrites an existing page when forced', function (): void {
 
 it('tells the developer what to run when the Node installation fails', function (): void {
     Process::fake(['*' => Process::result(exitCode: 1)]);
-    packageJson(['react' => '^19.0']);
+    packageJson(['react' => '^19.0', '@inertiajs/react' => '^2.0']);
 
     $this->artisan('converse:install')
         ->expectsConfirmation('Would you like to install and build the Node dependencies?', 'yes')
