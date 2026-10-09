@@ -11,6 +11,7 @@ use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
+use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\TraitMemoryAgent;
@@ -26,7 +27,7 @@ beforeEach(function (): void {
     $this->converse = Converse::fake();
 });
 
-it('starts memory with an opaque user and continues the conversation mapped to the thread', function (): void {
+it('remembers the conversation as the thread and continues it mapped to the thread', function (): void {
     Converse::agent('support', MemoryAgent::class)->connection('telegram');
 
     Converse::incoming('support', Message::make(
@@ -45,31 +46,36 @@ it('starts memory with an opaque user and continues the conversation mapped to t
     expect(MemoryAgent::$started)->toBe(1)
         ->and(MemoryAgent::$continued)->toBe(['conversation-one'])
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
-        ->and(MemoryAgent::$participants[0]->id)->not->toBeEmpty()
-        ->and(MemoryAgent::$participants[1])->toBeNull()
+        ->and(MemoryAgent::$participants[0]->id)->toBe(ThreadModel::query()->sole()->getKey())
+        ->and(MemoryAgent::$participants[1])->toEqual(MemoryAgent::$participants[0])
         ->and(app(ConversationStore::class)->agentConversation(new Thread('telegram', 'C1', 'T1')->withBot('support')))->toBe('conversation-one');
 });
 
-it('persists an opaque integer user through the Laravel AI conversation store', function (): void {
-    PersistentMemoryAgent::fake(['Remembered']);
+it('stores every remembered turn under the thread as its participant', function (): void {
+    PersistentMemoryAgent::fake(['Remembered', 'Still here']);
     $thread = new Thread('telegram', 'C1', 'T1');
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('telegram');
 
-    Converse::incoming('support', Message::make(
-        $thread,
-        'hello',
-        new User('U1'),
-        new DateTimeImmutable,
-    )->withDirectMessage()->withId('M1'));
+    foreach (['hello', 'again'] as $index => $text) {
+        Converse::incoming('support', Message::make(
+            $thread,
+            $text,
+            new User('U1'),
+            new DateTimeImmutable,
+        )->withDirectMessage()->withId('M'.$index));
+    }
 
     $conversationId = app(ConversationStore::class)->agentConversation($thread->withBot('support'));
     $conversation = DB::table('agent_conversations')->sole();
+    $threadId = ThreadModel::query()->sole()->getKey();
 
     expect($conversationId)->toBe($conversation->id)
         ->and($conversation->participant_type)->toBe(AgentParticipant::class)
-        ->and($conversation->participant_id)->toBeInt()->toBeGreaterThan(0)
-        ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(2);
+        ->and($conversation->participant_id)->toBe($threadId)
+        ->and(DB::table('agent_conversation_messages')->where('conversation_id', $conversationId)->count())->toBe(4)
+        ->and(DB::table('agent_conversation_messages')->distinct()->pluck('participant_id')->all())->toBe([$threadId])
+        ->and(DB::table('agent_conversation_messages')->distinct()->pluck('participant_type')->all())->toBe([AgentParticipant::class]);
 });
 
 it('persists conversations for agents that only use the RemembersConversations trait', function (): void {

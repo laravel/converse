@@ -16,7 +16,6 @@ class ApprovalContinuation
         protected string $conversationId,
         protected Approval $approval,
         protected SentMessage $card,
-        protected ?AgentParticipant $participant = null,
     ) {}
 
     public function user(): ?string
@@ -42,10 +41,5 @@ class ApprovalContinuation
     public function card(): SentMessage
     {
         return $this->card;
-    }
-
-    public function participant(): ?AgentParticipant
-    {
-        return $this->participant;
     }
 }

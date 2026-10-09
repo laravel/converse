@@ -21,9 +21,14 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
+use Laravel\Converse\Concurrency\ConcurrencyManager;
+use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\MessageStatus;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\DeliverActionCallback;
+use Laravel\Converse\Jobs\ProcessPendingMessages;
+use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\MemoryAgent;
@@ -77,6 +82,50 @@ it('requests approval and resumes it for the original user', function (): void {
         ->and(MemoryAgent::$participants)->toHaveCount(2)
         ->and(MemoryAgent::$participants[0])->toBeInstanceOf(AgentParticipant::class)
         ->and(MemoryAgent::$participants[1]->id)->toBe(MemoryAgent::$participants[0]->id);
+});
+
+it('keeps the posted approval request on retry without running the agent twice', function (): void {
+    $thread = new Thread('telegram', 'C1', 'T1');
+
+    Converse::agent('support', ApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage()->withId('M1'));
+
+    MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
+
+    new ProcessPendingMessages($thread->withBot('support'))->handle(app(ConcurrencyManager::class));
+
+    expect(MemoryAgent::$started)->toBe(1)
+        ->and(MemoryAgent::$continued)->toBeEmpty()
+        ->and($this->converse->approvals())->toHaveCount(1)
+        ->and(app(ConversationStore::class)->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
+        ->and(app(ConversationStore::class)->pendingApproval($thread->withBot('support')))->toBe($this->converse->approvals()[0]['approval']->token());
+});
+
+it('requests a paused turn on retry when its approval request was never posted', function (): void {
+    $thread = new Thread('telegram', 'C1', 'T1');
+    $store = app(ConversationStore::class);
+
+    Converse::agent('support', ApprovalAgent::class)->connection('telegram');
+
+    Converse::incoming('support', Message::make($thread, 'hello', new User('U1'), new DateTimeImmutable)->withDirectMessage()->withId('M1'));
+
+    $token = $this->converse->approvals()[0]['approval']->token();
+    $store->consumeApproval($thread->withBot('support'), $token, 'U1');
+    $store->putMeta($thread->withBot('support'), 'agent_delivery', [
+        ...$store->meta($thread->withBot('support'))['agent_delivery'],
+        'approvals' => $this->converse->approvals()[0]['approval']->tools()->toArray(),
+    ]);
+
+    MessageModel::query()->where('role', 'user')->update(['status' => MessageStatus::Pending]);
+
+    new ProcessPendingMessages($thread->withBot('support'))->handle(app(ConcurrencyManager::class));
+
+    expect(MemoryAgent::$started)->toBe(1)
+        ->and($this->converse->approvals())->toHaveCount(2)
+        ->and($this->converse->approvals()[1]['approval']->tools()->map->name()->all())->toBe(['deleteDeployment'])
+        ->and($store->meta($thread->withBot('support')))->not->toHaveKey('agent_delivery')
+        ->and($store->pendingApproval($thread->withBot('support')))->toBe($this->converse->approvals()[1]['approval']->token());
 });
 
 it('acknowledges a rejection that the agent leaves unexplained', function (): void {
