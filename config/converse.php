@@ -15,7 +15,7 @@ return [
     | route at "/converse/{bot}/{connection}", wrapped in the middleware you
     | list, which should authenticate the user the conversation belongs to.
     |
-    | While a run is live, its stream pings every "heartbeat_seconds" so that
+    | While a run is live, its stream pings every "heartbeat" seconds so that
     | a closed tab frees its worker quickly. Set it to zero to stop pinging.
     |
     */
@@ -41,7 +41,7 @@ return [
             'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 600),
             'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
             'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
-            'heartbeat_seconds' => env('CONVERSE_WEB_HEARTBEAT_SECONDS', 2),
+            'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
         ],
 
     ],

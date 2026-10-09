@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Controllers\Web;
 
 use Generator;
-use Illuminate\Support\LazyCollection;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebThreadStream;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
@@ -19,24 +18,24 @@ class WebChatStreamController
 
     public function __invoke(WebChatStreamRequest $request): StreamedResponse
     {
-        if ($request->hasSession()) {
-            $request->session()->save();
-        }
-
         $options = $request->driver()->options();
         $rows = $this->threads->open($request->thread(), $request->offset(), $request->following(), $options);
 
-        return $this->stream($options, $this->frames($rows));
+        return $this->stream($options, $this->serverSentEvents($rows));
     }
 
     /**
      * @param  Generator<int, array{sequence: int, payload: array<mixed>}|null, mixed, array{offset: int, live: bool}>  $rows
      * @return Generator<int, string>
      */
-    protected function frames(Generator $rows): Generator
+    protected function serverSentEvents(Generator $rows): Generator
     {
         foreach ($rows as $row) {
-            yield $this->frame($row);
+            if ($this->isDisconnected()) {
+                return;
+            }
+
+            yield $this->serverSentEvent($row);
         }
 
         $position = $rows->getReturn();
@@ -44,10 +43,15 @@ class WebChatStreamController
         yield $this->endOfStream($position['offset'], $position['live']);
     }
 
+    protected function isDisconnected(): bool
+    {
+        return connection_aborted() === 1;
+    }
+
     /**
      * @param  array{sequence: int, payload: array<mixed>}|null  $row
      */
-    protected function frame(?array $row): string
+    protected function serverSentEvent(?array $row): string
     {
         if ($row === null) {
             return $this->heartbeat();
@@ -89,10 +93,7 @@ class WebChatStreamController
     {
         set_time_limit(0);
 
-        $untilDisconnected = LazyCollection::make(fn (): Generator => yield from $events)
-            ->takeUntil(fn (): bool => connection_aborted() === 1);
-
-        return response()->stream(fn (): Generator => yield from $untilDisconnected, headers: [
+        return response()->stream(fn (): Generator => yield from $events, headers: [
             'Content-Type' => 'text/event-stream',
             'Cache-Control' => 'no-cache, no-transform',
             'X-Converse-Follow-Window-Milliseconds' => (string) $options->followWindowMilliseconds(),

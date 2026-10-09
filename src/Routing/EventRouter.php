@@ -42,6 +42,17 @@ class EventRouter
             ->then(fn (BotEvent $event) => $this->dispatch($bot, $event, $thread, $others));
     }
 
+    /** @internal */
+    public function throughMiddleware(Bot $bot, BotEvent $event): ?BotEvent
+    {
+        $passed = new Pipeline($this->container)
+            ->send($event)
+            ->through($bot->middlewares())
+            ->then(fn (BotEvent $event): BotEvent => $event);
+
+        return $passed instanceof BotEvent ? $passed : null;
+    }
+
     /**
      * @param  Collection<int, Message>  $others
      */

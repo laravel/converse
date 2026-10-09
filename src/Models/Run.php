@@ -86,7 +86,7 @@ class Run extends Model
 
     public function isStale(): bool
     {
-        return ! $this->status->finished() && $this->expires_at !== null && $this->expires_at->isPast();
+        return ! $this->status->isFinished() && $this->expires_at !== null && $this->expires_at->isPast();
     }
 
     /**
@@ -122,6 +122,8 @@ class Run extends Model
     #[Scope]
     protected function endedBefore(Builder $query, CarbonInterface $cutoff): void
     {
-        $query->where(fn (Builder $query): Builder => $query->where('finished_at', '<=', $cutoff)->orWhere(fn (Builder $query): Builder => $query->staleAt($cutoff)));
+        $query->where(fn (Builder $query): Builder => $query
+            ->where('finished_at', '<=', $cutoff)
+            ->orWhere(fn (Builder $query): Builder => $query->staleAt($cutoff)));
     }
 }

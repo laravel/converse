@@ -7,13 +7,13 @@ use Laravel\Converse\Exceptions\ConverseException;
 
 it('refuses an unknown execution mode while reading the config', function (): void {
     expect(fn (): WebChatOptions => WebChatOptions::fromConfig(['execution' => 'queue']))
-        ->toThrow(ConverseException::class, 'Web execution [queue] is not one of [auto], [sync] or [queued].');
+        ->toThrow(ConverseException::class, 'Web execution [queue] is not one of [auto], [after_response] or [queued].');
 });
 
 it('runs turns after the response unless told to queue them', function (string $execution, bool $afterResponse): void {
     expect(WebChatOptions::fromConfig(['execution' => $execution])->runsTurnsAfterResponse())->toBe($afterResponse);
 })->with([
-    'sync' => ['sync', true],
+    'after_response' => ['after_response', true],
     'queued' => ['queued', false],
     'auto' => ['auto', true],
 ]);
@@ -22,9 +22,9 @@ it('reads the heartbeat interval from the config', function (array $config, int 
     expect(WebChatOptions::fromConfig($config)->heartbeatMilliseconds())->toBe($milliseconds);
 })->with([
     'every two seconds by default' => [[], 2000],
-    'configured' => [['heartbeat_seconds' => '3'], 3000],
-    'disabled' => [['heartbeat_seconds' => 0], 0],
-    'negative' => [['heartbeat_seconds' => -3], 0],
+    'configured' => [['heartbeat' => '3'], 3000],
+    'disabled' => [['heartbeat' => 0], 0],
+    'negative' => [['heartbeat' => -3], 0],
 ]);
 
 it('never polls a live thread without pausing', function (array $config, int $milliseconds): void {

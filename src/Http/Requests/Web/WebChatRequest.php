@@ -34,7 +34,7 @@ class WebChatRequest extends FormRequest
             'threadId' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
             'messages' => ['required_without:resume', 'array'],
             'messages.*' => ['array'],
-            'messages.*.id' => ['nullable', 'string'],
+            'messages.*.id' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
             'messages.*.role' => ['required', 'string'],
             'messages.*.content' => ['nullable'],
             'resume' => ['nullable', 'array'],
@@ -57,9 +57,16 @@ class WebChatRequest extends FormRequest
 
     public function threadId(): string
     {
-        $this->threadId ??= $this->filled('threadId') ? $this->string('threadId')->toString() : (string) Str::uuid7();
+        return $this->threadId ??= $this->requestedThreadId() ?? (string) Str::uuid7();
+    }
 
-        return $this->threadId;
+    protected function requestedThreadId(): ?string
+    {
+        if (! $this->filled('threadId')) {
+            return null;
+        }
+
+        return $this->string('threadId')->toString();
     }
 
     public function runId(): string
@@ -69,7 +76,7 @@ class WebChatRequest extends FormRequest
 
     public function messageId(): ?string
     {
-        return $this->safe()->collect('messages')->last()['id'] ?? null;
+        return $this->safe()->collect('messages')->pluck('id')->last();
     }
 
     public function chat(): Chat

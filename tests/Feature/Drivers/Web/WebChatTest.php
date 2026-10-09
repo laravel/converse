@@ -13,6 +13,7 @@ use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebTranscript;
@@ -21,7 +22,7 @@ use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\WebhookController;
-use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
+use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Storage\DatabaseRunStore;
@@ -145,8 +146,8 @@ it('registers a send route for every web connection ahead of the webhook', funct
         ->and($match('/converse/support/admin'))->toBe(WebChatController::class)
         ->and($match('/converse/support/slack'))->toBe(WebhookController::class)
         ->and($match('/converse/support/webby'))->toBe(WebhookController::class)
-        ->and(Route::getRoutes()->getByName('converse.admin.send')->gatherMiddleware())->toBe([PrefersJsonResponses::class, 'web'])
-        ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([PrefersJsonResponses::class, 'web', 'auth']);
+        ->and(Route::getRoutes()->getByName('converse.admin.send')->gatherMiddleware())->toBe([ExpectsJsonOrEventStream::class, 'web'])
+        ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([ExpectsJsonOrEventStream::class, 'web', 'auth']);
 });
 
 it("remembers the conversation on the signed in user's thread", function (): void {
@@ -215,7 +216,23 @@ it('validates the shape of the turn', function (array $body, string $error): voi
     'messages not a list' => [['messages' => 'hi'], 'messages'],
     'message without a role' => [['messages' => [['content' => 'hi']]], 'messages.0.role'],
     'resume not a list' => [['resume' => 'yes'], 'resume'],
+    'message id too long' => [['messages' => [['id' => str_repeat('a', 65), 'role' => 'user', 'content' => 'hi']]], 'messages.0.id'],
 ]);
+
+it('claims no run when bot middleware drops a message to an agent', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(fn (BotEvent $event, Closure $next): mixed => $event->user()->id() === '7' ? null : $next($event));
+
+    postWebTurn()
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'This bot does not accept that message.'])
+        ->assertHeader('Cache-Control', 'no-store, private');
+
+    expect(Run::query()->count())->toBe(0);
+
+    PersistentMemoryAgent::assertNeverPrompted();
+});
 
 it('checks the bot before validating the turn', function (): void {
     $this->post('/converse/missing/web', [])->assertNotFound();

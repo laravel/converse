@@ -40,7 +40,7 @@ interface RunStore
 
     public function liveRun(Thread $thread): ?RunState;
 
-    public function answered(Thread $thread, string $messageId): bool;
+    public function hasAnswered(Thread $thread, string $messageId): bool;
 
     public function findRun(Thread $thread, string $runId): ?RunState;
 
@@ -49,7 +49,7 @@ interface RunStore
     /**
      * @param  array<int, Thread>  $threads
      */
-    public function latestThread(array $threads): ?Thread;
+    public function threadWithLatestRun(array $threads): ?Thread;
 
     public function lastEventSequence(Thread $thread): int;
 

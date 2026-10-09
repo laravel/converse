@@ -100,6 +100,7 @@ class BotRegistrar
         return Toolset::everything();
     }
 
+    /** @internal */
     public function webConnection(string $bot, ?string $connection = null): WebDriver
     {
         $name = $connection ?? $this->get($bot)->getConnections()->first(WebDriver::isWebConnection(...));

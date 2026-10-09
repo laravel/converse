@@ -45,7 +45,7 @@ class DatabaseRunStore implements RunStore
             $query->withSavepointIfNeeded(fn (): Run => $query->create([
                 'id' => $runId,
                 'thread_id' => $threadRow->id,
-                'thread_lock' => Run::threadLockFor($threadRow->id),
+                'thread_lock' => ConverseManager::runModel()::threadLockFor($threadRow->id),
                 'status' => RunStatus::Queued,
                 'client_message_id' => $messageId,
                 'expires_at' => $this->deadline($timeoutSeconds),
@@ -123,7 +123,7 @@ class DatabaseRunStore implements RunStore
 
     public function finish(string $runId, RunStatus $status): void
     {
-        if (! $status->finished()) {
+        if (! $status->isFinished()) {
             throw new InvalidArgumentException("Run status [{$status->value}] does not finish a run.");
         }
 
@@ -135,11 +135,11 @@ class DatabaseRunStore implements RunStore
         return $this->stateForThread($thread, function (int $threadId): ?Run {
             $this->expireStaleRuns($threadId);
 
-            return $this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadId))->first();
+            return $this->newRunQuery()->where('thread_lock', ConverseManager::runModel()::threadLockFor($threadId))->first();
         });
     }
 
-    public function answered(Thread $thread, string $messageId): bool
+    public function hasAnswered(Thread $thread, string $messageId): bool
     {
         return $this->newRunQuery()
             ->whereIn('thread_id', $this->threadQuery($thread)->select('id'))
@@ -166,7 +166,7 @@ class DatabaseRunStore implements RunStore
     /**
      * @param  array<int, Thread>  $threads
      */
-    public function latestThread(array $threads): ?Thread
+    public function threadWithLatestRun(array $threads): ?Thread
     {
         $threads = collect($threads)->keyBy(fn (Thread $thread): string => $thread->externalId());
         $first = $threads->first();
@@ -270,7 +270,7 @@ class DatabaseRunStore implements RunStore
 
     protected function hasLiveRun(int $threadId): bool
     {
-        return $this->newRunQuery()->where('thread_lock', Run::threadLockFor($threadId))->exists();
+        return $this->newRunQuery()->where('thread_lock', ConverseManager::runModel()::threadLockFor($threadId))->exists();
     }
 
     /**
@@ -294,7 +294,7 @@ class DatabaseRunStore implements RunStore
 
     protected function assertLive(Run $run): void
     {
-        if ($run->status->finished()) {
+        if ($run->status->isFinished()) {
             throw RunNoLongerLiveException::finished($run->id);
         }
 
@@ -438,7 +438,7 @@ class DatabaseRunStore implements RunStore
     {
         return [
             'status' => $status,
-            'thread_lock' => Run::releasedLockFor($runId),
+            'thread_lock' => ConverseManager::runModel()::releasedLockFor($runId),
             'finished_at' => Date::now(),
         ];
     }

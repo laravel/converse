@@ -10,7 +10,7 @@ class WebChatOptions
 {
     /**
      * @param  list<string>  $middleware
-     * @param  'auto'|'sync'|'queued'  $execution
+     * @param  'auto'|'after_response'|'queued'  $execution
      */
     public function __construct(
         protected array $middleware = ['web', 'auth'],
@@ -36,18 +36,18 @@ class WebChatOptions
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? $defaults->runTimeoutSeconds),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? $defaults->idleTimeoutSeconds),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? $defaults->pollMilliseconds),
-            heartbeatSeconds: (int) ($config['heartbeat_seconds'] ?? $defaults->heartbeatSeconds),
+            heartbeatSeconds: (int) ($config['heartbeat'] ?? $defaults->heartbeatSeconds),
         );
     }
 
     /**
-     * @return 'auto'|'sync'|'queued'
+     * @return 'auto'|'after_response'|'queued'
      */
     protected static function execution(string $execution): string
     {
         return match ($execution) {
-            'auto', 'sync', 'queued' => $execution,
-            default => throw new ConverseException("Web execution [{$execution}] is not one of [auto], [sync] or [queued]."),
+            'auto', 'after_response', 'queued' => $execution,
+            default => throw new ConverseException("Web execution [{$execution}] is not one of [auto], [after_response] or [queued]."),
         };
     }
 
@@ -82,7 +82,7 @@ class WebChatOptions
     public function runsTurnsAfterResponse(): bool
     {
         return match ($this->execution) {
-            'sync' => true,
+            'after_response' => true,
             'queued' => false,
             'auto' => ! isset($_SERVER['LARAVEL_OCTANE']),
         };

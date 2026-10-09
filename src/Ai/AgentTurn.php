@@ -130,7 +130,9 @@ class AgentTurn implements Turn
 
         $this->agent->continue($conversationId, as: $this->participant);
 
-        return $this->conversationId = $conversationId;
+        $this->conversationId = $conversationId;
+
+        return $conversationId;
     }
 
     protected function startConversation(): string

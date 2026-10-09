@@ -28,7 +28,7 @@ use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
-use Laravel\Converse\Http\Middleware\PrefersJsonResponses;
+use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Scheduling\DestinationResolver;
@@ -95,7 +95,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         Route::prefix("converse/{bot}/{$connection}")
             ->name("converse.{$connection}.")
-            ->middleware([PrefersJsonResponses::class, ...$middleware])
+            ->middleware([ExpectsJsonOrEventStream::class, ...$middleware])
             ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN])
             ->group(function () use ($connection): void {
                 Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');

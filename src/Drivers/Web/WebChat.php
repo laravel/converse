@@ -83,6 +83,6 @@ class WebChat
             ->map(fn (int|string $id): Thread => $channel->withId((string) $id))
             ->all();
 
-        return $this->runs->latestThread($threads)?->id();
+        return $this->runs->threadWithLatestRun($threads)?->id();
     }
 }

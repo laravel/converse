@@ -11,6 +11,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
+use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
@@ -88,6 +89,26 @@ class WebTranscript
         }
 
         return $this->agentConversations->pendingApprovalsFor($agentConversation);
+    }
+
+    /** @internal */
+    public function approvalsMatch(Thread $thread, Decisions $decisions): bool
+    {
+        $pending = $this->pendingApprovals($thread);
+
+        if ($pending === null) {
+            return true;
+        }
+
+        $ids = collect(array_keys($decisions->all()));
+        $decided = $ids->reject(fn (string $id): bool => $id === '*');
+        $pendingIds = collect($pending)->pluck('id');
+
+        if ($decided->isEmpty() || $decided->diff($pendingIds)->isNotEmpty()) {
+            return false;
+        }
+
+        return $ids->contains('*') || $pendingIds->diff($decided)->isEmpty();
     }
 
     protected function newestHandlerUserMessageId(Thread $thread): ?string
@@ -223,10 +244,15 @@ class WebTranscript
         $createdAt = $message->createdAt instanceof CarbonInterface ? ['createdAt' => $message->createdAt->format(DATE_ATOM)] : [];
         $assistant = $message->role === 'assistant' ? $this->assistantFields($message) : [];
 
-        return array_map(
-            fn (array $clientMessage): array => $clientMessage + $createdAt + ($clientMessage['role'] === 'assistant' ? $assistant : []),
-            AgentUserInteraction::toClientState($this->conversationMessages([$message]))['messages'],
-        );
+        return array_map(function (array $clientMessage) use ($createdAt, $assistant): array {
+            $clientMessage += $createdAt;
+
+            if ($clientMessage['role'] === 'assistant') {
+                $clientMessage += $assistant;
+            }
+
+            return $clientMessage;
+        }, AgentUserInteraction::toClientState($this->conversationMessages([$message]))['messages']);
     }
 
     /**
@@ -234,10 +260,17 @@ class WebTranscript
      */
     protected function assistantFields(StoredMessage $message): array
     {
-        return [
-            ...($message->steps !== [] ? ['parts' => $this->assistantParts($message)] : []),
-            ...($message->usage !== [] ? ['usage' => $this->usage($message)] : []),
-        ];
+        $fields = [];
+
+        if ($message->steps !== []) {
+            $fields['parts'] = $this->assistantParts($message);
+        }
+
+        if ($message->usage !== []) {
+            $fields['usage'] = $this->usage($message);
+        }
+
+        return $fields;
     }
 
     /**
@@ -264,12 +297,25 @@ class WebTranscript
         $toolCalls = is_array($step['tool_calls'] ?? null) ? $step['tool_calls'] : [];
         $providerToolCalls = is_array($step['provider_tool_calls'] ?? null) ? $step['provider_tool_calls'] : [];
 
-        return [
-            ...(filled($reasoning) ? [['type' => 'reasoning', 'text' => $reasoning]] : []),
-            ...array_values(array_map(fn (array $call): array => $this->providerToolPart($call, $provider), $providerToolCalls)),
-            ...(filled($text) ? [['type' => 'text', 'text' => $text]] : []),
-            ...array_values(array_map(fn (array $toolCall): array => ['type' => 'tool', 'toolCallId' => (string) $toolCall['id']], $toolCalls)),
-        ];
+        $parts = [];
+
+        if (filled($reasoning)) {
+            $parts[] = ['type' => 'reasoning', 'text' => $reasoning];
+        }
+
+        foreach ($providerToolCalls as $call) {
+            $parts[] = $this->providerToolPart($call, $provider);
+        }
+
+        if (filled($text)) {
+            $parts[] = ['type' => 'text', 'text' => $text];
+        }
+
+        foreach ($toolCalls as $toolCall) {
+            $parts[] = ['type' => 'tool', 'toolCallId' => (string) $toolCall['id']];
+        }
+
+        return $parts;
     }
 
     /**

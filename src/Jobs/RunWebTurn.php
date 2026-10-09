@@ -8,23 +8,25 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\FailOnTimeout;
+use Illuminate\Queue\Attributes\Tries;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
+use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 use Laravel\Converse\Runs\TurnRunner;
 use Laravel\Converse\Thread;
 use Throwable;
 
+#[Tries(1)]
+#[FailOnTimeout]
 class RunWebTurn implements ShouldQueue
 {
     use Queueable;
-
-    public int $tries = 1;
-
-    public bool $failOnTimeout = true;
+    use RunsOnConverseQueue;
 
     /**
      * @param  array<string, mixed>  $input
@@ -35,12 +37,13 @@ class RunWebTurn implements ShouldQueue
         protected string $runId,
         protected array $input,
         protected Authenticatable $participant,
-        public int $timeout,
+        int $timeout,
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,
     ) {
-        $this->onConnection(config('converse.queue.connection'));
-        $this->onQueue(config('converse.queue.name'));
+        $this->onConverseQueue();
+
+        $this->timeout = $timeout;
     }
 
     public function handle(BotRegistrar $registrar, WebTurnFactory $factory, TurnRunner $turns): void

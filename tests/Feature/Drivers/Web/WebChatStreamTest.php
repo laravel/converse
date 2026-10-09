@@ -6,8 +6,10 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Web\WebThreadStream;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\TurnEvents;
 use Laravel\Converse\Storage\DatabaseRunStore;
@@ -122,7 +124,7 @@ it('follows a live run until it finishes', function (): void {
 it('pings a quiet follow of a live run so a closed tab is noticed', function (int $heartbeatSeconds, int $pings): void {
     config()->set('converse.connections.web.idle_timeout', 3);
     config()->set('converse.connections.web.poll_milliseconds', 250);
-    config()->set('converse.connections.web.heartbeat_seconds', $heartbeatSeconds);
+    config()->set('converse.connections.web.heartbeat', $heartbeatSeconds);
 
     liveRunWithEvents(1);
 
@@ -136,6 +138,25 @@ it('pings a quiet follow of a live run so a closed tab is noticed', function (in
     'every second' => [1, 2],
     'disabled' => [0, 0],
 ]);
+
+it('stops streaming once the browser disconnects', function (): void {
+    liveRunWithEvents(3, finish: true);
+
+    $this->app->bind(WebChatStreamController::class, fn (): WebChatStreamController => new class(app(WebThreadStream::class)) extends WebChatStreamController
+    {
+        protected int $checks = 0;
+
+        protected function isDisconnected(): bool
+        {
+            return ++$this->checks > 1;
+        }
+    });
+
+    $response = $this->get('/converse/support/web/thread-1/stream?offset=0&follow=0');
+
+    expect(serverSentFrames($response))->toHaveCount(1)
+        ->and(serverSentFrames($response)[0])->toStartWith("id: 1\n");
+});
 
 it('stays where the browser already is on a caught up thread', function (): void {
     liveRunWithEvents(2, finish: true);

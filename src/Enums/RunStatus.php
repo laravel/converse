@@ -16,7 +16,7 @@ enum RunStatus: string
 
     case Cancelled = 'cancelled';
 
-    public function finished(): bool
+    public function isFinished(): bool
     {
         return match ($this) {
             self::Completed, self::Failed, self::Cancelled => true,

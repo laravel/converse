@@ -5,9 +5,12 @@ declare(strict_types=1);
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
+use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Ai\Responses\Data\ToolResult;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 
 beforeEach(function (): void {
@@ -65,7 +68,7 @@ it('keeps the history of another conversation or without the prompt at the end',
     'different last message' => ['conversation-1', 'Something else'],
 ]);
 
-it('fills the whole history limit once the recorded prompt is left out', function (): void {
+it('keeps every message the fetched records expand into once the recorded prompt is left out', function (): void {
     $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 3)->andReturn(collect([
         new UserMessage('First'),
         new AssistantMessage('Second'),
@@ -73,14 +76,34 @@ it('fills the whole history limit once the recorded prompt is left out', functio
         new Message('user', 'Hi there'),
     ]));
 
-    expect($this->store->getLatestConversationMessages('conversation-1', 2)->map->content->all())->toBe(['Second', 'Third']);
+    expect($this->store->getLatestConversationMessages('conversation-1', 2)->map->content->all())->toBe(['First', 'Second', 'Third']);
 });
 
-it('keeps only the history limit when the prompt is not at the end', function (): void {
+it('keeps every fetched message when the prompt is not at the end', function (): void {
     $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 2)->andReturn(collect([
         new AssistantMessage('Second'),
         new UserMessage('Third'),
     ]));
 
-    expect($this->store->getLatestConversationMessages('conversation-1', 1)->map->content->all())->toBe(['Third']);
+    expect($this->store->getLatestConversationMessages('conversation-1', 1)->map->content->all())->toBe(['Second', 'Third']);
+});
+
+it('keeps a tool call with its result when the records expand past the history limit', function (): void {
+    $call = new ToolCall('call-1', 'lookup', []);
+
+    $this->inner->shouldReceive('getLatestConversationMessages')->with('conversation-1', 3)->andReturn(collect([
+        new UserMessage('Look it up'),
+        new AssistantMessage('', collect([$call])),
+        new ToolResultMessage(collect([new ToolResult('call-1', 'lookup', [], 'Found it')])),
+        new AssistantMessage('Here it is'),
+        new Message('user', 'Hi there'),
+    ]));
+
+    $history = $this->store->getLatestConversationMessages('conversation-1', 2);
+
+    expect($history)->toHaveCount(4)
+        ->and($history->first())->toBeInstanceOf(UserMessage::class)
+        ->and($history->get(1)->toolCalls->all())->toBe([$call])
+        ->and($history->get(2))->toBeInstanceOf(ToolResultMessage::class)
+        ->and($history->last()->content)->toBe('Here it is');
 });

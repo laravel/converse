@@ -55,10 +55,10 @@ class RecordedPromptConversationStore implements ConversationStore
         $messages = $this->store->getLatestConversationMessages($conversationId, $limit + 1);
 
         if ($this->endsWithPrompt($messages)) {
-            $messages = $messages->slice(0, -1);
+            return $messages->slice(0, -1)->values();
         }
 
-        return $messages->take(-$limit)->values();
+        return $messages->values();
     }
 
     /**

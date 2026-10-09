@@ -43,7 +43,7 @@ class WebTurnFactory
         ?string $conversationId = null,
         ?string $userMessageId = null,
     ): Turn {
-        if (! $bot instanceof AgentBot || $this->runsOnHandler($bot, $event, $thread, $input)) {
+        if (! $this->runsAgent($bot, $event, $thread, $input)) {
             return new HandlerTurn(
                 bot: $bot,
                 event: $event,
@@ -67,6 +67,30 @@ class WebTurnFactory
             userMessageId: $userMessageId,
             clientMessageId: $event instanceof Message ? $event->id() : null,
         );
+    }
+
+    /** @internal */
+    public function answers(Bot $bot, Message|Command $event, Thread $thread, Chat $input): bool
+    {
+        if ($input->decisions() instanceof Decisions) {
+            return $bot instanceof AgentBot;
+        }
+
+        if ($event instanceof Command) {
+            return true;
+        }
+
+        return $this->router->answers($bot, $event, $thread);
+    }
+
+    /**
+     * @internal
+     *
+     * @phpstan-assert-if-true AgentBot $bot
+     */
+    public function runsAgent(Bot $bot, Message|Command $event, Thread $thread, Chat $input): bool
+    {
+        return $bot instanceof AgentBot && ! $this->runsOnHandler($bot, $event, $thread, $input);
     }
 
     protected function runsOnHandler(AgentBot $bot, Message|Command $event, Thread $thread, Chat $input): bool

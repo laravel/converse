@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -40,7 +41,7 @@ afterEach(function (): void {
 it('queues the turn on the converse queue and leaves the run queued', function (): void {
     $response = postWebTurn()->assertAccepted();
 
-    Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 600 && $job->tries === 1);
+    Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 600 && new SyncQueue()->getJobTries($job) === 1);
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Queued)
         ->and($response->json('offset'))->toBe(0)
@@ -122,7 +123,7 @@ it('queues turns under Octane by default and runs them after the response otherw
 ]);
 
 it('runs turns after the response when told to', function (): void {
-    config()->set('converse.connections.web.execution', 'sync');
+    config()->set('converse.connections.web.execution', 'after_response');
 
     postWebTurn();
 

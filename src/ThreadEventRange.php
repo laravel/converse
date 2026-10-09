@@ -7,13 +7,13 @@ namespace Laravel\Converse;
 class ThreadEventRange
 {
     public function __construct(
-        protected int $previousSequence,
+        protected int $offset,
         protected int $lastSequence,
     ) {}
 
-    public function previousSequence(): int
+    public function offset(): int
     {
-        return $this->previousSequence;
+        return $this->offset;
     }
 
     public function lastSequence(): int

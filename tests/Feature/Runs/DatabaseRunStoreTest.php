@@ -62,7 +62,7 @@ it('numbers the events of every run on a thread in one sequence', function (): v
     $this->store->finish('run-1', RunStatus::Completed);
     $this->store->claim($this->thread, 'run-2', 30);
 
-    expect($this->store->appendPrompt('run-2', 'm2', [['type' => 'TEXT_MESSAGE_START']])->previousSequence())->toBe(2)
+    expect($this->store->appendPrompt('run-2', 'm2', [['type' => 'TEXT_MESSAGE_START']])->offset())->toBe(2)
         ->and($this->store->append('run-2', [['type' => 'RUN_STARTED']])->lastSequence())->toBe(4)
         ->and(ThreadEvent::query()->orderBy('sequence')->pluck('run_id', 'sequence')->all())->toBe([1 => 'run-1', 2 => 'run-1', 3 => 'run-2', 4 => 'run-2'])
         ->and(ThreadModel::query()->sole()->last_event_sequence)->toBe(4)
@@ -314,13 +314,13 @@ it('never expires a run without a timeout', function (): void {
 it('knows which messages a completed run answered', function (): void {
     $this->store->claim($this->thread, 'run-1', 30, 'm1');
 
-    expect($this->store->answered($this->thread, 'm1'))->toBeFalse();
+    expect($this->store->hasAnswered($this->thread, 'm1'))->toBeFalse();
 
     $this->store->finish('run-1', RunStatus::Completed);
 
-    expect($this->store->answered($this->thread, 'm1'))->toBeTrue()
-        ->and($this->store->answered($this->thread, 'm2'))->toBeFalse()
-        ->and($this->store->answered(new Thread('web', 'user:7', 'thread-2', directMessage: true, bot: 'support'), 'm1'))->toBeFalse();
+    expect($this->store->hasAnswered($this->thread, 'm1'))->toBeTrue()
+        ->and($this->store->hasAnswered($this->thread, 'm2'))->toBeFalse()
+        ->and($this->store->hasAnswered(new Thread('web', 'user:7', 'thread-2', directMessage: true, bot: 'support'), 'm1'))->toBeFalse();
 });
 
 it('describes the live run of a thread', function (): void {

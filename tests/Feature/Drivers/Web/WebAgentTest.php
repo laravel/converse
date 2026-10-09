@@ -16,6 +16,7 @@ use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebTranscript;
@@ -144,6 +145,26 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
             '2026-09-25T10:00:01+00:00',
         ])
         ->and(app(WebTranscript::class)->newestUserMessageId(webThread(bot: 'support')))->toBeNull();
+});
+
+it('runs agent bot middleware once for a command its handler answers', function (): void {
+    $calls = 0;
+
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->handler(AgentCommandHandler::class)
+        ->connection('web')
+        ->middleware(function (BotEvent $event, Closure $next) use (&$calls): mixed {
+            $calls++;
+
+            return $next($event);
+        });
+
+    postWebTurn('/help billing')->assertAccepted();
+
+    expect($calls)->toBe(1)
+        ->and(runTextDeltas())->toBe(['/help billing', 'Command help with billing.']);
+
+    PersistentMemoryAgent::assertNeverPrompted();
 });
 
 it('hands a reload the stored assistant parts in the order they streamed', function (): void {

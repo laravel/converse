@@ -6,6 +6,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\HandlerTurn;
@@ -40,6 +41,48 @@ it('claims no run when nothing on a handler bot answers the message', function (
         ->assertHeader('Cache-Control', 'no-store, private');
 
     expect(Run::query()->count())->toBe(0);
+});
+
+it('runs handler bot middleware once per message', function (): void {
+    $calls = 0;
+
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('Hello.');
+
+    Converse::bot('helper', DirectMessageHandler::class)
+        ->connection('web')
+        ->middleware(function (BotEvent $event, Closure $next) use (&$calls): mixed {
+            $calls++;
+
+            return $next($event);
+        });
+
+    postWebTurn('hello', 'helper')->assertAccepted();
+
+    expect($calls)->toBe(1)
+        ->and(threadEventTypes())->toContain('TEXT_MESSAGE_CONTENT', 'RUN_FINISHED');
+});
+
+it('answers nothing when bot middleware drops a message to a handler', function (): void {
+    $answered = false;
+
+    DirectMessageHandler::$callback = function (Message $message) use (&$answered): SentMessage {
+        $answered = true;
+
+        return $message->thread()->send('Hello.');
+    };
+
+    Converse::bot('helper', DirectMessageHandler::class)
+        ->connection('web')
+        ->middleware(fn (BotEvent $event, Closure $next): null => null);
+
+    postWebTurn('hello', 'helper')->assertAccepted();
+
+    expect($answered)->toBeFalse()
+        ->and(threadEventTypes())->toBe([
+            'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+            'RUN_STARTED',
+            'RUN_FINISHED',
+        ]);
 });
 
 it('writes what the handler sends to the run log', function (): void {
