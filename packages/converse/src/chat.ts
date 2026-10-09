@@ -247,6 +247,9 @@ export class ChatEngine implements ChatStore {
 
   protected sequence = 0
 
+  // Not `crypto.randomUUID()`, which a page served over plain http does not have.
+  protected storeId = Math.random().toString(36).slice(2, 10)
+
   protected cancelling: { runId: string; request: Promise<void> } | null = null
 
   /**
@@ -1557,6 +1560,7 @@ export class ChatEngine implements ChatStore {
   protected adoptStoredIds(messageId: string | undefined, userMessageId: string | undefined, render: RunRender): void {
     if (typeof messageId === 'string') {
       render.answer.message.id = messageId
+      this.transcript.continueStored(render.answer.message)
     }
 
     if (typeof userMessageId !== 'string') {
@@ -1714,11 +1718,28 @@ export class ChatEngine implements ChatStore {
    * Report a refused request, with what it said about the fields and the approvals it was answering.
    */
   protected failRequest(failure: ChatRequestError, respondingTo?: string): void {
-    if (failure.isApprovalMismatch && failure.approvals.length > 0) {
-      this.restoreApprovals(respondingTo, failure.approvals)
+    if (failure.isApprovalMismatch) {
+      this.settleMismatch(failure.approvals, respondingTo)
     }
 
     this.fail(failure, failure.code, failure.errors)
+  }
+
+  /**
+   * Put back the approvals the server still has pending, or read how the thread moved past them where it has none.
+   */
+  protected settleMismatch(approvals: PendingApproval[], respondingTo?: string): void {
+    // Decisions the thread has moved past are never sent again.
+    this.lastRun = null
+
+    if (approvals.length > 0) {
+      this.restoreApprovals(respondingTo, approvals)
+
+      return
+    }
+
+    // Once the refused run has unwound, since a read waits on the turn on the wire.
+    queueMicrotask(() => void this.sync())
   }
 
   /**
@@ -1793,7 +1814,8 @@ export class ChatEngine implements ChatStore {
   protected localId(prefix: string): string {
     this.sequence += 1
 
-    return `${this.config.scope ?? 'chat'}-${prefix}-${this.sequence}`
+    // The scope repeats on every page load, and the server refuses a message id the thread was already sent.
+    return `${this.config.scope ?? 'chat'}-${this.storeId}-${prefix}-${this.sequence}`
   }
 
   /**

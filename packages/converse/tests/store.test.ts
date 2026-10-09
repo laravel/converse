@@ -298,6 +298,23 @@ describe('send', () => {
     expect(chat.messages.map((message) => message.id)).toEqual(['stored-user', 'stored-assistant'])
   })
 
+  /*
+   * A reloaded page builds its store under the same framework scope, and its sequence starts over. The server
+   * refuses a message id the thread has already been sent, so the second page's first message was refused as a
+   * duplicate of the first page's.
+   */
+  it('never sends a message id another store for the same thread already sent', async () => {
+    const first = transport()
+    const second = transport()
+
+    await chatWith(sourceRef({ threadId: 'conv-1' }), { connection: first.connection, scope: 'v-0' }).send('Hello')
+    await chatWith(sourceRef({ threadId: 'conv-1' }), { connection: second.connection, scope: 'v-0' }).send('Hello')
+
+    const idOf = (request: ChatConnectionRequest) => (request.body.messages as { id: string }[])[0].id
+
+    expect(idOf(second.requests[0])).not.toBe(idOf(first.requests[0]))
+  })
+
   it('keeps the local prompt id when the run stored nothing', async () => {
     const { connection, next } = transport()
 
@@ -1196,6 +1213,18 @@ const pauses: Script = (emit) => {
   })
 }
 
+/** The run an approval resumes: the paused call's result, then the answer, stored under `messageId`. */
+function resumes(finished: { messageId?: string } = {}): Script {
+  return (emit) => {
+    emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-2' })
+    emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Saved notes.txt.' })
+    emit({ type: 'TEXT_MESSAGE_START', messageId: 'm-2', role: 'assistant' })
+    emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-2', delta: 'Saved!' })
+    emit({ type: 'TEXT_MESSAGE_END', messageId: 'm-2' })
+    emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-2', ...finished })
+  }
+}
+
 describe('approvals', () => {
   it('offers the approvals a paused run reported', async () => {
     const { connection, next } = transport()
@@ -1324,6 +1353,80 @@ describe('approvals', () => {
     expect(assistants[1].parts.filter((part) => part.type === 'dynamic-tool')).toEqual([])
   })
 
+  /*
+   * The resumed run updates the paused row in place and reports it as the answer's id. A page loaded during the
+   * pause already renders that row, so the answer that adopted its id used to retire its own turn and vanish
+   * behind the stored, paused copy until a reload.
+   */
+  it('shows the answer on the paused message a page was loaded with, once the resumed run stores it there', async () => {
+    const { connection, next } = transport()
+
+    next(resumes({ messageId: 'stored-1' }))
+
+    const chat = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        messages: [
+          payloadMessage({ id: 'stored-user', role: 'user', content: 'Save it.' }),
+          { ...pausedPayloadMessage(), content: '' },
+        ],
+        interrupts: [saveNoteInterrupt],
+      }),
+      { connection },
+    )
+
+    await chat.approve('call-1')
+
+    const assistants = chat.messages.filter((message) => message.role === 'assistant')
+
+    expect(assistants).toHaveLength(1)
+    expect(assistants[0]).toMatchObject({ id: 'stored-1', content: 'Saved!', status: 'complete' })
+    expect(assistants[0].toolCalls).toEqual([
+      expect.objectContaining({ id: 'call-1', result: 'Saved notes.txt.', state: 'complete' }),
+    ])
+    expect(assistants[0].parts.map((part) => part.type)).toEqual(['dynamic-tool', 'text'])
+  })
+
+  it('lets the transcript’s updated copy of the paused message replace the answer it was shown with', async () => {
+    const { connection, next } = transport()
+
+    next(resumes({ messageId: 'stored-1' }))
+
+    const source = sourceRef({
+      threadId: 'conv-1',
+      messages: [{ ...pausedPayloadMessage(), content: '' }],
+      interrupts: [saveNoteInterrupt],
+    })
+    const chat = chatWith(source, { connection })
+
+    await chat.approve('call-1')
+
+    source.current = {
+      ...source.current,
+      messages: [payloadMessage({ id: 'stored-1', content: 'Saved!' })],
+      interrupts: [],
+    }
+
+    expect(transcriptOf(chat.messages)).toEqual([['assistant', 'Saved!']])
+  })
+
+  it('keeps the answer apart from a pause this page streamed itself', async () => {
+    const { connection, next } = transport()
+
+    next(pauses)
+    next(resumes({ messageId: 'stored-1' }))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save a note')
+    await chat.approve('call-1')
+
+    const assistants = chat.messages.filter((message) => message.role === 'assistant')
+
+    expect(assistants.map((message) => message.toolCalls.map((call) => call.state))).toEqual([['complete'], []])
+    expect(assistants[1]).toMatchObject({ id: 'stored-1', content: 'Saved!' })
+  })
+
   it('encodes a rejection as an unapproved resume entry', async () => {
     const { connection, next, requests } = transport()
 
@@ -1389,6 +1492,78 @@ describe('approvals', () => {
     await chat.reject('call-1')
 
     expect(chat.messages.at(-2)?.status).not.toBe('complete')
+    expect(chat.errorCode).toBe('approval_mismatch')
+  })
+
+  it('offers no retry for decisions the thread has moved past', async () => {
+    const { connection, next } = transport()
+
+    next(pauses)
+    next(() => {
+      throw new ChatRequestError('Stale decision.', 409, {}, [], '', 'approval_mismatch')
+    })
+
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
+
+    await chat.send('Save a note')
+    await chat.approve('call-1')
+
+    expect(chat.can.retry).toBe(false)
+
+    chat.clearError()
+
+    expect(chat.can.retry).toBe(false)
+  })
+
+  it('offers no retry once a mismatch puts the pending approvals back', async () => {
+    const { connection, next } = transport()
+    const approvals = [{ id: 'call-1', tool: 'SaveNote', arguments: {}, reason: 'Still waiting.' }]
+
+    next(pauses)
+    next(() => {
+      throw new ChatRequestError('Stale decision.', 409, {}, approvals, '', 'approval_mismatch')
+    })
+
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
+
+    await chat.send('Save a note')
+    await chat.approve('call-1')
+
+    expect(chat.pendingApprovals).toHaveLength(1)
+    expect(chat.can.retry).toBe(false)
+  })
+
+  /*
+   * Another tab answered first. The server has nothing pending, so the call is settled by reading how that tab's
+   * run answered it rather than left resuming until a reload.
+   */
+  it('settles a call another tab already answered from the thread’s stream', async () => {
+    const server = threadServer()
+    const chat = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        offset: 10,
+        messages: [{ ...pausedPayloadMessage(), content: '' }],
+        interrupts: [saveNoteInterrupt],
+      }),
+      { connection: server.connection },
+    )
+
+    await settleAttach(chat.store, server)
+
+    server.refuse(new ChatRequestError('Stale decision.', 409, {}, [], '', 'approval_mismatch'))
+    await chat.reject('call-1')
+    await settle()
+
+    expect(server.follows.map((request) => request.offset)).toEqual([10, 10])
+
+    const replayed: AgUiEvent[] = []
+
+    resumes({ messageId: 'stored-1' })((event) => replayed.push(event), {} as ChatConnectionRequest)
+    server.write(11, replayed)
+
+    expect(chat.messages[0].toolCalls[0]).toMatchObject({ id: 'call-1', state: 'complete', result: 'Saved notes.txt.' })
+    expect(chat.messages[0].content).toBe('Saved!')
     expect(chat.errorCode).toBe('approval_mismatch')
   })
 

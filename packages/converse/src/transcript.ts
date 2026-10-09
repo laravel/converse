@@ -56,6 +56,9 @@ export class Transcript {
 
   protected resolved = new Map<string, ResolvedCall>()
 
+  // Keyed by the stored message itself, so a payload that carries its updated copy ends the continuation.
+  protected continuations = new WeakMap<ChatMessage, ChatMessage>()
+
   protected dropped = false
 
   protected renderedSource: RenderedSource | null = null
@@ -153,7 +156,21 @@ export class Transcript {
       .flatMap((turn) => turn.messages)
 
     // The answers on the wire are mutated in place, so they are copied into every snapshot.
-    return [...stored, ...live].map((message) => this.render(streaming.includes(message) ? { ...message } : message))
+    return [...stored, ...live].map((message) =>
+      this.renderContinued(message, streaming.includes(message) ? { ...message } : message),
+    )
+  }
+
+  /**
+   * Render a stored paused message the server updated in place with the answer that resumed it, until the transcript
+   * carries the updated copy.
+   */
+  public continueStored(answer: ChatMessage): void {
+    const paused = this.stored().find((message) => message.id === answer.id && message.status === 'awaiting_approval')
+
+    if (paused !== undefined) {
+      this.continuations.set(paused, answer)
+    }
   }
 
   /**
@@ -187,6 +204,7 @@ export class Transcript {
     this.answered.clear()
     this.overrides.clear()
     this.resolved.clear()
+    this.continuations = new WeakMap()
 
     const kept = new Set(keep)
 
@@ -273,6 +291,17 @@ export class Transcript {
     this.answered.clear()
     this.overrides.clear()
     this.resolved.clear()
+    this.continuations = new WeakMap()
+  }
+
+  /**
+   * Apply what this browser knows to a message, followed by the answer that resumed it where one did.
+   */
+  protected renderContinued(message: ChatMessage, copy: ChatMessage): ChatMessage {
+    const answer = this.continuations.get(message)
+    const rendered = this.render(copy)
+
+    return answer === undefined ? rendered : continuedBy(rendered, answer)
   }
 
   /**
@@ -320,6 +349,28 @@ export class Transcript {
       return resolved === undefined ? call : { ...call, ...resolved }
     })
   }
+}
+
+/**
+ * Join a paused message and the answer that resumed it into the one message the server stored them as.
+ */
+function continuedBy(paused: ChatMessage, answer: ChatMessage): ChatMessage {
+  return {
+    ...answer,
+    content: joinText(paused.content, answer.content),
+    reasoning: joinText(paused.reasoning, answer.reasoning),
+    toolCalls: [...paused.toolCalls, ...answer.toolCalls],
+    citations: [...paused.citations, ...answer.citations],
+    createdAt: paused.createdAt ?? answer.createdAt,
+    parts: [...paused.parts, ...answer.parts],
+  }
+}
+
+/**
+ * Join the text of two steps the way `combineSegments()` does.
+ */
+function joinText(first: string, second: string): string {
+  return [first, second].filter((text) => text.trim() !== '').join('\n\n')
 }
 
 /**

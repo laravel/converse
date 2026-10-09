@@ -287,6 +287,22 @@ it('prunes threads and their events against one retention cutoff', function (): 
     expect(ThreadModel::query()->count())->toBe(0);
 });
 
+it('prunes a stale web thread and its events with the one scheduled call the readme documents', function (): void {
+    $runs = app(RunStore::class);
+    $thread = new Thread('web', 'user:1', 'stale', directMessage: true, bot: 'demo');
+
+    Date::setTestNow(now()->subDays(40));
+    $runs->claim($thread, 'run-old', 30);
+    $runs->append('run-old', [['type' => 'RUN_STARTED'], ['type' => 'RUN_FINISHED']]);
+    $runs->finish('run-old', RunStatus::Completed);
+    Date::setTestNow();
+
+    $this->artisan('model:prune', ['--model' => [ThreadEvent::class, ThreadModel::class]])->assertSuccessful();
+
+    expect(ThreadEvent::query()->count())->toBe(0)
+        ->and(ThreadModel::query()->count())->toBe(0);
+});
+
 class PruningTestThread extends ThreadModel
 {
     public static function retentionCutoff(): CarbonInterface

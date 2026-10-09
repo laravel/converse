@@ -8,8 +8,12 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Process;
 use Laravel\Ai\AiServiceProvider;
+use Laravel\Converse\Facades\Converse;
+use ReflectionClass;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
 use function Laravel\Prompts\confirm;
@@ -37,8 +41,7 @@ class InstallCommand extends Command
     {
         $this->call('vendor:publish', ['--tag' => ['converse-config', 'converse-bots']]);
 
-        $this->publishMigration($files, 'create_converse_tables', ['--tag' => 'converse-migrations']);
-        $this->publishMigration($files, 'create_agent_conversations_table', ['--provider' => AiServiceProvider::class]);
+        $this->publishMigrations($files);
 
         $this->installBot($files);
 
@@ -58,16 +61,28 @@ class InstallCommand extends Command
         return static::SUCCESS;
     }
 
-    /**
-     * @param  array<string, string>  $options
-     */
-    protected function publishMigration(Filesystem $files, string $name, array $options): void
+    protected function publishMigrations(Filesystem $files): void
     {
-        if ($files->glob(database_path("migrations/*_{$name}.php")) !== []) {
-            return;
+        if ($files->glob(database_path('migrations/*_create_converse_tables.php')) === []) {
+            $this->call('vendor:publish', ['--tag' => 'converse-migrations']);
         }
 
-        $this->call('vendor:publish', $options);
+        if ($files->glob(database_path('migrations/*_create_agent_conversations_table.php')) === []) {
+            $this->publishAgentConversationsMigration($files);
+        }
+    }
+
+    protected function publishAgentConversationsMigration(Filesystem $files): void
+    {
+        $migrations = dirname((string) new ReflectionClass(AiServiceProvider::class)->getFileName(), 2).'/database/migrations';
+
+        foreach ($files->glob($migrations.'/*_create_agent_conversations_table.php') as $migration) {
+            $path = database_path('migrations/'.Date::now()->format('Y_m_d_His').'_create_agent_conversations_table.php');
+
+            $files->copy($migration, $path);
+
+            $this->components->info("Published the Laravel AI conversation migration to [{$path}].");
+        }
     }
 
     protected function installBot(Filesystem $files): void
@@ -81,7 +96,7 @@ class InstallCommand extends Command
 
         $registration = $this->stub($files, 'bot-registration', [
             'bot' => static::BOT,
-            'class' => '\\'.$this->laravel->getNamespace().'Bots\\'.static::BOT_CLASS,
+            'class' => static::BOT_CLASS,
         ]);
 
         if (str_contains($contents, trim($registration))) {
@@ -94,7 +109,9 @@ class InstallCommand extends Command
             return;
         }
 
-        $files->append($routes, $registration);
+        $imports = [$this->laravel->getNamespace().'Bots\\'.static::BOT_CLASS, Converse::class];
+
+        $files->put($routes, $this->withImports($contents, $imports).$registration);
 
         $this->components->info('Registered the ['.static::BOT.'] bot on the web connection in [routes/bot.php].');
     }
@@ -133,9 +150,35 @@ class InstallCommand extends Command
             return;
         }
 
-        $files->append($routes, $this->stub($files, 'route', ['uri' => 'chat', 'page' => $page, 'bot' => static::BOT]));
+        $contents = $this->withImports($files->get($routes), [Request::class, 'Inertia\\Inertia', Converse::class]);
+
+        $files->put($routes, $contents.$this->stub($files, 'route', ['uri' => 'chat', 'page' => $page, 'bot' => static::BOT]));
 
         $this->components->info('Added the [/chat] route to [routes/web.php].');
+        $this->components->info('Visit [/chat], or link it from your navigation.');
+    }
+
+    /**
+     * @param  array<int, string>  $classes
+     */
+    protected function withImports(string $contents, array $classes): string
+    {
+        preg_match_all('/^use ([\\w\\\\]+);\n/m', $contents, $matches);
+
+        $imports = collect($matches[1])
+            ->merge($classes)
+            ->unique()
+            ->sort(fn (string $first, string $second): int => strcasecmp(str_replace('\\', ' ', $first), str_replace('\\', ' ', $second)))
+            ->map(fn (string $class): string => "use {$class};\n")
+            ->implode('');
+
+        if ($matches[0] === []) {
+            return rtrim((string) preg_replace('/^<\?php\s*/', "<?php\n\n{$imports}\n", $contents, 1))."\n";
+        }
+
+        $position = (int) strpos($contents, $matches[0][0]);
+
+        return substr_replace((string) preg_replace('/^use [\\w\\\\]+;\n/m', '', $contents), $imports, $position, 0);
     }
 
     protected function installNodeDependencies(string $framework): void

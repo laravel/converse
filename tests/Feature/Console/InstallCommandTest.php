@@ -32,13 +32,11 @@ afterEach(function (): void {
         base_path('bun.lock'),
         base_path('package-lock.json'),
         config_path('converse.php'),
-        config_path('ai.php'),
         ...File::glob(database_path('migrations/*_create_converse_tables.php')),
         ...File::glob(database_path('migrations/*_create_agent_conversations_table.php')),
     ]);
 
     File::deleteDirectory(app_path('Bots'));
-    File::deleteDirectory(base_path('stubs'));
     File::deleteDirectory(resource_path('js'));
 });
 
@@ -63,13 +61,18 @@ it('publishes Converse, registers an assistant bot on the web connection and sca
 
     expect(File::exists(config_path('converse.php')))->toBeTrue()
         ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->not->toBeEmpty()
-        ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->not->toBeEmpty()
+        ->and(File::get(File::glob(database_path('migrations/*_create_agent_conversations_table.php'))[0]))
+        ->toBe(File::get(File::glob(__DIR__.'/../../../vendor/laravel/ai/database/migrations/*_create_agent_conversations_table.php')[0]))
+        ->and(File::exists(config_path('ai.php')))->toBeFalse()
+        ->and(File::isDirectory(base_path('stubs')))->toBeFalse()
         ->and(File::get(app_path('Bots/Assistant.php')))->toContain('class Assistant implements HandlesMentions')
-        ->and(File::get(base_path('routes/bot.php')))->toContain("Converse::bot('assistant', \\App\\Bots\\Assistant::class)->connection('web');")
+        ->and(File::get(base_path('routes/bot.php')))
+        ->toStartWith("<?php\n\nuse App\\Bots\\Assistant;\nuse Laravel\\Converse\\Facades\\Converse;\n\n// use App\\Ai\\Agents\\SupportAgent;")
+        ->toEndWith("\nConverse::bot('assistant', Assistant::class)->connection('web');\n")
         ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain("from '@laravel/converse-vue'")
-        ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain('<Chat :chat v-slot=')
+        ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain("<Chat\n        :chat")
         ->and(File::get(base_path('routes/web.php')))
-        ->toContain("Route::get('chat'")
+        ->toStartWith("<?php\n\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Route;\nuse Inertia\\Inertia;\nuse Laravel\\Converse\\Facades\\Converse;\n\nRoute::get('chat', function (Request \$request) {")
         ->toContain("Inertia::render('Chat'")
         ->toContain("Converse::chat('assistant', new: \$request->boolean('new'))");
 
@@ -99,6 +102,30 @@ it('scaffolds for the framework Inertia runs on when the application depends on 
 
     expect(File::exists(resource_path('js/pages/chat.tsx')))->toBeTrue()
         ->and(File::exists(resource_path('js/components/Chat.vue')))->toBeFalse();
+});
+
+it('imports the bot into a routes file without imports', function (): void {
+    File::put(base_path('routes/bot.php'), "<?php\n");
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])->assertSuccessful();
+
+    expect(File::get(base_path('routes/bot.php')))->toBe(<<<'PHP'
+        <?php
+
+        use App\Bots\Assistant;
+        use Laravel\Converse\Facades\Converse;
+
+        Converse::bot('assistant', Assistant::class)->connection('web');
+
+        PHP);
+});
+
+it('tells the developer how to reach the chat page', function (): void {
+    packageJson(['react' => '^19.0', '@inertiajs/react' => '^2.0']);
+
+    $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsOutputToContain('Visit [/chat], or link it from your navigation.')
+        ->assertSuccessful();
 });
 
 it('leaves an assistant bot registered elsewhere alone and says how to bind it to the web', function (): void {
@@ -170,7 +197,7 @@ it('overwrites an existing page when forced', function (): void {
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
 
-    expect(File::get(resource_path('js/pages/Chat.vue')))->toContain('<Chat :chat v-slot=');
+    expect(File::get(resource_path('js/pages/Chat.vue')))->toContain("<Chat\n        :chat");
 });
 
 it('tells the developer what to run when the Node installation fails', function (): void {

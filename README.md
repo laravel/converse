@@ -3,10 +3,12 @@
 - [Introduction](#introduction)
 - [Installation](#installation)
     - [Web Chat](#web-chat)
+    - [Local Development](#local-development)
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
     - [Webhooks](#webhooks)
+    - [Pruning](#pruning)
 - [Defining Bots](#defining-bots)
     - [Creating Handlers](#creating-handlers)
     - [Handler Contracts](#handler-contracts)
@@ -44,13 +46,13 @@ Converse also integrates with [Laravel AI](https://github.com/laravel/ai). You m
 
 ## Installation
 
-To get started, install Converse via the Composer package manager:
+Converse requires PHP 8.4+ and Laravel 13+. To get started, install Converse via the Composer package manager:
 
 ```shell
 composer require laravel/converse
 ```
 
-Next, publish and run the Converse migrations. Converse stores threads, transcripts, subscriptions, and pending approvals in your database:
+Next, publish and run the Converse migrations. Converse stores threads, transcripts, subscriptions, pending approvals, and web chat runs in your database:
 
 ```shell
 php artisan vendor:publish --tag=converse-migrations
@@ -72,6 +74,8 @@ If your application uses Vue or React, the `converse:install` command does all o
 php artisan converse:install
 ```
 
+The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. The page links to `?new=1` to start a new conversation, which the route passes to `Converse::chat('assistant', new: true)`. Web turns run after the response is sent by default (`CONVERSE_WEB_EXECUTION=auto`), so no queue worker is needed; set it to `queued` to run them on your queue instead.
+
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
 A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. To hand your handlers something else, add a `toConverseUser` method to your user model:
@@ -84,6 +88,18 @@ public function toConverseUser(): ConverseUser
     return new ConverseUser(id: (string) $this->getKey(), name: $this->name, username: $this->username);
 }
 ```
+
+### Local Development
+
+To install Converse from a local checkout, add the checkout as a Composer path repository and link both JavaScript packages, since the framework package depends on the core package:
+
+```shell
+composer config repositories.converse path ../converse
+composer require laravel/converse:@dev
+pnpm add @laravel/converse-react@link:../converse/packages/react @laravel/converse@link:../converse/packages/converse
+```
+
+A linked package resolves its own copy of the framework, so dedupe it in your `vite.config.ts` with `resolve: { dedupe: ['react', 'react-dom'] }` (or `['vue']` for Vue). For React, also point TypeScript at your application's types in the `paths` of your `tsconfig.json`: `"react": ["./node_modules/@types/react"]` and `"react/*": ["./node_modules/@types/react/*"]`.
 
 ## Configuration
 
@@ -209,6 +225,20 @@ Converse registers one webhook route for every bot and connection:
 ```
 
 Converse verifies and acknowledges each webhook at once, then handles it in a queued `HandleInboundEvent` job. You may choose the queue connection and name with the `queue` options in your configuration file.
+
+### Pruning
+
+Converse keeps threads and the event log of web runs for the number of days in the `storage.retention` option (`CONVERSE_STORAGE_RETENTION`, 60 by default). The `ThreadEvent` and `Thread` models are prunable: events are pruned once their run ended before the retention period, and threads once they have been idle that long and have no subscription, along with their transcript and staged attachments. Since the `model:prune` command only discovers the models in your `app/Models` directory, name Converse's models when you schedule it in your application's `routes/console.php` file:
+
+```php
+use Illuminate\Support\Facades\Schedule;
+use Laravel\Converse\Models\Thread;
+use Laravel\Converse\Models\ThreadEvent;
+
+Schedule::command('model:prune', [
+    '--model' => [ThreadEvent::class, Thread::class],
+])->daily();
+```
 
 ## Defining Bots
 
@@ -598,6 +628,8 @@ To drive bots with AI agents, install [Laravel AI](https://github.com/laravel/ai
 ```shell
 composer require laravel/ai
 ```
+
+Agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you.
 
 ### Agent-Driven Bots
 
