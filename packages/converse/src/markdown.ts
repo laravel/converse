@@ -14,6 +14,31 @@ const STASH_MARKER = '\uE000'
 const STASHED = /\uE000(\d+)\uE000/g
 
 /**
+ * The private-use character that stands in for a pipe that does not split a table row.
+ */
+const LITERAL_PIPE = '\uE001'
+
+/**
+ * A table's delimiter row, such as `| --- | :-: |`.
+ */
+const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+
+/**
+ * A delimiter row that is still arriving, holding nothing but its own characters so far.
+ */
+const PARTIAL_DELIMITER_ROW = /^[\s|:-]*$/
+
+/**
+ * How a table column aligns, where `null` leaves it to the stylesheet.
+ */
+type Alignment = 'left' | 'center' | 'right' | null
+
+/**
+ * A table being read, row by row.
+ */
+type Table = { alignments: Alignment[]; header: string[]; rows: string[][] }
+
+/**
  * Render markdown that is still arriving, escaped first and emitting fixed tags.
  */
 export function renderStreamingMarkdown(markdown: string): string {
@@ -26,6 +51,7 @@ export function renderStreamingMarkdown(markdown: string): string {
   let quote = false
   let fence: string | null = null
   let code: string[] = []
+  let table: Table | null = null
 
   const closeParagraph = (): void => {
     if (paragraph.length > 0) {
@@ -48,13 +74,22 @@ export function renderStreamingMarkdown(markdown: string): string {
     }
   }
 
+  const closeTable = (): void => {
+    if (table) {
+      html.push(tableHtml(table))
+      table = null
+    }
+  }
+
   const closeBlocks = (): void => {
     closeParagraph()
     closeList()
     closeQuote()
+    closeTable()
   }
 
-  for (const line of lines) {
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]
     // A fence may never close, so everything after an opening one stays code.
     const fenceMatch = /^\s*(```+|~~~+)\s*(\S*)\s*$/.exec(line)
 
@@ -80,6 +115,17 @@ export function renderStreamingMarkdown(markdown: string): string {
 
       continue
     }
+
+    if (table && isTableRow(line)) {
+      // The row still arriving waits for its first cell, or it would flash as an empty row.
+      if (index < lines.length - 1 || !/^[\s|]*$/.test(line)) {
+        table.rows.push(cellsOf(line))
+      }
+
+      continue
+    }
+
+    closeTable()
 
     if (line.trim() === '') {
       closeBlocks()
@@ -137,6 +183,29 @@ export function renderStreamingMarkdown(markdown: string): string {
       continue
     }
 
+    const alignments = isTableRow(line) ? alignmentsFor(line, lines[index + 1]) : null
+
+    if (alignments) {
+      closeBlocks()
+      table = { alignments, header: cellsOf(line), rows: [] }
+      index += 1
+
+      continue
+    }
+
+    // A header still waiting for its delimiter row is shown as one, rather than as a line of pipes.
+    if (isPendingHeader(lines, index)) {
+      closeBlocks()
+
+      const header = cellsOf(line)
+
+      if (header.some((cell) => cell !== '')) {
+        table = { alignments: header.map(() => null), header, rows: [] }
+      }
+
+      break
+    }
+
     if (list && html[html.length - 1]?.startsWith('<li>')) {
       const previous = html.pop() as string
       html.push(`${previous.slice(0, -'</li>'.length)} ${inline(line.trim())}</li>`)
@@ -155,6 +224,92 @@ export function renderStreamingMarkdown(markdown: string): string {
   closeBlocks()
 
   return html.join('')
+}
+
+/**
+ * Determine if a line holds a pipe that splits it into cells.
+ */
+function isTableRow(line: string): boolean {
+  return withLiteralPipes(line).includes('|')
+}
+
+/**
+ * Get the column alignments a delimiter row gives a header, or `null` when it is not the header's delimiter.
+ */
+function alignmentsFor(header: string, delimiter: string | undefined): Alignment[] | null {
+  if (delimiter === undefined || !delimiter.includes('|') || !DELIMITER_ROW.test(delimiter)) {
+    return null
+  }
+
+  const cells = cellsOf(delimiter)
+
+  return cells.length === cellsOf(header).length ? cells.map(alignmentOf) : null
+}
+
+/**
+ * Get the alignment a delimiter cell's colons ask for.
+ */
+function alignmentOf(cell: string): Alignment {
+  if (cell.startsWith(':') && cell.endsWith(':')) {
+    return 'center'
+  }
+
+  if (cell.endsWith(':')) {
+    return 'right'
+  }
+
+  return cell.startsWith(':') ? 'left' : null
+}
+
+/**
+ * Determine if a line opens a table whose delimiter row has not fully arrived, which only the end of the text can be.
+ */
+function isPendingHeader(lines: string[], index: number): boolean {
+  const rest = lines.slice(index + 1)
+
+  return (
+    lines[index].trim().startsWith('|') && rest.length <= 1 && rest.every((line) => PARTIAL_DELIMITER_ROW.test(line))
+  )
+}
+
+/**
+ * Split a table row into its cells, leaving the pipes in code spans and the escaped ones whole.
+ */
+function cellsOf(row: string): string[] {
+  return withLiteralPipes(row)
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim().replaceAll(LITERAL_PIPE, '|'))
+}
+
+/**
+ * Swap the pipes that do not split a row for a placeholder.
+ */
+function withLiteralPipes(row: string): string {
+  return row
+    .replaceAll(LITERAL_PIPE, '')
+    .replace(/\\\|/g, LITERAL_PIPE)
+    .replace(/`[^`]+`/g, (span) => span.replaceAll('|', LITERAL_PIPE))
+}
+
+/**
+ * Render a table, padding a short row and dropping the cells past the header's.
+ */
+function tableHtml(table: Table): string {
+  const cells = (row: string[], tag: 'th' | 'td'): string =>
+    table.alignments
+      .map((alignment, column) => {
+        const align = alignment ? ` align="${alignment}"` : ''
+
+        return `<${tag}${align}>${inline(row[column] ?? '')}</${tag}>`
+      })
+      .join('')
+
+  const body = table.rows.map((row) => `<tr>${cells(row, 'td')}</tr>`).join('')
+
+  return `<table><thead><tr>${cells(table.header, 'th')}</tr></thead>${body === '' ? '' : `<tbody>${body}</tbody>`}</table>`
 }
 
 /**

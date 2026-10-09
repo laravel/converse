@@ -1254,6 +1254,89 @@ describe('the transcript', () => {
     expect(chat.messages[0].toolCalls[0]).toMatchObject({ result: 'Saved.', state: 'complete', error: null })
   })
 
+  it('renders a stored answer’s web search, citations and usage the way they streamed', async () => {
+    const search = {
+      provider: 'anthropic',
+      itemId: 'srvtoolu_1',
+      type: 'server_tool_use',
+      data: {},
+      status: 'completed',
+    }
+    const results = { ...search, type: 'web_search_tool_result', status: 'result_received' }
+    const docs = { url: 'https://laravel.com/docs/13.x', title: 'Laravel 13' }
+    const news = { url: 'https://laravel-news.com' }
+    const usage = {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      inputTokens: 120,
+      outputTokens: 30,
+      totalTokens: 150,
+    }
+    const { connection, next } = transport()
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'STEP_STARTED', stepName: '1' })
+      emit({ type: 'CUSTOM', name: 'provider-tool', value: search })
+      emit({ type: 'CUSTOM', name: 'provider-tool', value: results })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'text-1', delta: 'Laravel 13 is out.' })
+      emit({ type: 'CUSTOM', name: 'citation', value: docs })
+      emit({ type: 'CUSTOM', name: 'citation', value: news })
+      emit({ type: 'CUSTOM', name: 'citation', value: docs })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1', usage: [usage] })
+    })
+
+    const live = chatWith(sourceRef(), { connection })
+
+    await live.send('What is new?')
+
+    const reloaded = chatWith(
+      sourceRef({
+        messages: [
+          payloadMessage({
+            content: 'Laravel 13 is out.',
+            usage,
+            parts: [
+              { type: 'custom', name: 'provider-tool', value: search },
+              { type: 'custom', name: 'provider-tool', value: results },
+              { type: 'text', text: 'Laravel 13 is out.' },
+              { type: 'custom', name: 'citation', value: docs },
+              { type: 'custom', name: 'citation', value: news },
+              { type: 'custom', name: 'citation', value: docs },
+            ],
+          }),
+        ],
+      }),
+    )
+
+    const pick = (message: ChatMessage) => ({
+      parts: message.parts,
+      citations: message.citations,
+      usage: message.usage,
+      provider: message.provider,
+      model: message.model,
+    })
+
+    expect(pick(reloaded.messages[0])).toEqual(pick(live.messages[1]))
+    expect(reloaded.messages[0].citations).toEqual([
+      { title: 'Laravel 13', url: 'https://laravel.com/docs/13.x' },
+      { title: null, url: 'https://laravel-news.com' },
+    ])
+    expect(reloaded.messages[0].parts.map((part) => part.type)).toEqual([
+      'data-provider-tool',
+      'data-provider-tool',
+      'text',
+      'source-url',
+      'source-url',
+      'source-url',
+    ])
+    expect(reloaded.messages[0]).toMatchObject({
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      usage: { totalTokens: 150 },
+    })
+  })
+
   it('keeps the rendered messages while the payload has not moved', () => {
     const chat = chatWith(sourceRef({ messages: [payloadMessage()] }))
 

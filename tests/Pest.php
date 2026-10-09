@@ -7,6 +7,7 @@ use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -248,4 +249,54 @@ function serverSentData(string $frame): array
 function streamFrames(TestResponse $response): Collection
 {
     return collect(serverSentEvents($response)['events'])->pluck('payload');
+}
+
+function storeWebSearchAnswer(string $answer = 'Hello!'): void
+{
+    DB::table('agent_conversation_messages')->where('role', 'assistant')->where('content', $answer)->update([
+        'steps' => json_encode([[
+            'reasoning' => 'Searching the docs.',
+            'content' => 'Laravel 13 is out.',
+            'tool_calls' => [],
+            'provider_tool_calls' => [
+                ['id' => 'srvtoolu_1', 'type' => 'server_tool_use', 'data' => ['name' => 'web_search', 'input' => ['query' => 'laravel 13']]],
+                ['id' => 'srvtoolu_1', 'type' => 'web_search_tool_result', 'data' => ['content' => [['url' => 'https://laravel.com/docs/13.x']]]],
+            ],
+        ]]),
+        'usage' => json_encode(['input_tokens' => 120, 'output_tokens' => 30, 'cache_read_input_tokens' => 100, 'cache_write_input_tokens' => null, 'reasoning_tokens' => null]),
+        'meta' => json_encode(['provider' => 'anthropic', 'model' => 'claude-opus-5-5', 'citations' => [
+            ['url' => 'https://laravel.com/docs/13.x', 'title' => 'Laravel 13', 'start_index' => null, 'end_index' => null],
+            ['url' => 'https://laravel-news.com', 'title' => null, 'start_index' => 0, 'end_index' => 4],
+        ]]),
+    ]);
+}
+
+/**
+ * @return list<array<string, mixed>>
+ */
+function webSearchAnswerParts(): array
+{
+    return [
+        ['type' => 'reasoning', 'text' => 'Searching the docs.'],
+        ['type' => 'custom', 'name' => 'provider-tool', 'value' => ['provider' => 'anthropic', 'itemId' => 'srvtoolu_1', 'type' => 'server_tool_use', 'data' => ['name' => 'web_search', 'input' => ['query' => 'laravel 13']], 'status' => 'completed']],
+        ['type' => 'custom', 'name' => 'provider-tool', 'value' => ['provider' => 'anthropic', 'itemId' => 'srvtoolu_1', 'type' => 'web_search_tool_result', 'data' => ['content' => [['url' => 'https://laravel.com/docs/13.x']]], 'status' => 'result_received']],
+        ['type' => 'text', 'text' => 'Laravel 13 is out.'],
+        ['type' => 'custom', 'name' => 'citation', 'value' => ['url' => 'https://laravel.com/docs/13.x', 'title' => 'Laravel 13']],
+        ['type' => 'custom', 'name' => 'citation', 'value' => ['url' => 'https://laravel-news.com']],
+    ];
+}
+
+/**
+ * @return array<string, int|string>
+ */
+function webSearchAnswerUsage(): array
+{
+    return [
+        'provider' => 'anthropic',
+        'model' => 'claude-opus-5-5',
+        'inputTokens' => 120,
+        'outputTokens' => 30,
+        'totalTokens' => 150,
+        'cachedInputTokens' => 100,
+    ];
 }

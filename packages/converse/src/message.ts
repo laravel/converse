@@ -4,6 +4,7 @@ import type {
   AgUiInterrupt,
   AgUiMessage,
   AgUiStoredPart,
+  AgUiUsage,
   ChatFilePart,
   ChatMessage,
   ChatMessagePart,
@@ -11,6 +12,7 @@ import type {
   ChatTranscript,
   ChatToolCallState,
   ChatDataPart,
+  ChatSourcePart,
   ChatToolPart,
   CustomEvent,
   PendingApproval,
@@ -231,27 +233,32 @@ function assistantFromSnapshot(message: AgUiMessage): ChatMessage {
 
   const stored = message.parts ?? []
 
+  const settled: ChatMessage = {
+    ...emptyMessage(message.id, 'assistant'),
+    content,
+    status: 'complete',
+    createdAt: message.createdAt ?? null,
+    toolCalls: calls,
+    usage: message.usage === undefined ? null : usageFrom(message.usage),
+    provider: message.usage?.provider ?? null,
+    model: message.usage?.model ?? null,
+  }
+
   if (stored.length === 0) {
     return {
-      ...emptyMessage(message.id, 'assistant'),
-      content,
-      status: 'complete',
-      createdAt: message.createdAt ?? null,
-      toolCalls: calls,
+      ...settled,
       parts: [...(content === '' ? [] : [{ type: 'text' as const, text: content }]), ...calls.map(toToolPart)],
     }
   }
 
   const reasoning = stored.flatMap((part) => (part.type === 'reasoning' ? [part.text] : []))
+  const parts = orderedParts(stored, calls)
 
   return {
-    ...emptyMessage(message.id, 'assistant'),
-    content,
+    ...settled,
     reasoning: reasoning.join('\n\n'),
-    status: 'complete',
-    createdAt: message.createdAt ?? null,
-    toolCalls: calls,
-    parts: orderedParts(stored, calls),
+    citations: citationsFrom(parts),
+    parts,
   }
 }
 
@@ -262,6 +269,10 @@ function orderedParts(stored: AgUiStoredPart[], calls: ChatToolCall[]): ChatMess
   const named = new Set<string>()
 
   const parts = stored.flatMap((part): ChatMessagePart[] => {
+    if (part.type === 'custom') {
+      return [customPart(part)]
+    }
+
     if (part.type !== 'tool') {
       return [{ type: part.type, text: part.text }]
     }
@@ -508,11 +519,7 @@ export class StreamedMessage {
    */
   protected applyRunFinished(event: RunFinishedEvent): void {
     for (const usage of event.usage ?? []) {
-      this.message.usage = mergeUsage(this.message.usage, {
-        inputTokens: usage.inputTokens ?? null,
-        outputTokens: usage.outputTokens ?? null,
-        totalTokens: usage.totalTokens ?? null,
-      })
+      this.message.usage = mergeUsage(this.message.usage, usageFrom(usage))
 
       this.message.provider = usage.provider ?? this.message.provider
       this.message.model = usage.model ?? this.message.model
@@ -547,23 +554,16 @@ export class StreamedMessage {
    * Apply an extension event, which is a citation or a data part.
    */
   protected applyCustom(event: CustomEvent): void {
-    if (event.name !== 'citation') {
-      this.recordDataPart(event)
+    const part = customPart(event)
+
+    if (part.type !== 'source-url') {
+      this.recordDataPart(part)
 
       return
     }
 
-    this.message.parts = [
-      ...this.message.parts,
-      {
-        type: 'source-url',
-        sourceId: String((event.value.url as string | null) ?? ''),
-        url: String((event.value.url as string | null) ?? ''),
-        title: (event.value.title as string | null) ?? null,
-      },
-    ]
-
-    this.deriveCitations()
+    this.message.parts = [...this.message.parts, part]
+    this.message.citations = citationsFrom(this.message.parts)
   }
 
   /**
@@ -743,21 +743,13 @@ export class StreamedMessage {
   }
 
   /**
-   * Record an extension event as a data part, replacing the one that shares its id.
+   * Record a data part, replacing the one that shares its id.
    */
-  protected recordDataPart(event: CustomEvent): void {
-    const id = typeof event.value.id === 'string' ? event.value.id : null
-
-    const part: ChatDataPart = {
-      type: `data-${event.name}`,
-      id,
-      data: event.value,
-    }
-
+  protected recordDataPart(part: ChatDataPart): void {
     const existing =
-      id === null
+      part.id === null
         ? -1
-        : this.message.parts.findIndex((candidate) => candidate.type === part.type && candidate.id === id)
+        : this.message.parts.findIndex((candidate) => candidate.type === part.type && candidate.id === part.id)
 
     if (existing === -1) {
       this.message.parts = [...this.message.parts, part]
@@ -770,24 +762,55 @@ export class StreamedMessage {
     parts[existing] = part
     this.message.parts = parts
   }
+}
 
-  /**
-   * Derive the citations from the parts, one per source however often it is cited.
-   */
-  protected deriveCitations(): void {
-    const seen = new Set<string>()
-    const citations: ChatMessage['citations'] = []
+/**
+ * Render an extension event as its part, which is a source for a citation and a data part otherwise.
+ */
+function customPart(event: Pick<CustomEvent, 'name' | 'value'>): ChatSourcePart | ChatDataPart {
+  if (event.name !== 'citation') {
+    return {
+      type: `data-${event.name}`,
+      id: typeof event.value.id === 'string' ? event.value.id : null,
+      data: event.value,
+    }
+  }
 
-    for (const part of this.message.parts) {
-      if (part.type !== 'source-url' || seen.has(part.url)) {
-        continue
-      }
+  return {
+    type: 'source-url',
+    sourceId: String((event.value.url as string | null) ?? ''),
+    url: String((event.value.url as string | null) ?? ''),
+    title: (event.value.title as string | null) ?? null,
+  }
+}
 
-      seen.add(part.url)
-      citations.push({ title: part.title, url: part.url })
+/**
+ * Derive the citations from the parts, one per source however often it is cited.
+ */
+function citationsFrom(parts: ChatMessagePart[]): ChatMessage['citations'] {
+  const seen = new Set<string>()
+  const citations: ChatMessage['citations'] = []
+
+  for (const part of parts) {
+    if (part.type !== 'source-url' || seen.has(part.url)) {
+      continue
     }
 
-    this.message.citations = citations
+    seen.add(part.url)
+    citations.push({ title: part.title, url: part.url })
+  }
+
+  return citations
+}
+
+/**
+ * Read the token counts out of the usage a run reported.
+ */
+function usageFrom(usage: AgUiUsage): ChatMessage['usage'] {
+  return {
+    inputTokens: usage.inputTokens ?? null,
+    outputTokens: usage.outputTokens ?? null,
+    totalTokens: usage.totalTokens ?? null,
   }
 }
 

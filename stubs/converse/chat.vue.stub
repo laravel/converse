@@ -49,9 +49,8 @@ defineProps<{ chat: ChatPayload }>();
                 :ref="composer.container"
                 class="min-h-0 flex-1 overflow-y-auto"
             >
-                <component
-                    :is="infiniteScrollProps ? InfiniteScroll : 'div'"
-                    v-bind="infiniteScrollProps ?? {}"
+                <InfiniteScroll
+                    v-bind="infiniteScrollProps!"
                     class="flex min-h-full flex-col gap-6 py-6"
                 >
                     <p
@@ -150,7 +149,7 @@ defineProps<{ chat: ChatPayload }>();
                     </article>
 
                     <div :style="composer.spacerStyle" />
-                </component>
+                </InfiniteScroll>
             </div>
 
             <p

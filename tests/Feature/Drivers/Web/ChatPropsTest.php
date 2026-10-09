@@ -133,6 +133,22 @@ it('pages an agent transcript merged with its commands newest first with a curso
     ]);
 });
 
+it('hands an older page the web searches, citations and usage its answers streamed', function (): void {
+    postWebTurn('one', messageId: 'a1');
+    $this->travel(1)->second();
+    postWebTurn('two', messageId: 'a2');
+
+    storeWebSearchAnswer('Re: one');
+
+    $first = inertiaChat('support')->json();
+    $older = inertiaChat('support', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
+    $answer = collect($older['props']['assistant']['messages']['data'])->firstWhere('role', 'assistant');
+
+    expect($answer['content'])->toBe('Re: one')
+        ->and($answer['parts'])->toBe(webSearchAnswerParts())
+        ->and($answer['usage'])->toBe(webSearchAnswerUsage());
+});
+
 it('keeps the interrupts and offset of the newest page while scrolling', function (): void {
     seedHandlerTurns(3);
 

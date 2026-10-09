@@ -172,15 +172,19 @@ export type AgUiMessage = {
   createdAt?: string | null
   // Converse's own: a stored answer's text, reasoning and tool calls in the order they streamed.
   parts?: AgUiStoredPart[]
+  // Converse's own: what a stored answer's run reported on `RUN_FINISHED`.
+  usage?: AgUiUsage
 }
 
 /**
- * One piece of a stored answer, a tool call naming the entry in `toolCalls` it renders.
+ * One piece of a stored answer, a tool call naming the entry in `toolCalls` it renders and a custom part
+ * the `CUSTOM` event it streamed as.
  */
 export type AgUiStoredPart =
   | { type: 'text'; text: string }
   | { type: 'reasoning'; text: string }
   | { type: 'tool'; toolCallId: string }
+  | { type: 'custom'; name: string; value: Record<string, unknown> }
 
 /**
  * One piece of a message, being either its text or a file it carried.

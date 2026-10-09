@@ -168,3 +168,104 @@ describe('inline spans', () => {
     )
   })
 })
+
+describe('tables', () => {
+  it('renders a header, its body and the alignment each delimiter cell asks for', () => {
+    expect(
+      renderStreamingMarkdown('| Name | Role | Team | Age |\n|---|:---|:---:|---:|\n| Taylor | Founder | Core | 38 |'),
+    ).toBe(
+      '<table><thead><tr><th>Name</th><th align="left">Role</th><th align="center">Team</th><th align="right">Age</th></tr></thead>' +
+        '<tbody><tr><td>Taylor</td><td align="left">Founder</td><td align="center">Core</td><td align="right">38</td></tr></tbody></table>',
+    )
+  })
+
+  it('reads a table written without its outer pipes', () => {
+    expect(renderStreamingMarkdown('Name | Role\n--- | ---\nTaylor | Founder')).toBe(
+      '<table><thead><tr><th>Name</th><th>Role</th></tr></thead><tbody><tr><td>Taylor</td><td>Founder</td></tr></tbody></table>',
+    )
+  })
+
+  it('renders links, code and emphasis inside cells', () => {
+    expect(
+      renderStreamingMarkdown('| Package | Docs |\n|---|---|\n| **`laravel/ai`** | [_docs_](https://laravel.com) |'),
+    ).toBe(
+      '<table><thead><tr><th>Package</th><th>Docs</th></tr></thead><tbody><tr><td><strong><code>laravel/ai</code></strong></td>' +
+        '<td><a href="https://laravel.com" target="_blank" rel="noopener noreferrer"><em>docs</em></a></td></tr></tbody></table>',
+    )
+  })
+
+  it('escapes markup inside cells', () => {
+    expect(renderStreamingMarkdown('| <b>Head</b> |\n| --- |\n| <script>alert(1)</script> |')).toBe(
+      '<table><thead><tr><th>&lt;b&gt;Head&lt;/b&gt;</th></tr></thead><tbody><tr><td>&lt;script&gt;alert(1)&lt;/script&gt;</td></tr></tbody></table>',
+    )
+  })
+
+  it('keeps a pipe inside a code span or escaped with a backslash in its cell', () => {
+    expect(renderStreamingMarkdown('| Operator | Meaning |\n|---|---|\n| `a || b` | either \\| or |')).toBe(
+      '<table><thead><tr><th>Operator</th><th>Meaning</th></tr></thead><tbody><tr><td><code>a || b</code></td><td>either | or</td></tr></tbody></table>',
+    )
+  })
+
+  it('pads a short row and drops the cells past the header', () => {
+    expect(renderStreamingMarkdown('| a | b |\n|---|---|\n| 1 |\n| 1 | 2 | 3 |')).toBe(
+      '<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td></td></tr><tr><td>1</td><td>2</td></tr></tbody></table>',
+    )
+  })
+
+  it('ends at a blank line or a line without a pipe', () => {
+    expect(renderStreamingMarkdown('| a |\n|---|\n| 1 |\n\nAfter.')).toBe(
+      '<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><p>After.</p>',
+    )
+    expect(renderStreamingMarkdown('Before.\n| a |\n|---|\n| 1 |\nAfter.')).toBe(
+      '<p>Before.</p><table><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><p>After.</p>',
+    )
+  })
+
+  it('leaves a line with a pipe in its prose as text', () => {
+    expect(renderStreamingMarkdown('Pipe it with a | b.\nThen carry on.')).toBe(
+      '<p>Pipe it with a | b. Then carry on.</p>',
+    )
+    expect(renderStreamingMarkdown('cats | dogs')).toBe('<p>cats | dogs</p>')
+  })
+
+  it('leaves a header whose delimiter row has another column count as text', () => {
+    expect(renderStreamingMarkdown('| a | b |\n|---|\nAfter.')).toBe('<p>| a | b | |---| After.</p>')
+  })
+
+  it('leaves a code span with a pipe in it as text outside a table', () => {
+    expect(renderStreamingMarkdown('Run `a | b` now.')).toBe('<p>Run <code>a | b</code> now.</p>')
+  })
+})
+
+describe('a table that is still arriving', () => {
+  it('shows a header waiting for its delimiter row as a header rather than as pipes', () => {
+    const header = '<table><thead><tr><th>Name</th><th>Role</th></tr></thead></table>'
+
+    expect(renderStreamingMarkdown('Users:\n| Name | Role |')).toBe(`<p>Users:</p>${header}`)
+    expect(renderStreamingMarkdown('Users:\n| Name | Role |\n')).toBe(`<p>Users:</p>${header}`)
+    expect(renderStreamingMarkdown('Users:\n| Name | Role |\n|--')).toBe(`<p>Users:</p>${header}`)
+    expect(renderStreamingMarkdown('Users:\n| Name | Role |\n|---|:')).toBe(`<p>Users:</p>${header}`)
+  })
+
+  it('takes the alignment once the delimiter row is whole', () => {
+    expect(renderStreamingMarkdown('| Name | Age |\n|---|--:|')).toBe(
+      '<table><thead><tr><th>Name</th><th align="right">Age</th></tr></thead></table>',
+    )
+  })
+
+  it('shows nothing for a header that is only its opening pipe so far', () => {
+    expect(renderStreamingMarkdown('Users:\n|')).toBe('<p>Users:</p>')
+  })
+
+  it('shows the complete rows and a row still arriving once it has a cell', () => {
+    const header = '<thead><tr><th>Name</th><th>Role</th></tr></thead>'
+    const taylor = '<tr><td>Taylor</td><td>Founder</td></tr>'
+
+    expect(renderStreamingMarkdown('| Name | Role |\n|---|---|\n| Taylor | Founder |\n|')).toBe(
+      `<table>${header}<tbody>${taylor}</tbody></table>`,
+    )
+    expect(renderStreamingMarkdown('| Name | Role |\n|---|---|\n| Taylor | Founder |\n| Nu')).toBe(
+      `<table>${header}<tbody>${taylor}<tr><td>Nu</td><td></td></tr></tbody></table>`,
+    )
+  })
+})

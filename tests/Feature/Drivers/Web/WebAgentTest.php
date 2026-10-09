@@ -169,6 +169,29 @@ it('hands a reload the stored assistant parts in the order they streamed', funct
     ]);
 });
 
+it('hands a reload the web searches, citations and usage the answer streamed', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    postWebTurn()->assertAccepted();
+
+    storeWebSearchAnswer();
+
+    $assistant = collect(Converse::chat('support')->toArray()['messages'])->firstWhere('role', 'assistant');
+
+    expect($assistant['parts'])->toBe(webSearchAnswerParts())
+        ->and($assistant['usage'])->toBe(webSearchAnswerUsage());
+});
+
+it('leaves the usage off a reloaded answer that stored none', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    postWebTurn()->assertAccepted();
+
+    DB::table('agent_conversation_messages')->where('role', 'assistant')->update(['usage' => '[]']);
+
+    expect(collect(Converse::chat('support')->toArray()['messages'])->firstWhere('role', 'assistant'))->not->toHaveKey('usage');
+});
+
 it('hands approval decisions to the agent even when a handler takes direct messages', function (): void {
     $bot = Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
     $user = new GenericUser(['id' => 7]);

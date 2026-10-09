@@ -4,9 +4,7 @@ import {
     promptAttribute,
     renderStreamingMarkdown,
     type ChatPayload,
-    type InfiniteScrollProps,
 } from '@laravel/converse-react';
-import type { ReactNode } from 'react';
 
 export default function ChatPage({ chat }: { chat: ChatPayload }) {
     return (
@@ -42,7 +40,10 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                         ref={composer.container}
                         className="min-h-0 flex-1 overflow-y-auto"
                     >
-                        <Transcript infiniteScrollProps={infiniteScrollProps}>
+                        <InfiniteScroll
+                            {...infiniteScrollProps!}
+                            className="flex min-h-full flex-col gap-6 py-6"
+                        >
                             {messages.length === 0 && (
                                 <p className="my-auto text-center text-sm text-neutral-400">
                                     Send a message to get started.
@@ -184,7 +185,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                             ))}
 
                             <div style={composer.spacerStyle} />
-                        </Transcript>
+                        </InfiniteScroll>
                     </div>
 
                     {error && (
@@ -236,25 +237,5 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                 </div>
             )}
         </Chat>
-    );
-}
-
-function Transcript({
-    infiniteScrollProps,
-    children,
-}: {
-    infiniteScrollProps: InfiniteScrollProps | null;
-    children: ReactNode;
-}) {
-    const className = 'flex min-h-full flex-col gap-6 py-6';
-
-    if (!infiniteScrollProps) {
-        return <div className={className}>{children}</div>;
-    }
-
-    return (
-        <InfiniteScroll {...infiniteScrollProps} className={className}>
-            {children}
-        </InfiniteScroll>
     );
 }

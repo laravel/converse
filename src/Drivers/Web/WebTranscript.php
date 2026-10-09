@@ -17,6 +17,7 @@ use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
 use Laravel\Ai\Models\ConversationMessage;
+use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentResolver;
@@ -219,39 +220,113 @@ class WebTranscript
         }
 
         $createdAt = $message->createdAt instanceof CarbonInterface ? ['createdAt' => $message->createdAt->format(DATE_ATOM)] : [];
-        $parts = $message->role === 'assistant' && $message->steps !== [] ? ['parts' => $this->assistantParts($message)] : [];
+        $assistant = $message->role === 'assistant' ? $this->assistantFields($message) : [];
 
         return array_map(
-            fn (array $clientMessage): array => $clientMessage + $createdAt + ($clientMessage['role'] === 'assistant' ? $parts : []),
+            fn (array $clientMessage): array => $clientMessage + $createdAt + ($clientMessage['role'] === 'assistant' ? $assistant : []),
             AgentUserInteraction::toClientState($this->conversationMessages([$message]))['messages'],
         );
     }
 
     /**
-     * @return list<array<string, string>>
+     * @return array<string, mixed>
+     */
+    protected function assistantFields(StoredMessage $message): array
+    {
+        return [
+            ...($message->steps !== [] ? ['parts' => $this->assistantParts($message)] : []),
+            ...($message->usage !== [] ? ['usage' => $this->usage($message)] : []),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
      */
     protected function assistantParts(StoredMessage $message): array
     {
+        $provider = $this->metaString($message, 'provider');
+
         return array_values(collect($message->steps)
-            ->flatMap(fn (array $step): array => $this->stepParts($step))
+            ->flatMap(fn (array $step): array => $this->stepParts($step, $provider))
+            ->concat($this->citationParts($message))
             ->all());
     }
 
     /**
      * @param  array<string, mixed>  $step
-     * @return list<array<string, string>>
+     * @return list<array<string, mixed>>
      */
-    protected function stepParts(array $step): array
+    protected function stepParts(array $step, ?string $provider): array
     {
         $reasoning = is_string($step['reasoning'] ?? null) ? $step['reasoning'] : '';
         $text = is_string($step['content'] ?? null) ? $step['content'] : '';
         $toolCalls = is_array($step['tool_calls'] ?? null) ? $step['tool_calls'] : [];
+        $providerToolCalls = is_array($step['provider_tool_calls'] ?? null) ? $step['provider_tool_calls'] : [];
 
         return [
             ...(filled($reasoning) ? [['type' => 'reasoning', 'text' => $reasoning]] : []),
+            ...array_values(array_map(fn (array $call): array => $this->providerToolPart($call, $provider), $providerToolCalls)),
             ...(filled($text) ? [['type' => 'text', 'text' => $text]] : []),
             ...array_values(array_map(fn (array $toolCall): array => ['type' => 'tool', 'toolCallId' => (string) $toolCall['id']], $toolCalls)),
         ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $call
+     * @return array{type: string, name: string, value: array<string, mixed>}
+     */
+    protected function providerToolPart(array $call, ?string $provider): array
+    {
+        $type = (string) $call['type'];
+
+        return ['type' => 'custom', 'name' => 'provider-tool', 'value' => [
+            'provider' => $provider,
+            'itemId' => (string) $call['id'],
+            'type' => $type,
+            'data' => $call['data'],
+            'status' => str_ends_with($type, '_result') ? 'result_received' : 'completed',
+        ]];
+    }
+
+    /**
+     * @return list<array{type: string, name: string, value: array<string, mixed>}>
+     */
+    protected function citationParts(StoredMessage $message): array
+    {
+        $citations = is_array($message->meta['citations'] ?? null) ? $message->meta['citations'] : [];
+
+        return array_values(collect($citations)
+            ->filter(fn (mixed $citation): bool => is_array($citation) && is_string($citation['url'] ?? null))
+            ->map(fn (array $citation): array => ['type' => 'custom', 'name' => 'citation', 'value' => Arr::whereNotNull([
+                'url' => $citation['url'],
+                'title' => $citation['title'] ?? null,
+            ])])
+            ->all());
+    }
+
+    /**
+     * @return array<string, int|string>
+     */
+    protected function usage(StoredMessage $message): array
+    {
+        $usage = TextUsage::fromArray($message->usage);
+
+        return Arr::whereNotNull([
+            'provider' => $this->metaString($message, 'provider'),
+            'model' => $this->metaString($message, 'model'),
+            'inputTokens' => $usage->inputTokens,
+            'outputTokens' => $usage->outputTokens,
+            'totalTokens' => $usage->totalTokens(),
+            'reasoningTokens' => $usage->reasoningTokens,
+            'cachedInputTokens' => $usage->cacheReadInputTokens,
+        ]);
+    }
+
+    protected function metaString(StoredMessage $message, string $key): ?string
+    {
+        $value = $message->meta[$key] ?? null;
+
+        return is_string($value) ? $value : null;
     }
 
     /**
