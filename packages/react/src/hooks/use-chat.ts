@@ -6,12 +6,22 @@ import type {
   ChatQueuedMessage,
   ChatSession,
   ChatSource,
+  ChatState,
   ChatStatus,
   InfiniteScrollProps,
   PendingApproval,
 } from '@laravel/converse'
 import { transportFor } from '@laravel/converse'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useId,
+  useInsertionEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import type { UseChatOptions, ValueOrGetter } from '../types'
 
 /**
@@ -20,9 +30,9 @@ import type { UseChatOptions, ValueOrGetter } from '../types'
 type ChatSourceInput = ValueOrGetter<ChatSource>
 
 /**
- * The payload and options of the render in progress.
+ * The payload and options a render was given.
  */
-type LatestConfig = {
+type RenderConfig = {
   source: ChatSource
   options: UseChatOptions
 }
@@ -72,18 +82,11 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
  */
 export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): UseChatReturn {
   const scope = `chat-${normalizeScope(useId())}`
-  const resolvedSource = valueOf(source)
-  const latest = useRef<LatestConfig | null>(null)
+  const rendered: RenderConfig = { source: valueOf(source), options }
+  const committed = useRef(rendered)
+  const reading = useRef<RenderConfig | null>(null)
 
-  if (latest.current === null) {
-    latest.current = { source: resolvedSource, options }
-  }
-
-  // Assigned during render, since `getState()` reads here and an effect would leave it a render behind.
-  latest.current.source = resolvedSource
-  latest.current.options = options
-
-  const current = (): LatestConfig => latest.current as LatestConfig
+  const current = (): RenderConfig => reading.current ?? committed.current
 
   const [store] = useState<ChatStore>(() =>
     createChat({
@@ -102,12 +105,27 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
     }),
   )
 
-  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState)
-  const sourceThreadId = current().source.threadId ?? null
+  // A render reads its own payload, so a replaced prop is never a render behind, while a send reads the committed one.
+  const getSnapshot = (): ChatState => {
+    reading.current = rendered
+
+    try {
+      return store.getState()
+    } finally {
+      reading.current = null
+    }
+  }
+
+  const state = useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot)
+
+  // Insertion effects run before every layout effect, so a child's layout effect already sends with this commit.
+  useInsertionEffect(() => {
+    committed.current = rendered
+  })
 
   useIsoLayoutEffect(() => {
     store.syncSource()
-  }, [store, sourceThreadId])
+  }, [store, rendered.source.threadId ?? null])
 
   useEffect(() => store.mount(), [store])
 

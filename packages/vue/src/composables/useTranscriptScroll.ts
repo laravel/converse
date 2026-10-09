@@ -1,5 +1,14 @@
 import { createTranscriptScroll } from '@laravel/converse'
-import { computed, nextTick, onScopeDispose, ref, watch, type ComputedRef, type CSSProperties, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  shallowRef,
+  watch,
+  type ComputedRef,
+  type CSSProperties,
+  type Ref,
+} from 'vue'
 
 /**
  * The bindings a `useTranscriptScroll` call holds.
@@ -23,8 +32,8 @@ export type TranscriptScroll = {
  * Anchor the newest prompt near the top of the transcript and hold it there.
  */
 export function useTranscriptScroll({ offset }: { offset?: number } = {}): TranscriptScroll {
-  const container = ref<HTMLElement | null>(null)
-  const spacer = ref(0)
+  const container = shallowRef<HTMLElement | null>(null)
+  const spacer = shallowRef(0)
 
   // The offset is passed through as given, so an absent one takes the core's default.
   const scroll = createTranscriptScroll({
@@ -35,10 +44,7 @@ export function useTranscriptScroll({ offset }: { offset?: number } = {}): Trans
   })
 
   // `post`, so the element exists by the time the controller measures it.
-  watch(container, (element) => scroll.attach(element ?? null), {
-    immediate: true,
-    flush: 'post',
-  })
+  watch(container, (element) => scroll.attach(element), { flush: 'post' })
 
   onScopeDispose(() => scroll.attach(null))
 

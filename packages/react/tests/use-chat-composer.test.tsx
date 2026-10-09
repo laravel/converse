@@ -7,7 +7,8 @@
 
 import { createChat, type ChatConnection, type ChatStore } from '@laravel/converse'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { Suspense, startTransition, useLayoutEffect, useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useChatComposer } from '../src/hooks/use-chat-composer'
 
 const neverResolves: ChatConnection = () => new Promise(() => {})
@@ -20,6 +21,57 @@ function Harness({ chat }: { chat: ChatStore }) {
   latest = composer
 
   return <span data-testid="draft">{composer.draft}</span>
+}
+
+type PendingPage = { beginTurn: () => void; waiting: boolean }
+
+const neverLoads = new Promise<never>(() => {})
+
+let setPendingPage: (page: PendingPage) => void
+
+/** Suspends for as long as the page it belongs to is still loading. */
+function Loading({ waiting }: { waiting: boolean }) {
+  if (waiting) {
+    throw neverLoads
+  }
+
+  return null
+}
+
+function TransitionHarness({ chat, initial }: { chat: ChatStore; initial: PendingPage }) {
+  const [page, setPage] = useState(initial)
+
+  setPendingPage = setPage
+  latest = useChatComposer(chat, { beginTurn: page.beginTurn })
+
+  return (
+    <Suspense fallback="loading">
+      <Loading waiting={page.waiting} />
+    </Suspense>
+  )
+}
+
+type SubmittingPage = { beginTurn: () => void; submitOnCommit: boolean }
+
+let setSubmittingPage: (page: SubmittingPage) => void
+
+function SubmitOnCommit({ submit, submitOnCommit }: { submit: (message: string) => unknown; submitOnCommit: boolean }) {
+  useLayoutEffect(() => {
+    if (submitOnCommit) {
+      submit('Hello')
+    }
+  }, [submit, submitOnCommit])
+
+  return null
+}
+
+function SubmittingHarness({ chat, initial }: { chat: ChatStore; initial: SubmittingPage }) {
+  const [page, setPage] = useState(initial)
+  const composer = useChatComposer(chat, { beginTurn: page.beginTurn })
+
+  setSubmittingPage = setPage
+
+  return <SubmitOnCommit submit={composer.submit} submitOnCommit={page.submitOnCommit} />
 }
 
 function renderComposer() {
@@ -61,5 +113,41 @@ describe('the draft', () => {
     act(() => latest.setDraft('Typed'))
 
     expect(latest.composer).toBe(first)
+  })
+})
+
+describe('beginning a turn', () => {
+  it('runs the callback on screen, not one from a render that has not committed', async () => {
+    const chat = createChat({
+      source: () => ({ endpoint: '/chat' }),
+      connection: neverResolves,
+    })
+    const shown = vi.fn()
+    const loading = vi.fn()
+
+    render(<TransitionHarness chat={chat} initial={{ beginTurn: shown, waiting: false }} />)
+
+    await act(async () => startTransition(() => setPendingPage({ beginTurn: loading, waiting: true })))
+
+    act(() => latest.submit('Hello'))
+
+    expect(shown).toHaveBeenCalledOnce()
+    expect(loading).not.toHaveBeenCalled()
+  })
+
+  it('runs the committed callback when a child submits from its own layout effect', () => {
+    const chat = createChat({
+      source: () => ({ endpoint: '/chat' }),
+      connection: neverResolves,
+    })
+    const before = vi.fn()
+    const after = vi.fn()
+
+    render(<SubmittingHarness chat={chat} initial={{ beginTurn: before, submitOnCommit: false }} />)
+
+    act(() => setSubmittingPage({ beginTurn: after, submitOnCommit: true }))
+
+    expect(after).toHaveBeenCalledOnce()
+    expect(before).not.toHaveBeenCalled()
   })
 })

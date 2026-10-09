@@ -50,6 +50,20 @@ describe('the container', () => {
 
     expect(remove).toHaveBeenCalled()
   })
+
+  it('detaches the way React 18 does, by calling the ref with null and ignoring the cleanup', () => {
+    const element = document.createElement('div')
+    const remove = vi.spyOn(element, 'removeEventListener')
+
+    render(<Harness />)
+
+    act(() => {
+      latest.container(element)
+      latest.container(null)
+    })
+
+    expect(remove).toHaveBeenCalled()
+  })
 })
 
 describe('a turn', () => {

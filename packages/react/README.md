@@ -141,6 +141,7 @@ type ChatProps = {
     anchorPrompts?: boolean;
     hasPrevious?: boolean;
     loadPrevious?: () => void;
+    ref?: Ref<ChatRef>;
 
     children: (props: ChatRenderProps) => ReactNode;
 };
@@ -157,6 +158,23 @@ Every prop is read fresh: `queue` each time a message arrives while the thread i
 ```
 
 The `anchorPrompts` prop scrolls each new prompt to the top of the transcript and holds it there. It defaults to `true`. You may turn it off for a chat in a sidebar, where reserving a viewport of room under the prompt is worse than leaving the scroll alone. The `hasPrevious` and `loadPrevious` props are passed straight through to the render prop, for a page driving pagination itself rather than nesting `<InfiniteScroll>`.
+
+A `ref` reaches the chat from outside the render prop, such as from a timer in an effect, and receives the same values the render prop does:
+
+```tsx
+import { Chat, type ChatRef } from "@laravel/converse-react";
+import { useRef } from "react";
+
+const thread = useRef<ChatRef>(null);
+
+<Chat ref={thread} chat={chat}>
+    {({ messages }) => (
+        // ...
+    )}
+</Chat>
+
+<button onClick={() => thread.current?.reset()}>Start over</button>
+```
 
 ## The `useChat` Hook
 

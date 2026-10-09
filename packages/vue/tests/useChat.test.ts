@@ -24,7 +24,7 @@ import type {
   ChatSource,
 } from '@laravel/converse'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, ref, type Ref } from 'vue'
+import { effectScope, nextTick, ref, watch, type Ref } from 'vue'
 import { useChat, type UseChatReturn } from '../src/composables/useChat'
 import { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from '../src/index'
 import type { UseChatOptions } from '../src/types'
@@ -348,6 +348,41 @@ describe('the scope', () => {
 })
 
 describe('the state it forwards', () => {
+  it('moves the transcript with each token, without touching the fields that stay put', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+    let emit: (event: AgUiEvent) => void = () => {}
+
+    next(async (send) => {
+      emit = send
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const latest = (): string => chat.messages.value[chat.messages.value.length - 1].content
+    const running = chat.send('Hello')
+
+    await nextTick()
+    emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+    emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-1', delta: 'Hi' })
+    await nextTick()
+
+    expect(latest()).toBe('Hi')
+
+    const statuses: string[] = []
+    const stop = watch(chat.status, (status) => statuses.push(status), { flush: 'sync' })
+
+    emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-1', delta: ' there' })
+    await nextTick()
+
+    expect(latest()).toBe('Hi there')
+    expect(statuses).toEqual([])
+
+    stop()
+    held.resolve()
+    await running
+  })
+
   it('forwards each queued message with the id of its user message', async () => {
     const { connection, next } = transport()
     const held = deferred()

@@ -11,13 +11,14 @@ import type {
   AgUiEvent,
   AgUiMessage,
   ChatAttachRequest,
+  ChatMessage,
   ChatConnection,
   ChatConnectionRequest,
   ChatSession,
   ChatSource,
 } from '@laravel/converse'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { StrictMode, useState } from 'react'
+import { StrictMode, Suspense, memo, startTransition, useLayoutEffect, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useChat } from '../src/hooks/use-chat'
 import { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from '../src/index'
@@ -133,6 +134,73 @@ function ResumeHarness({
   )
 }
 
+/** A page whose next payload may wait on data, the way a navigation inside a transition does. */
+type PendingPage = { source: ChatSource; headers: Record<string, string>; waiting: boolean }
+
+const neverLoads = new Promise<never>(() => {})
+
+/** Suspends for as long as the page it belongs to is still loading. */
+function Loading({ waiting }: { waiting: boolean }) {
+  if (waiting) {
+    throw neverLoads
+  }
+
+  return null
+}
+
+function TransitionHarness({ initial }: { initial: PendingPage }) {
+  const [page, setPage] = useState(initial)
+  const chat = useChat(page.source, { headers: page.headers })
+
+  setPendingPage = setPage
+  latest = chat
+
+  return (
+    <Suspense fallback="loading">
+      <span data-testid="ids">{chat.messages.map((message) => message.id).join(',')}</span>
+      <Loading waiting={page.waiting} />
+    </Suspense>
+  )
+}
+
+/** A page whose child sends from its own layout effect, as soon as the page it was given commits. */
+type SendingPage = { source: ChatSource; headers: Record<string, string>; sendOnCommit: boolean }
+
+function SendOnCommit({ send, sendOnCommit }: { send: (message: string) => Promise<boolean>; sendOnCommit: boolean }) {
+  useLayoutEffect(() => {
+    if (sendOnCommit) {
+      void send('Hello').catch(() => {})
+    }
+  }, [send, sendOnCommit])
+
+  return null
+}
+
+function SendingHarness({ initial }: { initial: SendingPage }) {
+  const [page, setPage] = useState(initial)
+  const chat = useChat(page.source, { headers: page.headers })
+
+  setSendingPage = setPage
+
+  return <SendOnCommit send={chat.send} sendOnCommit={page.sendOnCommit} />
+}
+
+/** Renders one message, skipping any render that hands it the same one again. */
+const MessageView = memo(function MessageView({ message }: { message: ChatMessage }) {
+  return <span data-testid="memoized">{message.content}</span>
+})
+
+function MemoHarness({ connection }: { connection: ChatConnection }) {
+  const chat = useChat({ endpoint: '/chat' }, { connection })
+  const answer = chat.messages[chat.messages.length - 1]
+
+  latest = chat
+
+  return answer?.role === 'assistant' ? <MessageView message={answer} /> : null
+}
+
+let setPendingPage: (page: PendingPage) => void
+let setSendingPage: (page: SendingPage) => void
 let setPayload: (source: ChatSource) => void
 let latest: ReturnType<typeof useChat>
 
@@ -232,6 +300,48 @@ describe('subscribing', () => {
     held.resolve()
   })
 
+  it('hands a memoized child each delta of the streaming message', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+    let emit: (event: AgUiEvent) => void = () => {}
+
+    next(async (send) => {
+      emit = send
+      send({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      send({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'Hel' })
+
+      await held.promise
+    })
+
+    render(<MemoHarness connection={connection} />)
+
+    await act(async () => {
+      void latest.send('Hello')
+    })
+
+    expect(screen.getByTestId('memoized').textContent).toBe('Hel')
+
+    await act(async () => {
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm1', delta: 'lo' })
+    })
+
+    expect(screen.getByTestId('memoized').textContent).toBe('Hello')
+
+    held.resolve()
+  })
+
+  it('gives each message an id the server accepts, whatever shape the React id takes', async () => {
+    const { connection } = transport()
+
+    render(<Harness initial={{ endpoint: '/chat' }} connection={connection} />)
+
+    await act(async () => {
+      await latest.send('Hello')
+    })
+
+    expect(latest.messages.map((message) => message.id).filter((id) => !/^[A-Za-z0-9_-]+$/.test(id))).toEqual([])
+  })
+
   it('survives StrictMode, which mounts and subscribes twice', async () => {
     const { connection } = transport()
 
@@ -247,6 +357,82 @@ describe('subscribing', () => {
 
     // One answer, not two: the second subscription must not double the turn.
     expect(screen.getByTestId('content').textContent).toBe('Hello|Hi')
+  })
+})
+
+describe('a transition that has not committed', () => {
+  it('sends to the thread on screen, with its headers, not the one still loading', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('', { status: 500 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    render(
+      <TransitionHarness
+        initial={{
+          source: { endpoint: '/shown', messages: [payloadMessage({ id: 'shown' })] },
+          headers: { 'X-Page': 'shown' },
+          waiting: false,
+        }}
+      />,
+    )
+
+    await act(async () =>
+      startTransition(() =>
+        setPendingPage({
+          source: { endpoint: '/loading', messages: [payloadMessage({ id: 'loading' })] },
+          headers: { 'X-Page': 'loading' },
+          waiting: true,
+        }),
+      ),
+    )
+
+    expect(screen.getByTestId('ids').textContent).toBe('shown')
+
+    await act(async () => {
+      await latest.send('Hello').catch(() => {})
+    })
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0][0])).toBe('/shown')
+    expect(new Headers(fetch.mock.calls[0][1].headers).get('X-Page')).toBe('shown')
+  })
+
+  it('sends to the new thread once it commits', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('', { status: 500 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    render(<TransitionHarness initial={{ source: { endpoint: '/shown' }, headers: {}, waiting: false }} />)
+
+    act(() => setPendingPage({ source: { endpoint: '/next' }, headers: {}, waiting: false }))
+
+    await act(async () => {
+      await latest.send('Hello').catch(() => {})
+    })
+
+    expect(String(fetch.mock.calls[0][0])).toBe('/next')
+  })
+})
+
+describe('a child layout effect', () => {
+  it('sends to the page that just committed, with its headers', async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => new Response('', { status: 500 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    render(
+      <SendingHarness
+        initial={{ source: { endpoint: '/before' }, headers: { 'X-Page': 'before' }, sendOnCommit: false }}
+      />,
+    )
+
+    await act(async () =>
+      setSendingPage({ source: { endpoint: '/after' }, headers: { 'X-Page': 'after' }, sendOnCommit: true }),
+    )
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0][0])).toBe('/after')
+    expect(new Headers(fetch.mock.calls[0][1].headers).get('X-Page')).toBe('after')
   })
 })
 

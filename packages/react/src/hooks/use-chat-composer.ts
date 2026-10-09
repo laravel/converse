@@ -1,5 +1,5 @@
 import { createChatComposer, type ChatComposer, type ChatStore } from '@laravel/converse'
-import { useMemo, useRef, useSyncExternalStore } from 'react'
+import { useInsertionEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 
 /**
  * The options a composer may be created with.
@@ -23,7 +23,9 @@ export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'reset'> &
 export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerOptions = {}): UseChatComposer {
   const latest = useRef({ beginTurn })
 
-  latest.current = { beginTurn }
+  useInsertionEffect(() => {
+    latest.current = { beginTurn }
+  })
 
   const composer = useMemo(
     () =>

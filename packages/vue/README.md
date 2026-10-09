@@ -145,6 +145,24 @@ Every prop is read fresh: `queue` each time a message arrives while the thread i
 
 The `anchorPrompts` prop scrolls each new prompt to the top of the transcript and holds it there. It defaults to `true`. You may turn it off for a chat in a sidebar, where reserving a viewport of room under the prompt is worse than leaving the scroll alone. The `hasPrevious` and `loadPrevious` props are passed straight through to the slot, for a page driving pagination itself rather than nesting `<InfiniteScroll>`.
 
+A template ref reaches the chat from the script, such as from a timer, with the slot's values already unwrapped:
+
+```vue
+<script setup lang="ts">
+import { useTemplateRef } from "vue";
+
+const thread = useTemplateRef("thread");
+</script>
+
+<template>
+    <Chat ref="thread" :chat v-slot="{ messages }">
+        <!-- ... -->
+    </Chat>
+
+    <button @click="thread?.reset()">Start over</button>
+</template>
+```
+
 ## The `useChat` Composable
 
 The `<Chat>` component is `useChat` plus the composer and the transcript anchor, already wired together. You may use the composable directly when you want to own that wiring:

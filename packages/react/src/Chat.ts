@@ -1,12 +1,17 @@
 import { isAwaitingContent } from '@laravel/converse'
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useImperativeHandle, useMemo } from 'react'
 import { useChat } from './hooks/use-chat'
 import { useChatComposer } from './hooks/use-chat-composer'
 import { useTranscriptScroll } from './hooks/use-transcript-scroll'
-import type { ChatComposerBindings, ChatProps } from './types'
+import type { ChatComposerBindings, ChatProps, ChatRenderProps } from './types'
 
 /**
- * Render a chat for a chat payload.
+ * The page loader for a chat with no older pages.
+ */
+const loadNothing = (): void => {}
+
+/**
+ * Render a chat for a chat payload. A ref receives the same values as the render prop.
  */
 export function Chat({
   chat,
@@ -20,9 +25,10 @@ export function Chat({
   onFinish,
   onError,
   hasPrevious = false,
-  loadPrevious = () => {},
+  loadPrevious = loadNothing,
   anchorPrompts = true,
   children,
+  ref,
 }: ChatProps): ReactNode {
   const thread = useChat(() => chat, {
     queue,
@@ -57,7 +63,7 @@ export function Chat({
     [composer, scroll],
   )
 
-  return children({
+  const renderProps: ChatRenderProps = {
     messages: thread.messages,
     threadId: thread.threadId,
     session: thread.session,
@@ -84,5 +90,9 @@ export function Chat({
     composer: composerBindings,
     reset: composer.reset,
     isAwaitingContent,
-  })
+  }
+
+  useImperativeHandle(ref, () => renderProps)
+
+  return children(renderProps)
 }

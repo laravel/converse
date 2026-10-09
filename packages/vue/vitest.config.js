@@ -13,7 +13,7 @@ export default defineConfig({
   plugins: [vue()],
   resolve: {
     alias: {
-      '@laravel/converse': resolve(__dirname, '../converse/src/index.ts'),
+      '@laravel/converse': resolve(import.meta.dirname, '../converse/src/index.ts'),
     },
   },
   test: {

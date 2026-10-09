@@ -14,6 +14,7 @@ import type { ChatAttachRequest, ChatConnection } from '@laravel/converse'
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h, createSSRApp } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import Chat from '../src/Chat.vue'
 import { useChat } from '../src/composables/useChat'
 
 /** A connection that can catch up, recording every thread it was asked to read. */
@@ -97,5 +98,28 @@ describe('a server render', () => {
     // Declined, not discarded: hydration runs the same `setup()` with a `window`, and this is what it
     // reads to decide it has a thread to follow.
     expect(session).toEqual({ threadId: 'conv-1', offset: 12 })
+  })
+
+  it('renders the component without reading the thread or touching the DOM', async () => {
+    const attached: ChatAttachRequest[] = []
+
+    const Page = defineComponent({
+      setup() {
+        return () =>
+          h(
+            Chat,
+            { chat: liveSource(), connection: attachable(attached) },
+            {
+              default: ({ status, composer }: { status: string; composer: { spacerStyle: { height: string } } }) =>
+                h('div', { style: composer.spacerStyle }, status),
+            },
+          )
+      },
+    })
+
+    await expect(renderToString(createSSRApp(Page))).resolves.toBe(
+      '<!--[--><div style="height:0px;flex:none;">resuming</div><!--]-->',
+    )
+    expect(attached).toEqual([])
   })
 })

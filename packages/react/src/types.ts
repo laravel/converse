@@ -1,5 +1,5 @@
 import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSession, ChatSource } from '@laravel/converse'
-import type { CSSProperties, ReactNode, RefCallback } from 'react'
+import type { CSSProperties, ReactNode, Ref, RefCallback } from 'react'
 import type { UseChatReturn } from './hooks/use-chat'
 
 /**
@@ -72,6 +72,11 @@ export type ChatRenderProps = Omit<UseChatReturn, 'store'> & {
 /**
  * The properties of the `<Chat>` component.
  */
+/**
+ * What a ref on `<Chat>` receives: the same values as the render prop.
+ */
+export type ChatRef = ChatRenderProps
+
 export type ChatProps = {
   chat: ChatSource
   /**
@@ -108,4 +113,8 @@ export type ChatProps = {
    */
   anchorPrompts?: boolean
   children: (props: ChatRenderProps) => ReactNode
+  /**
+   * Receives the same values as the render prop, for code outside it.
+   */
+  ref?: Ref<ChatRef>
 }

@@ -47,7 +47,7 @@ const props = withDefaults(
      */
     anchorPrompts?: boolean
   }>(),
-  { queue: undefined, anchorPrompts: true },
+  { anchorPrompts: true },
 )
 
 const thread = useChat(() => props.chat, {
@@ -90,7 +90,7 @@ const composerBindings = {
 
 defineSlots<{ default(props: ChatSlotProps): unknown }>()
 
-defineExpose({ ...thread, composer: composerBindings })
+defineExpose({ ...thread, reset: composer.reset, composer: composerBindings })
 </script>
 
 <template>

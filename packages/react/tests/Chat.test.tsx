@@ -7,9 +7,10 @@
 
 import type * as ChatCore from '@laravel/converse'
 import { act, cleanup, render, screen } from '@testing-library/react'
+import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Chat } from '../src/Chat'
-import type { ChatRenderProps } from '../src/types'
+import type { ChatRef, ChatRenderProps } from '../src/types'
 
 const beginTurn = vi.hoisted(() => vi.fn())
 
@@ -38,9 +39,9 @@ let latest: ChatRenderProps
 
 const holds: ChatCore.ChatConnection = () => new Promise(() => {})
 
-function renderChat(anchorPrompts = true) {
+function renderChat(anchorPrompts = true, ref = createRef<ChatRef>()) {
   render(
-    <Chat chat={{ endpoint: '/chat' }} connection={holds} anchorPrompts={anchorPrompts}>
+    <Chat ref={ref} chat={{ endpoint: '/chat' }} connection={holds} anchorPrompts={anchorPrompts}>
       {(props) => {
         latest = props
 
@@ -82,6 +83,20 @@ describe('the render prop', () => {
     expect(screen.getByTestId('draft').textContent).toBe('')
   })
 
+  it('keeps the composer bindings and the page loader across a render that changes neither', async () => {
+    renderChat()
+
+    const { composer, loadPrevious } = latest
+
+    await act(async () => {
+      void latest.send('Hello')
+    })
+
+    expect(latest.messages).not.toHaveLength(0)
+    expect(latest.composer).toBe(composer)
+    expect(latest.loadPrevious).toBe(loadPrevious)
+  })
+
   it('passes pagination straight through', () => {
     renderChat()
 
@@ -111,5 +126,20 @@ describe('prompt anchoring', () => {
     })
 
     expect(beginTurn).not.toHaveBeenCalled()
+  })
+})
+
+describe('the ref', () => {
+  it('hands the parent the values the render prop gets', () => {
+    const ref = createRef<ChatRef>()
+
+    renderChat(true, ref)
+
+    expect(ref.current).toBe(latest)
+
+    act(() => ref.current?.composer.setDraft('From outside'))
+
+    expect(screen.getByTestId('draft').textContent).toBe('From outside')
+    expect(ref.current).toBe(latest)
   })
 })

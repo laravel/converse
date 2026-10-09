@@ -89,7 +89,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     onSessionChange: options.onSessionChange,
   })
 
-  // A counter, since the store mutates a streaming message in place and a snapshot's identity proves nothing.
+  // A counter, since the store's state is not reactive and only its notifications say the snapshot moved.
   const revision = shallowRef(0)
 
   const unsubscribe = store.subscribe(() => {
@@ -103,6 +103,10 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     return store.getState()
   })
 
+  // One computed per field, so a template reading only `status` does not re-render for every token.
+  const select = <Key extends keyof ChatState>(key: Key): ComputedRef<ChatState[Key]> =>
+    computed(() => state.value[key])
+
   watch(() => payload().threadId ?? null, store.syncSource)
 
   const unmount = store.mount()
@@ -113,18 +117,18 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
   })
 
   return {
-    messages: computed(() => state.value.messages),
-    threadId: computed(() => state.value.threadId),
-    session: computed(() => state.value.session),
-    streaming: computed(() => state.value.streaming),
-    status: computed(() => state.value.status),
-    error: computed(() => state.value.error),
-    errorCode: computed(() => state.value.errorCode),
-    validationErrors: computed(() => state.value.validationErrors),
-    pendingApprovals: computed(() => state.value.pendingApprovals),
-    queued: computed(() => state.value.queued),
-    can: computed(() => state.value.can),
-    infiniteScrollProps: computed(() => state.value.infiniteScrollProps),
+    messages: select('messages'),
+    threadId: select('threadId'),
+    session: select('session'),
+    streaming: select('streaming'),
+    status: select('status'),
+    error: select('error'),
+    errorCode: select('errorCode'),
+    validationErrors: select('validationErrors'),
+    pendingApprovals: select('pendingApprovals'),
+    queued: select('queued'),
+    can: select('can'),
+    infiniteScrollProps: select('infiniteScrollProps'),
     store,
     send: store.send,
     respond: store.respond,
