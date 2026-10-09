@@ -74,7 +74,21 @@ If your application uses Vue or React, the `converse:install` command does all o
 php artisan converse:install
 ```
 
-The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. The page links to `?new=1` to start a new conversation, which the route passes to `Converse::chat('assistant', new: true)`. Web turns run after the response is sent by default (`CONVERSE_WEB_EXECUTION=auto`), so no queue worker is needed; set it to `queued` to run them on your queue instead.
+The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. Web turns run after the response is sent by default (`CONVERSE_WEB_EXECUTION=auto`), so no queue worker is needed; set it to `queued` to run them on your queue instead.
+
+The page continues the user's latest conversation, and its "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back to `/chat`. Since the flag lives in the session for a single request, there is no URL to clean up and a reload can never start another conversation:
+
+```php
+Route::get('chat', function (Request $request) {
+    return Inertia::render('Chat', [
+        'chat' => Converse::chat('assistant', new: $request->session()->has('new_conversation')),
+    ]);
+})->middleware(['auth', 'verified'])->name('chat');
+
+Route::post('chat/new', function () {
+    return to_route('chat')->with('new_conversation', true);
+})->middleware(['auth', 'verified'])->name('chat.new');
+```
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
@@ -629,7 +643,7 @@ To drive bots with AI agents, install [Laravel AI](https://github.com/laravel/ai
 composer require laravel/ai
 ```
 
-Agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you.
+Agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you, unless it is already published or its tables already exist.
 
 ### Agent-Driven Bots
 

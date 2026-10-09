@@ -1,18 +1,10 @@
+import { Link } from '@inertiajs/react';
 import {
     Chat,
     promptAttribute,
     renderStreamingMarkdown,
     type ChatPayload,
 } from '@laravel/converse-react';
-
-// "New conversation" arrives as `?new=1`, dropped so a reload lands on that conversation.
-const url =
-    typeof window === 'undefined' ? null : new URL(window.location.href);
-
-if (url?.searchParams.has('new')) {
-    url.searchParams.delete('new');
-    window.history.replaceState(window.history.state, '', url);
-}
 
 export default function ChatPage({ chat }: { chat: ChatPayload }) {
     return (
@@ -33,9 +25,14 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                 <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
                     <header className="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800">
                         <span>{status}</span>
-                        <a href="?new=1" className="ml-auto underline">
+                        <Link
+                            href="/chat/new"
+                            method="post"
+                            as="button"
+                            className="ml-auto underline"
+                        >
                             New conversation
-                        </a>
+                        </Link>
                     </header>
 
                     <div

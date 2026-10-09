@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Link } from '@inertiajs/vue3';
 import {
     Chat,
     promptAttribute,
@@ -7,15 +8,6 @@ import {
 } from '@laravel/converse-vue';
 
 defineProps<{ chat: ChatPayload }>();
-
-// "New conversation" arrives as `?new=1`, dropped so a reload lands on that conversation.
-const url =
-    typeof window === 'undefined' ? null : new URL(window.location.href);
-
-if (url?.searchParams.has('new')) {
-    url.searchParams.delete('new');
-    window.history.replaceState(window.history.state, '', url);
-}
 </script>
 
 <template>
@@ -42,7 +34,14 @@ if (url?.searchParams.has('new')) {
                 class="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800"
             >
                 <span>{{ status }}</span>
-                <a href="?new=1" class="ml-auto underline">New conversation</a>
+                <Link
+                    href="/chat/new"
+                    method="post"
+                    as="button"
+                    class="ml-auto underline"
+                >
+                    New conversation
+                </Link>
             </header>
 
             <div

@@ -98,21 +98,22 @@ use Inertia\Inertia;
 use Laravel\Converse\Facades\Converse;
 
 Route::get('/chat', fn (Request $request) => Inertia::render('Chat', [
-    'chat' => Converse::chat('assistant', new: $request->boolean('new')),
-]))->middleware('auth');
+    'chat' => Converse::chat('assistant', new: $request->session()->has('new_conversation')),
+]))->middleware('auth')->name('chat');
+
+Route::post('/chat/new', fn () => to_route('chat')->with('new_conversation', true))
+    ->middleware('auth')
+    ->name('chat.new');
 ```
 
 Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams the thread's events from a given offset, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
 
-A page rendered with `new` still carries the `new` query parameter, so a reload would start yet another conversation. The page should drop the parameter once it loads, keeping every other parameter and the hash:
+A "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back, so `new` is true for exactly one render. There is no query parameter to clean up afterwards, and a reload continues the conversation that was just started instead of starting another one.
 
-```ts
-const url = new URL(window.location.href);
-
-if (url.searchParams.has("new")) {
-  url.searchParams.delete("new");
-  window.history.replaceState(window.history.state, "", url);
-}
+```tsx
+<Link href="/chat/new" method="post" as="button">
+    New conversation
+</Link>
 ```
 
 The routes run through the middleware of the connection in `config/converse.php`, so you should place the page route behind the same guard. Handler bots registered with `Converse::bot()` work the same way.

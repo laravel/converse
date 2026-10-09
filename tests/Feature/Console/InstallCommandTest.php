@@ -6,6 +6,7 @@ use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Converse\Tests\Fixtures\UsesOwnApplicationSkeleton;
 
 pest()->use(UsesOwnApplicationSkeleton::class);
@@ -18,6 +19,8 @@ beforeEach(function (): void {
     expect(base_path())->toBe(static::applicationBasePath());
 
     File::put(base_path('routes/web.php'), "<?php\n\nuse Illuminate\\Support\\Facades\\Route;\n");
+
+    Schema::dropIfExists('agent_conversations');
 
     Process::fake();
 });
@@ -74,7 +77,14 @@ it('publishes Converse, registers an assistant bot on the web connection and sca
         ->and(File::get(base_path('routes/web.php')))
         ->toStartWith("<?php\n\nuse Illuminate\\Http\\Request;\nuse Illuminate\\Support\\Facades\\Route;\nuse Inertia\\Inertia;\nuse Laravel\\Converse\\Facades\\Converse;\n\nRoute::get('chat', function (Request \$request) {")
         ->toContain("Inertia::render('Chat'")
-        ->toContain("Converse::chat('assistant', new: \$request->boolean('new'))");
+        ->toContain("Converse::chat('assistant', new: \$request->session()->has('new_conversation'))")
+        ->toContain("})->middleware(['auth', 'verified'])->name('chat');")
+        ->toEndWith(<<<'PHP'
+            Route::post('chat/new', function () {
+                return to_route('chat')->with('new_conversation', true);
+            })->middleware(['auth', 'verified'])->name('chat.new');
+
+            PHP);
 
     Process::assertRan(fn (PendingProcess $process): bool => $process->command === 'pnpm add @laravel/converse-vue --ignore-scripts && pnpm run build');
 });
@@ -177,6 +187,8 @@ it('leaves an existing page, bot and routes alone when run again', function (): 
 
     $this->artisan('converse:install')
         ->expectsOutputToContain('A chat page already exists')
+        ->expectsOutputToContain('The [assistant] bot is already registered on the web connection in [routes/bot.php].')
+        ->expectsOutputToContain('The [/chat] routes are already in [routes/web.php].')
         ->expectsConfirmation('Would you like to install and build the Node dependencies?', 'no')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
@@ -185,7 +197,48 @@ it('leaves an existing page, bot and routes alone when run again', function (): 
         ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->toHaveCount(1)
         ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toHaveCount(1)
         ->and(substr_count(File::get(base_path('routes/bot.php')), "'assistant'"))->toBe(1)
+        ->and(substr_count(File::get(base_path('routes/web.php')), 'Converse::chat('))->toBe(1)
+        ->and(substr_count(File::get(base_path('routes/web.php')), "Route::post('chat/new'"))->toBe(1);
+});
+
+it('leaves a chat route without its new conversation route alone and says what to add', function (): void {
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+    File::append(base_path('routes/web.php'), "\nRoute::get('chat', fn () => Converse::chat('assistant'));\n");
+
+    $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsOutputToContain('Add both [GET /chat] and [POST /chat/new] as the Converse README shows.')
+        ->assertSuccessful();
+
+    expect(File::get(base_path('routes/web.php')))->not->toContain('chat/new')
         ->and(substr_count(File::get(base_path('routes/web.php')), 'Converse::chat('))->toBe(1);
+});
+
+it('publishes pages that start a new conversation by posting to the new conversation route', function (string $adapter, string $page): void {
+    packageJson([$adapter => '^2.0']);
+
+    install(node: false);
+
+    expect(File::get(resource_path("js/pages/{$page}")))
+        ->toContain('<Link')
+        ->toContain('href="/chat/new"')
+        ->toContain('method="post"')
+        ->toContain('as="button"')
+        ->not->toContain('?new=1')
+        ->not->toContain('replaceState');
+})->with([
+    'vue' => ['@inertiajs/vue3', 'Chat.vue'],
+    'react' => ['@inertiajs/react', 'chat.tsx'],
+]);
+
+it('says how to render the page when the application has no web routes file', function (): void {
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+    File::delete(base_path('routes/web.php'));
+
+    $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsOutputToContain("No [routes/web.php] was found, so no chat route was added. Render the page with Converse::chat('assistant') as its [chat] prop.")
+        ->assertSuccessful();
+
+    expect(File::exists(base_path('routes/web.php')))->toBeFalse();
 });
 
 it('overwrites an existing page when forced', function (): void {
@@ -227,4 +280,88 @@ it('runs the migrations when asked', function (): void {
         ->assertSuccessful();
 
     expect($migrated)->toBeTrue();
+});
+
+it('publishes both migrations and says where on a fresh install', function (): void {
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('Publishing [converse-migrations] assets.')
+        ->expectsOutputToContain('Published the Laravel AI conversation migration to [')
+        ->doesntExpectOutputToContain('already')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_converse_tables.php')))->toHaveCount(1)
+        ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toHaveCount(1);
+});
+
+it('says the Converse migration is already published instead of publishing it again', function (): void {
+    File::put(database_path('migrations/2026_01_01_000000_create_converse_tables.php'), 'existing');
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('The Converse migration is already published.')
+        ->doesntExpectOutputToContain('Publishing [converse-migrations] assets.')
+        ->expectsOutputToContain('Published the Laravel AI conversation migration to [')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_converse_tables.php')))->toBe([database_path('migrations/2026_01_01_000000_create_converse_tables.php')]);
+});
+
+it('says the Laravel AI conversation migration is already published instead of copying it again', function (): void {
+    File::put(database_path('migrations/2026_01_11_000001_create_agent_conversations_table.php'), 'existing');
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('The Laravel AI conversation migration is already published.')
+        ->doesntExpectOutputToContain('Published the Laravel AI conversation migration')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toBe([database_path('migrations/2026_01_11_000001_create_agent_conversations_table.php')]);
+});
+
+it('skips the Laravel AI conversation migration when its table already exists', function (): void {
+    Schema::create('agent_conversations', fn ($table) => $table->string('id'));
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('The [agent_conversations] table already exists, so the Laravel AI conversation migration was not published.')
+        ->doesntExpectOutputToContain('Published the Laravel AI conversation migration')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toBeEmpty();
+});
+
+it('checks the conversations table Laravel AI is configured to use', function (): void {
+    config()->set('ai.conversations.tables.conversations', 'bot_conversations');
+    Schema::create('bot_conversations', fn ($table) => $table->string('id'));
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('The [bot_conversations] table already exists, so the Laravel AI conversation migration was not published.')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toBeEmpty();
+});
+
+it('publishes the Laravel AI conversation migration when the database cannot be reached', function (): void {
+    config()->set('database.connections.unreachable', ['driver' => 'sqlite', 'database' => base_path('missing/database.sqlite')]);
+    config()->set('ai.conversations.connection', 'unreachable');
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('Published the Laravel AI conversation migration to [')
+        ->doesntExpectOutputToContain('already')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toHaveCount(1);
+});
+
+it('says both migrations are already published when run again', function (): void {
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])->assertSuccessful();
+
+    $this->travel(5)->seconds();
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('The Converse migration is already published.')
+        ->expectsOutputToContain('The Laravel AI conversation migration is already published.')
+        ->doesntExpectOutputToContain('Publishing [converse-migrations] assets.')
+        ->doesntExpectOutputToContain('Published the Laravel AI conversation migration')
+        ->assertSuccessful();
+
+    expect(File::glob(database_path('migrations/*_create_converse_tables.php')))->toHaveCount(1)
+        ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->toHaveCount(1);
 });

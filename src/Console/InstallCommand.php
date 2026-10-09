@@ -7,10 +7,13 @@ namespace Laravel\Converse\Console;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Converse\Facades\Converse;
 use ReflectionClass;
@@ -63,17 +66,38 @@ class InstallCommand extends Command
 
     protected function publishMigrations(Filesystem $files): void
     {
-        if ($files->glob(database_path('migrations/*_create_converse_tables.php')) === []) {
-            $this->call('vendor:publish', ['--tag' => 'converse-migrations']);
+        $this->publishConverseMigration($files);
+
+        $this->publishAgentConversationsMigration($files);
+    }
+
+    protected function publishConverseMigration(Filesystem $files): void
+    {
+        if ($this->migrationExists($files, 'create_converse_tables')) {
+            $this->components->info('The Converse migration is already published.');
+
+            return;
         }
 
-        if ($files->glob(database_path('migrations/*_create_agent_conversations_table.php')) === []) {
-            $this->publishAgentConversationsMigration($files);
-        }
+        $this->call('vendor:publish', ['--tag' => 'converse-migrations']);
     }
 
     protected function publishAgentConversationsMigration(Filesystem $files): void
     {
+        if ($this->migrationExists($files, 'create_agent_conversations_table')) {
+            $this->components->info('The Laravel AI conversation migration is already published.');
+
+            return;
+        }
+
+        $table = Config::string('ai.conversations.tables.conversations', 'agent_conversations');
+
+        if ($this->tableExists($table)) {
+            $this->components->info("The [{$table}] table already exists, so the Laravel AI conversation migration was not published.");
+
+            return;
+        }
+
         $migrations = dirname((string) new ReflectionClass(AiServiceProvider::class)->getFileName(), 2).'/database/migrations';
 
         foreach ($files->glob($migrations.'/*_create_agent_conversations_table.php') as $migration) {
@@ -82,6 +106,20 @@ class InstallCommand extends Command
             $files->copy($migration, $path);
 
             $this->components->info("Published the Laravel AI conversation migration to [{$path}].");
+        }
+    }
+
+    protected function migrationExists(Filesystem $files, string $name): bool
+    {
+        return $files->glob(database_path("migrations/*_{$name}.php")) !== [];
+    }
+
+    protected function tableExists(string $table): bool
+    {
+        try {
+            return Schema::connection(Config::get('ai.conversations.connection'))->hasTable($table);
+        } catch (QueryException) {
+            return false;
         }
     }
 
@@ -100,6 +138,8 @@ class InstallCommand extends Command
         ]);
 
         if (str_contains($contents, trim($registration))) {
+            $this->components->info('The ['.static::BOT.'] bot is already registered on the web connection in [routes/bot.php].');
+
             return;
         }
 
@@ -146,7 +186,24 @@ class InstallCommand extends Command
     {
         $routes = base_path('routes/web.php');
 
-        if (! $files->exists($routes) || str_contains($files->get($routes), "Converse::chat('".static::BOT."'")) {
+        if (! $files->exists($routes)) {
+            $this->components->warn("No [routes/web.php] was found, so no chat route was added. Render the page with Converse::chat('".static::BOT."') as its [chat] prop.");
+
+            return;
+        }
+
+        $hasChatRoute = str_contains($files->get($routes), "Converse::chat('".static::BOT."'");
+        $hasNewConversationRoute = str_contains($files->get($routes), "Route::post('chat/new'");
+
+        if ($hasChatRoute && $hasNewConversationRoute) {
+            $this->components->info('The [/chat] routes are already in [routes/web.php].');
+
+            return;
+        }
+
+        if ($hasChatRoute || $hasNewConversationRoute) {
+            $this->components->warn('Only part of the chat routes is in [routes/web.php]. Add both [GET /chat] and [POST /chat/new] as the Converse README shows.');
+
             return;
         }
 
@@ -154,7 +211,7 @@ class InstallCommand extends Command
 
         $files->put($routes, $contents.$this->stub($files, 'route', ['uri' => 'chat', 'page' => $page, 'bot' => static::BOT]));
 
-        $this->components->info('Added the [/chat] route to [routes/web.php].');
+        $this->components->info('Added the [/chat] and [/chat/new] routes to [routes/web.php].');
         $this->components->info('Visit [/chat], or link it from your navigation.');
     }
 

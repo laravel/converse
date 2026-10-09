@@ -1,6 +1,6 @@
 ---
 name: converse-development
-description: Laravel Converse bot development and debugging for Slack or Telegram. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises. For standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
+description: Laravel Converse bot development and debugging for Slack or Telegram. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises, and for the server side of Converse's optional web chat (Converse::chat, converse:install, web execution modes) when the app serves a chat in its own pages. For the Vue or React chat page itself, use converse-vue or converse-react; for standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
 license: MIT
 metadata:
   author: laravel
@@ -14,12 +14,12 @@ metadata:
 
 Locate `vendor/laravel/converse/README.md`, or this package's `README.md` when working in its repository. Read every section the change touches before writing code:
 
-- Registration or routing: **Defining Bots**, **Writing Handlers**, and **Events**.
-- Sending or state: **Channels And Threads**, **Sending Messages**, **Thread Meta**, **Message Concurrency**, and **Message History**.
-- Agents: **Integrating Laravel AI**. Confirm `laravel/ai` is installed.
-- Cron-driven turns: **Scheduled Turns**.
-- Credentials or delivery: **Configuration** and the relevant section under **Configuring Platforms**.
-- Tests or extensions: **Testing** or **Custom Drivers**.
+- Registration or routing: **Defining Bots**, **Creating Handlers**, **Handler Contracts**, **Middleware**, and **Bot Events**.
+- Sending or state: **Threads** (with **Sending Messages**, **Thread Meta**, **Message History**, **Channels and Direct Messages**, and **Capabilities**), **Cards**, **Attachments**, and **Batching and Debouncing**.
+- Agents: **AI Agents**, including **Agent-Driven Bots**, **Tool Approvals**, and **Scheduled Turns**. Confirm `laravel/ai` is installed.
+- Credentials or delivery: **Configuration**, its **Slack**, **Telegram**, and **Webhooks** sections, and **Pruning**.
+- Optional browser chat, only when the app serves a chat in its own pages: **Web Chat** and **Local Development** under **Installation**. Page and component work belongs to the `converse-vue` or `converse-react` skill.
+- Tests or extensions: **Testing**, **Talking From the Terminal**, or **Custom Drivers**.
 
 The README is the primary application API. Package archives exclude tests and the workbench, so consumer guidance must be self-contained or point to the README and shipped source. For package changes, or when observed behavior disagrees with the README, verify the contract in source and tests. Begin implementation when every class, method, config key, and event property you plan to use is confirmed in the installed version.
 
@@ -54,12 +54,24 @@ The default database conversation store requires the published `converse-migrati
 
 This step is complete when a representative burst produces the intended turns, retries preserve idempotent externally visible effects, and the selected storage and cache topology retain required context.
 
-### 5. Verify at the correct boundary
+### 5. Wire the optional web connection
+
+Skip this step unless the app serves a chat in its own pages; Slack and Telegram bots never need it. `php artisan converse:install` publishes the config, `routes/bot.php`, and migrations, registers an `assistant` handler bot on the `web` connection, and in an Inertia Vue or React app publishes a chat page and adds the `/chat` routes. Binding a bot to a `web` connection registers `converse.{connection}.send`, `.stream`, and `.cancel` routes under `/converse/{bot}/{connection}`, wrapped in the connection's `middleware`; put the page route behind the same guard. The page renders `Converse::chat($bot, new: ...)`, which continues the signed in user's latest conversation. Start a new one with a `POST /chat/new` route that redirects back with a `new_conversation` session flash, read as `new: $request->session()->has('new_conversation')`, never a query parameter.
+
+A web turn is a JSON `POST` that claims a run for the thread and answers `202` with `threadId`, `runId`, and `offset`. The turn runs server-side and writes AG-UI events to the thread's stream, which the page follows from that offset. A `409` means the thread is already answering, the message ID was already answered, or approval decisions no longer match (`approval_mismatch`); a `422` means nothing on the bot answers the message. An agent on a web connection must use `RemembersConversations`, or the first web turn throws `InvalidBotException`.
+
+The connection's `execution` option picks where turns run: `auto` (the default) and `sync` run after the response is sent and need no worker, except that `auto` queues under Octane; `queued` needs a queue worker and a `retry_after` above `run_timeout`. While a run is live the stream pings every `heartbeat_seconds` so a closed tab frees its worker; `0` disables it. Threads and web run events are kept for `storage.retention` days and only pruned when the application schedules `model:prune` with `--model` naming `ThreadEvent` and `Thread`.
+
+This step is complete, for apps with a web chat, when the page route and the connection share middleware, the execution mode matches the deployment's workers, and pruning is scheduled.
+
+### 6. Verify at the correct boundary
 
 Try a bot by hand in the terminal with `php artisan converse:chat {bot}`. It needs no Slack or Telegram application, no deployment, and no queue worker. Slack and Telegram deliver webhooks over the public internet, so connect a real platform only from a deployed application, such as one on Laravel Cloud with a database and a queue worker.
 
 Use `Converse::fake()`, register the bot and connection, dispatch a normalized event with `Converse::incoming()`, and assert outbound behavior. For an interactive card, assert its fallback or controls, then dispatch an `Action` for each routing branch and assert the result. String assertions are substring matches; use closures for exact content or thread checks.
 
+When the app has a web chat, test its turns through HTTP: act as a user, fake the agent, `postJson` to `/converse/{bot}/web` with `threadId` and `messages: [['id' => ..., 'role' => 'user', 'content' => ...]]`, assert `202`, then read the stream at `/converse/{bot}/web/{thread}/stream?offset=...&follow=0` or assert the transcript in `Converse::chat($bot)['messages']`. Under `auto` the turn has run once the test request returns; under `queued`, call `Queue::fake()` before the first request and run the pushed `RunWebTurn` jobs.
+
 The fake bypasses webhook verification and platform normalization, and it advertises capabilities a real platform may lack. Test route responses, signatures, payload parsing, and custom driver behavior through the HTTP or driver boundary. Test unsupported operations with the real driver or a minimal test driver that omits the capability contract. Run the focused test first, then `composer test` in this package or the consuming application's full test suite.
 
-Verification is complete when every changed routing branch and platform fallback has an observable test at the boundary that owns the behavior.
+Verification is complete when every changed routing branch, platform fallback, and any web response status has an observable test at the boundary that owns the behavior.
