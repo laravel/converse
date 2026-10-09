@@ -112,7 +112,7 @@ class WebTranscript
         return [
             'messages' => array_values($page->map(fn (Message $message): array => $this->handlerMessage($message))->all()),
             'interrupts' => [],
-            'nextCursor' => $fetched->count() > $perPage ? $this->nextCursor($page->all(), $cursor) : null,
+            'nextCursor' => $fetched->count() > $perPage ? $this->nextCursor($thread, $page->all(), $cursor) : null,
         ];
     }
 
@@ -134,7 +134,7 @@ class WebTranscript
         return [
             'messages' => array_values($page->flatMap(fn (StoredMessage|Message $message): array => $this->clientMessages($message))->all()),
             'interrupts' => AgentUserInteraction::toClientState($this->conversationMessages($stored))['interrupts'],
-            'nextCursor' => $merged->count() > $perPage ? $this->nextCursor($page->all(), $cursor) : null,
+            'nextCursor' => $merged->count() > $perPage ? $this->nextCursor($thread, $page->all(), $cursor) : null,
         ];
     }
 
@@ -159,12 +159,13 @@ class WebTranscript
     /**
      * @param  array<int, StoredMessage|Message>  $page
      */
-    protected function nextCursor(array $page, ?Cursor $cursor): Cursor
+    protected function nextCursor(Thread $thread, array $page, ?Cursor $cursor): Cursor
     {
         $oldestStored = Arr::first($page, fn (StoredMessage|Message $message): bool => $message instanceof StoredMessage);
         $oldestHandled = Arr::first($page, fn (StoredMessage|Message $message): bool => $message instanceof Message);
 
         return new Cursor(array_filter([
+            'thread' => $thread->id(),
             'agent' => $oldestStored instanceof StoredMessage ? $oldestStored->id : $this->cursorPosition($cursor, 'agent'),
             'message' => $oldestHandled instanceof Message ? $oldestHandled->id() : $this->cursorPosition($cursor, 'message'),
         ], is_string(...)));

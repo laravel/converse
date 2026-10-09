@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { InfiniteScroll, Link } from '@inertiajs/vue3';
+import { Form, InfiniteScroll } from '@inertiajs/vue3';
 import {
     Chat,
     promptAttribute,
@@ -35,24 +35,23 @@ defineProps<{ chat: ChatPayload }>();
                 class="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800"
             >
                 <span>{{ status }}</span>
-                <Link
-                    href="/chat/new"
+                <Form
+                    action="/chat/new"
                     method="post"
-                    as="button"
-                    class="ml-auto underline"
+                    :options="{ reset: ['chat.messages'] }"
+                    class="ml-auto"
                 >
-                    New conversation
-                </Link>
+                    <button type="submit" class="underline">
+                        New conversation
+                    </button>
+                </Form>
             </header>
 
             <div
                 :ref="composer.container"
                 class="min-h-0 flex-1 overflow-y-auto"
             >
-                <InfiniteScroll
-                    v-bind="infiniteScrollProps!"
-                    class="flex min-h-full flex-col gap-6 py-6"
-                >
+                <div class="flex min-h-full flex-col gap-6 py-6">
                     <p
                         v-if="!messages.length"
                         class="my-auto text-center text-sm text-neutral-400"
@@ -60,96 +59,136 @@ defineProps<{ chat: ChatPayload }>();
                         Send a message to get started.
                     </p>
 
-                    <article
-                        v-for="message in messages"
-                        :key="message.id"
-                        class="flex"
-                        :class="message.role === 'user' ? 'justify-end' : ''"
-                    >
-                        <div
-                            v-if="message.role === 'user'"
-                            v-bind="{ [promptAttribute]: '' }"
-                            class="max-w-[85%] rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                    <div>
+                        <InfiniteScroll
+                            v-bind="infiniteScrollProps!"
+                            class="flex flex-col gap-6"
                         >
-                            {{ message.content }}
-                        </div>
-
-                        <div v-else class="min-w-0 flex-1 space-y-3 text-sm">
-                            <p
-                                v-if="isAwaitingContent(message)"
-                                class="text-neutral-500"
-                            >
-                                Thinking…
-                            </p>
-
-                            <template
-                                v-for="(part, index) in message.parts"
-                                :key="index"
-                            >
+                            <template #loading>
                                 <div
-                                    v-if="part.type === 'text' && part.text"
-                                    class="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-neutral-100 [&_code]:px-1 dark:[&_code]:bg-neutral-800 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-neutral-100 [&_pre]:p-3 dark:[&_pre]:bg-neutral-800 [&_ul]:list-disc [&_ul]:pl-5"
-                                    v-html="renderStreamingMarkdown(part.text)"
-                                />
-
-                                <div
-                                    v-else-if="part.type === 'dynamic-tool'"
-                                    class="rounded-lg border border-neutral-200 px-3 py-2 font-mono text-xs dark:border-neutral-800"
+                                    class="pointer-events-none sticky top-0 flex h-0 justify-center"
                                 >
-                                    {{ part.toolName }}: {{ part.state }}
+                                    <p
+                                        class="mt-1 h-fit rounded-full bg-neutral-100 px-3 py-1 text-xs text-neutral-500 dark:bg-neutral-800"
+                                    >
+                                        Loading older messages…
+                                    </p>
                                 </div>
                             </template>
 
-                            <div
-                                v-if="can.approve && message.approvals.length"
-                                class="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950"
+                            <article
+                                v-for="message in messages"
+                                :key="message.id"
+                                class="flex"
+                                :class="
+                                    message.role === 'user' ? 'justify-end' : ''
+                                "
                             >
                                 <div
-                                    v-for="approval in message.approvals"
-                                    :key="approval.id"
-                                    class="space-y-2"
+                                    v-if="message.role === 'user'"
+                                    v-bind="{ [promptAttribute]: '' }"
+                                    class="max-w-[85%] rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
                                 >
-                                    <p class="font-medium">
-                                        {{ approval.tool }} needs approval
-                                    </p>
-                                    <p
-                                        v-if="approval.reason"
-                                        class="text-xs text-neutral-600 dark:text-neutral-400"
-                                    >
-                                        {{ approval.reason }}
-                                    </p>
-                                    <div class="flex gap-2">
-                                        <button
-                                            type="button"
-                                            class="rounded-md bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-50"
-                                            :disabled="streaming"
-                                            @click="approve(approval.id)"
-                                        >
-                                            Approve
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="rounded-md border border-neutral-300 px-3 py-1 text-xs disabled:opacity-50"
-                                            :disabled="streaming"
-                                            @click="reject(approval.id)"
-                                        >
-                                            Reject
-                                        </button>
-                                    </div>
+                                    {{ message.content }}
                                 </div>
-                            </div>
 
-                            <p
-                                v-if="message.error"
-                                class="text-xs text-red-600"
-                            >
-                                {{ message.error }}
-                            </p>
-                        </div>
-                    </article>
+                                <div
+                                    v-else
+                                    class="min-w-0 flex-1 space-y-3 text-sm"
+                                >
+                                    <p
+                                        v-if="isAwaitingContent(message)"
+                                        class="text-neutral-500"
+                                    >
+                                        Thinking…
+                                    </p>
+
+                                    <template
+                                        v-for="(part, index) in message.parts"
+                                        :key="index"
+                                    >
+                                        <div
+                                            v-if="
+                                                part.type === 'text' &&
+                                                part.text
+                                            "
+                                            class="space-y-2 leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-neutral-100 [&_code]:px-1 dark:[&_code]:bg-neutral-800 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-neutral-100 [&_pre]:p-3 dark:[&_pre]:bg-neutral-800 [&_ul]:list-disc [&_ul]:pl-5"
+                                            v-html="
+                                                renderStreamingMarkdown(
+                                                    part.text,
+                                                )
+                                            "
+                                        />
+
+                                        <div
+                                            v-else-if="
+                                                part.type === 'dynamic-tool'
+                                            "
+                                            class="rounded-lg border border-neutral-200 px-3 py-2 font-mono text-xs dark:border-neutral-800"
+                                        >
+                                            {{ part.toolName }}:
+                                            {{ part.state }}
+                                        </div>
+                                    </template>
+
+                                    <div
+                                        v-if="
+                                            can.approve &&
+                                            message.approvals.length
+                                        "
+                                        class="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950"
+                                    >
+                                        <div
+                                            v-for="approval in message.approvals"
+                                            :key="approval.id"
+                                            class="space-y-2"
+                                        >
+                                            <p class="font-medium">
+                                                {{ approval.tool }} needs
+                                                approval
+                                            </p>
+                                            <p
+                                                v-if="approval.reason"
+                                                class="text-xs text-neutral-600 dark:text-neutral-400"
+                                            >
+                                                {{ approval.reason }}
+                                            </p>
+                                            <div class="flex gap-2">
+                                                <button
+                                                    type="button"
+                                                    class="rounded-md bg-neutral-900 px-3 py-1 text-xs text-white disabled:opacity-50"
+                                                    :disabled="streaming"
+                                                    @click="
+                                                        approve(approval.id)
+                                                    "
+                                                >
+                                                    Approve
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="rounded-md border border-neutral-300 px-3 py-1 text-xs disabled:opacity-50"
+                                                    :disabled="streaming"
+                                                    @click="reject(approval.id)"
+                                                >
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <p
+                                        v-if="message.error"
+                                        class="text-xs text-red-600"
+                                    >
+                                        {{ message.error }}
+                                    </p>
+                                </div>
+                            </article>
+                        </InfiniteScroll>
+                    </div>
 
                     <div :style="composer.spacerStyle" />
-                </InfiniteScroll>
+                </div>
             </div>
 
             <p

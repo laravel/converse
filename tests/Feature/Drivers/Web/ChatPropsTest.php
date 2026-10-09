@@ -16,6 +16,7 @@ use Laravel\Converse\Contracts\HandlesCommands;
 use Laravel\Converse\Drivers\Web\ChatProps;
 use Laravel\Converse\Drivers\Web\InertiaChatProps;
 use Laravel\Converse\Drivers\Web\WebChat;
+use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
@@ -149,16 +150,69 @@ it('hands an older page the web searches, citations and usage its answers stream
         ->and($answer['usage'])->toBe(webSearchAnswerUsage());
 });
 
-it('keeps the interrupts and offset of the newest page while scrolling', function (): void {
+it('leaves the offset and interrupts of the newest page to the page while scrolling', function (): void {
     seedHandlerTurns(3);
 
     $first = inertiaChat('helper')->json();
     $older = inertiaChat('helper', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
 
-    expect($older['props']['assistant']['offset'])->toBe($first['props']['assistant']['offset'])
-        ->and($older['props']['assistant']['interrupts'])->toBe([])
+    expect($older['props']['assistant'])->not->toHaveKeys(['offset', 'interrupts'])
+        ->and($older['props']['assistant']['threadId'])->toBe($first['props']['assistant']['threadId'])
         ->and($older['scrollProps']['assistant.messages']['currentPage'])->toBe($first['scrollProps']['assistant.messages']['nextPage'])
         ->and($older['mergeProps'])->toBe(['assistant.messages.data']);
+});
+
+it('pages the thread the cursor came from, even when another thread is newer', function (): void {
+    seedHandlerTurns(3);
+
+    $first = inertiaChat('helper')->json();
+
+    $this->travel(1)->second();
+    postWebTurn('other tab', 'helper', 'o1', 'thread-2');
+
+    $older = inertiaChat('helper', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
+
+    expect($older['props']['assistant']['threadId'])->toBe('thread-1')
+        ->and(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 2', 'turn 2'])
+        ->and($older['scrollProps']['assistant.messages']['nextPage'])->not->toBeNull();
+});
+
+it('pages the agent thread the cursor came from, even when another thread is newer', function (): void {
+    postWebTurn('one', messageId: 'a1');
+    $this->travel(1)->second();
+    postWebTurn('two', messageId: 'a2');
+
+    $first = inertiaChat('support')->json();
+
+    $this->travel(1)->second();
+    postWebTurn('other tab', messageId: 'o1', threadId: 'thread-2');
+
+    $older = inertiaChat('support', cursor: $first['scrollProps']['assistant.messages']['nextPage'])->json();
+
+    expect($older['props']['assistant']['threadId'])->toBe('thread-1')
+        ->and(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: one', 'one']);
+});
+
+it('pages the current thread for a cursor naming a thread id the web driver rejects', function (): void {
+    seedHandlerTurns(3);
+
+    $first = inertiaChat('helper')->json();
+    $cursor = Cursor::fromEncoded($first['scrollProps']['assistant.messages']['nextPage']);
+    $forged = new Cursor(['thread' => '../thread-1', 'message' => $cursor->parameter('message')])->encode();
+
+    $older = inertiaChat('helper', cursor: $forged)->json();
+
+    expect($older['props']['assistant']['threadId'])->toBe('thread-1')
+        ->and(collect($older['props']['assistant']['messages']['data'])->pluck('content')->all())->toBe(['Re: turn 2', 'turn 2']);
+});
+
+it('reads the thread id the chat shows', function (): void {
+    postWebTurn('first', 'helper');
+
+    $chat = Converse::chat('helper');
+
+    expect($chat->threadId())->toBe('thread-1')
+        ->and(Converse::chat('helper', new: true)->threadId())->not->toBe('thread-1')->toMatch('/^'.WebDriver::ID_PATTERN.'$/');
 });
 
 it('hands a new conversation an empty first page', function (): void {

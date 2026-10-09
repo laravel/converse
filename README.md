@@ -96,6 +96,8 @@ Route::post('chat/new', function () {
 'chat' => Converse::chat('assistant')->perPage(20),
 ```
 
+The scaffolded page starts a new conversation with Inertia's `<Form>` and the `reset: ['chat.messages']` visit option, since `<InfiniteScroll>` keeps its cursors across visits to the same page and a new conversation must not load the previous thread's older pages.
+
 Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade view or JSON response receives a plain array holding the newest page, oldest message first.
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.

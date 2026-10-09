@@ -365,6 +365,8 @@ For a paged transcript, `infiniteScrollProps` is ready to spread onto Inertia 3'
 
 It carries `data`, `reverse`, `preserveUrl`, and a `buffer` that starts fetching before the reader reaches the top. On an Inertia 3 page, `Converse::chat` sends the newest page of the transcript (50 messages unless you call `perPage`) as a scroll prop and names its path, so `<InfiniteScroll>` loads older pages as the reader scrolls up and the chat renders them above the newest. It is `null` when the payload does not name where the transcript lives, as in an application without Inertia, which receives the newest page as a plain array that the `v-else` branch renders.
 
+Nest only the messages in `<InfiniteScroll>`, and pass `reset: ['chat.messages']` to the visit that starts a new conversation (Inertia's `<Form>` takes it through `options`, `<Link>` cannot): `<InfiniteScroll>` keeps its cursors across visits to the same page, so a new conversation must not load the previous thread's older pages.
+
 ## The Composer
 
 The `useChatComposer` composable holds the input draft and submits it through the chat store:

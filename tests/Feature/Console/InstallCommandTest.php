@@ -219,18 +219,40 @@ it('leaves a chat route without its new conversation route alone and says what t
         ->and(substr_count(File::get(base_path('routes/web.php')), 'Converse::chat('))->toBe(1);
 });
 
-it('publishes pages that start a new conversation by posting to the new conversation route', function (string $adapter, string $page): void {
+it('publishes pages that start a new conversation by posting to the new conversation route', function (string $adapter, string $page, string $options): void {
     packageJson([$adapter => '^2.0']);
 
     install(node: false);
 
     expect(File::get(resource_path("js/pages/{$page}")))
-        ->toContain('<Link')
-        ->toContain('href="/chat/new"')
+        ->toContain('<Form')
+        ->toContain('action="/chat/new"')
         ->toContain('method="post"')
-        ->toContain('as="button"')
+        ->toContain($options)
+        ->not->toContain('<Link')
         ->not->toContain('?new=1')
         ->not->toContain('replaceState');
+})->with([
+    'vue' => ['@inertiajs/vue3', 'Chat.vue', ':options="{ reset: [\'chat.messages\'] }"'],
+    'react' => ['@inertiajs/react', 'chat.tsx', "options={{ reset: ['chat.messages'] }}"],
+]);
+
+it('publishes pages that nest only the messages in the infinite scroll', function (string $adapter, string $page): void {
+    packageJson([$adapter => '^2.0']);
+
+    install(node: false);
+
+    $contents = File::get(resource_path("js/pages/{$page}"));
+    $opens = strpos($contents, '<InfiniteScroll');
+    $closes = strpos($contents, '</InfiniteScroll>');
+
+    expect(substr($contents, $opens, $closes - $opens))
+        ->toContain('Loading older messages')
+        ->toContain('<article')
+        ->not->toContain('Send a message to get started.')
+        ->not->toContain('composer.spacerStyle')
+        ->and(strpos($contents, 'Send a message to get started.'))->toBeLessThan($opens)
+        ->and(strpos($contents, 'composer.spacerStyle'))->toBeGreaterThan($closes);
 })->with([
     'vue' => ['@inertiajs/vue3', 'Chat.vue'],
     'react' => ['@inertiajs/react', 'chat.tsx'],

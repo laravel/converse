@@ -44,6 +44,11 @@ class ChatProps implements Arrayable, Jsonable, JsonSerializable
         return $props;
     }
 
+    public function threadId(): string
+    {
+        return (string) $this->thread->id();
+    }
+
     /**
      * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
      */
@@ -81,7 +86,7 @@ class ChatProps implements Arrayable, Jsonable, JsonSerializable
         $snapshot = $this->snapshot();
 
         return [
-            'threadId' => (string) $this->thread->id(),
+            'threadId' => $this->threadId(),
             'offset' => $snapshot['offset'],
             'endpoint' => $this->driver->url($this->bot),
             'streamEndpoint' => $this->driver->streamUrl($this->bot),
