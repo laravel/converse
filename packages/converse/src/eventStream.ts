@@ -218,6 +218,11 @@ async function readFrames(
         boundary = buffer.indexOf('\n\n')
       }
     }
+  } catch (error) {
+    // A handler that throws leaves the response unread, so it is closed rather than held open.
+    void reader.cancel(error).catch(() => undefined)
+
+    throw error
   } finally {
     reader.releaseLock()
   }

@@ -6,6 +6,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
@@ -85,6 +86,23 @@ it('frees the thread when the worker gives up on the turn', function (): void {
     Queue::pushed(RunWebTurn::class)->first()->failed(new RuntimeException('Worker killed.'));
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Failed)
+        ->and(app(RunStore::class)->liveRun(webThread()))->toBeNull();
+});
+
+it('ends the thread stream with an error when the turn cannot be queued after its prompt', function (): void {
+    Queue::swap(new class(app()) extends QueueFake
+    {
+        public function push($job, $data = '', $queue = null): mixed
+        {
+            throw new RuntimeException('The queue is down.');
+        }
+    });
+
+    $this->withoutExceptionHandling();
+
+    expect(fn (): TestResponse => postWebTurn())->toThrow(RuntimeException::class, 'The queue is down.')
+        ->and(threadEventTypes())->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END', 'RUN_ERROR'])
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed)
         ->and(app(RunStore::class)->liveRun(webThread()))->toBeNull();
 });
 

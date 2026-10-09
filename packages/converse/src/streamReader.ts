@@ -138,10 +138,17 @@ export function resumableReaderFor(read: JsonEventStreamReader): JsonEventStream
         },
       }),
       idle,
-    ]).finally(() => {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', abort)
-    })
+    ])
+      .catch((error: unknown) => {
+        // A read that ended by a throw may have left its response open, which the abort closes.
+        controller.abort(error)
+
+        throw error
+      })
+      .finally(() => {
+        clearTimeout(timer)
+        signal.removeEventListener('abort', abort)
+      })
   }
 }
 

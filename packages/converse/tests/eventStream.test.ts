@@ -210,6 +210,34 @@ describe('readJsonEvents', () => {
     await expect(reading).rejects.toThrow('The handler failed.')
     expect(malformed).toEqual([])
   })
+
+  it('closes the response once the handler throws, rather than leaving it open', async () => {
+    const cancel = vi.fn()
+    const encoder = new TextEncoder()
+
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"type":"A"}\n\n'))
+      },
+      cancel,
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })),
+    )
+
+    const reading = readJsonEvents({
+      url: '/converse/assistant/web',
+      signal: new AbortController().signal,
+      onEvent: () => {
+        throw new Error('The handler failed.')
+      },
+    })
+
+    await expect(reading).rejects.toThrow('The handler failed.')
+    expect(cancel).toHaveBeenCalledOnce()
+  })
 })
 
 describe('csrfHeaders', () => {

@@ -324,6 +324,7 @@ export type ApprovalDecision = { action: 'approve' } | { action: 'reject' }
 export type ChatCapabilities = {
   streaming?: boolean
   approvals?: boolean
+  retry?: boolean
   [capability: string]: boolean | undefined
 }
 

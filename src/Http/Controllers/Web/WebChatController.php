@@ -12,6 +12,7 @@ use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
@@ -139,18 +140,29 @@ class WebChatController
 
         $prompt = $this->turns->recordPrompt($turn, $request->runId());
 
-        dispatch(new RunWebTurn(
-            thread: $request->thread(),
-            event: $event,
-            runId: $request->runId(),
-            input: $request->chatInput(),
-            participant: $request->participant(),
-            timeout: $options->runTimeoutSeconds(),
-            conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
-            userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
-        ))->afterResponse($options->runsTurnsAfterResponse());
+        $this->dispatchTurn($request, $event, $options, $turn);
 
         return $prompt->previousSequence();
+    }
+
+    protected function dispatchTurn(WebChatRequest $request, Message|Command $event, WebChatOptions $options, Turn $turn): void
+    {
+        try {
+            dispatch(new RunWebTurn(
+                thread: $request->thread(),
+                event: $event,
+                runId: $request->runId(),
+                input: $request->chatInput(),
+                participant: $request->participant(),
+                timeout: $options->runTimeoutSeconds(),
+                conversationId: $turn instanceof AgentTurn ? $turn->conversationId() : null,
+                userMessageId: $turn instanceof AgentTurn ? $turn->userMessageId() : null,
+            ))->afterResponse($options->runsTurnsAfterResponse());
+        } catch (Throwable $throwable) {
+            $this->turns->abandon($request->runId());
+
+            throw $throwable;
+        }
     }
 
     /**

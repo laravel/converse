@@ -183,10 +183,10 @@ it('refuses a decision sent to a handler bot', function (): void {
     decide('tool-1', bot: 'helper')->assertUnprocessable();
 });
 
-it('offers approvals only for agent bots', function (): void {
+it('offers approvals and retry only for agent bots', function (): void {
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    expect(Converse::chat('support')['capabilities'])->toBe(['streaming' => true, 'approvals' => true])
+    expect(Converse::chat('support')['capabilities'])->toBe(['streaming' => true, 'approvals' => true, 'retry' => true])
         ->and(Converse::chat('helper')['capabilities'])->toBe(['streaming' => true]);
 });
 

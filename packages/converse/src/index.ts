@@ -1,5 +1,5 @@
 export { isAwaitingContent } from './message'
-export { ChatRequestError } from './errors'
+export { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from './errors'
 export { type ConnectionOptions } from './streamReader'
 export { type ResumableConnectionOptions } from './resumableConnection'
 export { connectionFor, resumableConnection, transportFor, type TransportOptions } from './connection'

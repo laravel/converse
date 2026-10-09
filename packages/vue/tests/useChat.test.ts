@@ -25,6 +25,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref, type Ref } from 'vue'
 import { useChat, type UseChatReturn } from '../src/composables/useChat'
+import { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from '../src/index'
 import type { UseChatOptions } from '../src/types'
 
 /* -------------------------------------------------------------------------- */
@@ -366,5 +367,34 @@ describe('the state it forwards', () => {
 
     held.resolve()
     await running
+  })
+})
+
+describe('the errors it exports', () => {
+  it('rejoins the thread for a custom connection that refuses with the exported busy error', async () => {
+    const followed: ChatAttachRequest[] = []
+
+    const connection: ChatConnection = async () => {
+      throw new ChatThreadBusyError('conv-1', 'run-other', 3)
+    }
+
+    connection.attach = (request) => {
+      followed.push(request)
+
+      return new Promise((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
+    }
+
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection })
+
+    expect(await chat.send('Mine')).toBe(true)
+    expect(chat.status.value).toBe('streaming')
+    expect(chat.error.value).toBeNull()
+    expect(chat.queued.value.map((entry) => entry.content)).toEqual(['Mine'])
+    expect(followed.map((request) => [request.threadId, request.offset])).toEqual([['conv-1', 3]])
+  })
+
+  it('exports every error a connection reports', () => {
+    expect(new ChatStreamStalledError(3)).toBeInstanceOf(Error)
+    expect(new ChatRequestError('Refused.', 422)).toBeInstanceOf(Error)
   })
 })

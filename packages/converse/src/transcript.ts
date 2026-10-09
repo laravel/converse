@@ -218,6 +218,14 @@ export class Transcript {
   }
 
   /**
+   * Forget that the approvals a message was waiting on have been answered, leaving a result the stream reports later
+   * free to answer them still.
+   */
+  public unmarkAnswered(messageId: string): void {
+    this.answered.delete(messageId)
+  }
+
+  /**
    * Put the approvals the server still has pending back on the message.
    */
   public restoreApprovals(messageId: string, approvals: PendingApproval[]): void {

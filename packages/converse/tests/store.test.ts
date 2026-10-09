@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createChat } from '../src/chat'
 import { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from '../src/errors'
+import * as converse from '../src/index'
 import type {
   AgUiEvent,
   AgUiInterrupt,
@@ -2181,7 +2182,11 @@ describe('failure', () => {
     const onFinish = vi.fn()
     const connection: ChatConnection = async () => ({ threadId: 'conv-1', runId: 'run-1', offset: 0 })
 
-    const chat = chatWith(sourceRef(), { connection, onFinish, onError: (error) => errors.push(error) })
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), {
+      connection,
+      onFinish,
+      onError: (error) => errors.push(error),
+    })
 
     await chat.send('Hello')
 
@@ -2330,6 +2335,7 @@ describe('retry', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
+        capabilities: { retry: true },
         messages: [
           payloadMessage({
             id: 'stored-user',
@@ -2352,7 +2358,10 @@ describe('retry', () => {
 
   it('offers none for a transcript that ends on an answer', async () => {
     const { connection, requests } = transport()
-    const chat = chatWith(sourceRef({ threadId: 'conv-1', messages: [payloadMessage()] }), { connection })
+    const chat = chatWith(
+      sourceRef({ threadId: 'conv-1', capabilities: { retry: true }, messages: [payloadMessage()] }),
+      { connection },
+    )
 
     expect(chat.can.retry).toBe(false)
 
@@ -2371,7 +2380,7 @@ describe('retry', () => {
       await held.promise
     })
 
-    const chat = chatWith(sourceRef(), { connection })
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
     const running = chat.send('Hello')
 
     await settle()
@@ -2394,7 +2403,7 @@ describe('retry', () => {
       await held.promise
     })
 
-    const chat = chatWith(sourceRef(), { connection })
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
     const running = chat.send('First')
 
     await settle()
@@ -2432,6 +2441,7 @@ describe('retry', () => {
     const chat = chatWith(
       sourceRef({
         threadId: 'conv-1',
+        capabilities: { retry: true },
         offset: 0,
         messages: [
           payloadMessage({
@@ -2482,6 +2492,20 @@ describe('abilities', () => {
 
     expect(chat.can.stream).toBe(true)
     expect(chat.can.approve).toBe(false)
+  })
+
+  /*
+   * A handler or command bot stores the prompt before it answers, so a replay of it is refused as
+   * a duplicate. The server only offers the capability where a retry can land.
+   */
+  it('offers a retry only where the server supports one', () => {
+    const unanswered = [payloadMessage({ id: 'stored-user', role: 'user', content: 'Unanswered' })]
+
+    expect(chatWith(sourceRef({ threadId: 'conv-1', messages: unanswered })).can.retry).toBe(false)
+    expect(chatWith(sourceRef({ threadId: 'conv-1', messages: unanswered, capabilities: {} })).can.retry).toBe(false)
+    expect(
+      chatWith(sourceRef({ threadId: 'conv-1', messages: unanswered, capabilities: { retry: true } })).can.retry,
+    ).toBe(true)
   })
 
   it('builds infinite scroll props only for a paged transcript', () => {
@@ -3593,7 +3617,10 @@ describe('a thread another run is answering', () => {
 
   it('drops the refused turn under drop, and says so', async () => {
     const server = threadServer()
-    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection: server.connection, queue: 'drop' })
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', capabilities: { retry: true } }), {
+      connection: server.connection,
+      queue: 'drop',
+    })
 
     server.refuse(busy)
 
@@ -3623,6 +3650,35 @@ describe('a thread another run is answering', () => {
     expect(promptIn(server.sent[1])).toBe('Mine')
   })
 
+  /*
+   * A connection written by hand refuses a turn the same way the shipped one does, which takes
+   * the error classes the package exports rather than ones it keeps to itself.
+   */
+  it('rejoins the thread for a custom connection that refuses with the exported error', async () => {
+    const followed: ChatAttachRequest[] = []
+
+    const connection: ChatConnection = async () => {
+      throw new converse.ChatThreadBusyError('conv-1', 'run-other', 3)
+    }
+
+    connection.attach = (request) => {
+      followed.push(request)
+
+      return new Promise((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
+    }
+
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection })
+
+    expect(await chat.send('Mine')).toBe(true)
+    expect(chat.status).toBe('streaming')
+    expect(chat.error).toBeNull()
+    expect(chat.queued.map((entry) => entry.content)).toEqual(['Mine'])
+    expect(followed.map((request) => [request.threadId, request.offset])).toEqual([['conv-1', 3]])
+    expect(new converse.ChatStreamStalledError(3)).toBeInstanceOf(ChatStreamStalledError)
+
+    chat.store.detach()
+  })
+
   it('fails the turn where the transport cannot follow the thread', async () => {
     const connection: ChatConnection = async () => {
       throw busy
@@ -3633,6 +3689,87 @@ describe('a thread another run is answering', () => {
     expect(await chat.send('Mine')).toBe(true)
     expect(chat.status).toBe('error')
     expect(chat.error).toBe('The chat thread is already answering another turn.')
+  })
+})
+
+describe('an approval answered while another run holds the thread', () => {
+  const busy = new ChatThreadBusyError('conv-1', 'run-other', 3)
+  const other = turnEvents('run-other', { id: 'stored-prompt', text: 'Other question' }, 'Other answer')
+
+  function pausedSource(): Payload {
+    return sourceRef({
+      threadId: 'conv-1',
+      messages: [pausedPayloadMessage()],
+      interrupts: [saveNoteInterrupt],
+      capabilities: { approvals: true },
+    })
+  }
+
+  it('waits for that run, then sends the reply it refused', async () => {
+    const server = threadServer()
+    const chat = chatWith(pausedSource(), { connection: server.connection })
+
+    server.refuse(busy)
+    await chat.approve('call-1')
+
+    expect(chat.status).toBe('streaming')
+    expect(chat.pendingApprovals).toEqual([])
+    expect(chat.queued).toEqual([])
+
+    server.accept({ threadId: 'conv-1', runId: 'run-mine', offset: 9 })
+    server.write(4, [...other.prompt, ...other.answer, other.finished])
+
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2))
+
+    expect(server.sent[1].body.resume).toEqual([
+      { interruptId: 'call-1', status: 'resolved', payload: { approved: true } },
+    ])
+    expect(chat.error).toBeNull()
+  })
+
+  it('puts the approvals back under drop, so they can be answered again', async () => {
+    const server = threadServer()
+    const chat = chatWith(pausedSource(), { connection: server.connection, queue: 'drop' })
+
+    server.refuse(busy)
+    await chat.approve('call-1')
+
+    server.write(4, [...other.prompt, ...other.answer, other.finished])
+
+    expect(chat.status).toBe('ready')
+    expect(server.sent).toHaveLength(1)
+    expect(chat.pendingApprovals.map((approval) => approval.id)).toEqual(['call-1'])
+    expect(chat.messages[0].status).toBe('awaiting_approval')
+  })
+
+  it('lets the run that held the thread resolve the approvals it put back', async () => {
+    const server = threadServer()
+    const chat = chatWith(pausedSource(), { connection: server.connection, queue: 'drop' })
+
+    server.refuse(busy)
+    await chat.approve('call-1')
+
+    server.write(4, [
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Saved.' },
+      { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-other' },
+    ])
+
+    expect(chat.pendingApprovals).toEqual([])
+    expect(chat.messages[0].toolCalls[0]).toMatchObject({ state: 'complete', result: 'Saved.' })
+  })
+
+  it('puts the approvals back where the transport cannot follow the thread', async () => {
+    const connection: ChatConnection = async () => {
+      throw busy
+    }
+
+    const chat = chatWith(pausedSource(), { connection })
+
+    await chat.approve('call-1')
+
+    expect(chat.status).toBe('error')
+    expect(chat.pendingApprovals.map((approval) => approval.id)).toEqual(['call-1'])
   })
 })
 

@@ -47,7 +47,7 @@ class WebChat
             'messages' => $snapshot['messages'],
             'interrupts' => $snapshot['interrupts'],
             'transcriptPath' => null,
-            'capabilities' => $bot instanceof AgentBot ? ['streaming' => true, 'approvals' => true] : ['streaming' => true],
+            'capabilities' => $bot instanceof AgentBot ? ['streaming' => true, 'approvals' => true, 'retry' => true] : ['streaming' => true],
         ];
     }
 

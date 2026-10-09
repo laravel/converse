@@ -20,6 +20,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useChat } from '../src/hooks/use-chat'
+import { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from '../src/index'
 
 type Script = (emit: (event: AgUiEvent) => void, request: ChatConnectionRequest) => void | Promise<void>
 
@@ -443,5 +444,37 @@ describe('the state it forwards', () => {
       held.resolve()
       await running
     })
+  })
+})
+
+describe('the errors it exports', () => {
+  it('rejoins the thread for a custom connection that refuses with the exported busy error', async () => {
+    const followed: ChatAttachRequest[] = []
+
+    const connection: ChatConnection = async () => {
+      throw new ChatThreadBusyError('conv-1', 'run-other', 3)
+    }
+
+    connection.attach = (request) => {
+      followed.push(request)
+
+      return new Promise((resolve) => request.signal.addEventListener('abort', () => resolve(), { once: true }))
+    }
+
+    render(<ResumeHarness source={{ endpoint: '/chat', threadId: 'conv-1' }} connection={connection} />)
+
+    await act(async () => {
+      expect(await latest.send('Mine')).toBe(true)
+    })
+
+    expect(screen.getByTestId('status').textContent).toBe('streaming')
+    expect(latest.error).toBeNull()
+    expect(latest.queued.map((entry) => entry.content)).toEqual(['Mine'])
+    expect(followed.map((request) => [request.threadId, request.offset])).toEqual([['conv-1', 3]])
+  })
+
+  it('exports every error a connection reports', () => {
+    expect(new ChatStreamStalledError(3)).toBeInstanceOf(Error)
+    expect(new ChatRequestError('Refused.', 422)).toBeInstanceOf(Error)
   })
 })

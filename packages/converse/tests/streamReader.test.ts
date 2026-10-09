@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SseStreamIdleError } from '../src/errors'
 import { resumableReaderFor, type JsonEventStreamReader, type JsonStreamEvent } from '../src/streamReader'
 import type { ChatStreamFrame } from '../src/types'
-import { csrf, frame, silentRead, streamResponse, untilAborted } from './streamDoubles'
+import { csrf, emitAt, frame, silentRead, streamResponse, untilAborted } from './streamDoubles'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -169,6 +169,30 @@ describe('the resumable reader', () => {
     expect(await failed).toBeInstanceOf(DOMException)
     expect(signals[0].aborted).toBe(true)
   })
+  it('aborts the fetch the reader is running when the read ends by a throw', async () => {
+    const signals: AbortSignal[] = []
+
+    const read: JsonEventStreamReader = async ({ signal, onEvent }) => {
+      signals.push(signal)
+
+      emitAt(onEvent, 1, { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+
+      return untilAborted(signal)
+    }
+
+    const reading = resumableReaderFor(read)({
+      url: '/chat/agent/conv-1/stream',
+      method: 'GET',
+      signal: new AbortController().signal,
+      onEvent: () => {
+        throw new Error('The handler failed.')
+      },
+    })
+
+    await expect(reading).rejects.toThrow('The handler failed.')
+    expect(signals[0].aborted).toBe(true)
+  })
+
   it('gives up on a server that never answers with headers', async () => {
     vi.useFakeTimers()
 

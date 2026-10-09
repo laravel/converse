@@ -83,20 +83,20 @@ export type ChatStore = {
 }
 
 /**
- * A turn waiting for the run on the wire to finish.
- */
-type QueuedMessage = {
-  content: string
-  turn: LiveTurn
-  fields: Extract<TurnFields, { message: string }>
-}
-
-/**
  * The options one run is started with.
  */
 type RunOptions = {
   respondingTo?: string
   resolving?: string[]
+}
+
+/**
+ * A turn waiting for the run on the wire to finish, being a message or the reply to a pause.
+ */
+type QueuedTurn = {
+  turn: LiveTurn
+  fields: TurnFields
+  options: RunOptions
 }
 
 /**
@@ -241,7 +241,7 @@ export class ChatEngine implements ChatStore {
 
   protected transcript: Transcript
 
-  protected pending: QueuedMessage[] = []
+  protected pending: QueuedTurn[] = []
 
   protected lastRun: Run | null = null
 
@@ -322,7 +322,9 @@ export class ChatEngine implements ChatStore {
       errorCode: this.errorCode,
       validationErrors: this.validationErrors,
       pendingApprovals: this.status === 'resuming' ? [] : (pausedMessage(messages)?.approvals ?? []),
-      queued: this.pending.map((entry) => ({ id: entry.fields.messageId, content: entry.content })),
+      queued: this.pending.flatMap(({ fields }) =>
+        'message' in fields ? [{ id: fields.messageId, content: fields.message }] : [],
+      ),
       can: this.abilities(messages),
       infiniteScrollProps: path === null ? null : { data: path, reverse: true, buffer: SCROLL_BUFFER },
     }
@@ -401,7 +403,7 @@ export class ChatEngine implements ChatStore {
 
     turn.messages = [createUserMessage(messageId, content)]
 
-    const fields: QueuedMessage['fields'] = { message: content, messageId }
+    const fields: TurnFields = { message: content, messageId }
 
     if (!this.isBusy()) {
       this.notify()
@@ -418,7 +420,7 @@ export class ChatEngine implements ChatStore {
       return false
     }
 
-    this.pending = [...this.pending, { content, turn, fields }]
+    this.pending = [...this.pending, { turn, fields, options: {} }]
     this.notify()
 
     if (whenBusy === 'interrupt') {
@@ -644,7 +646,7 @@ export class ChatEngine implements ChatStore {
       await this.finishRun(active)
     } catch (thrown) {
       if (thrown instanceof ChatThreadBusyError && this.isLive(active)) {
-        return this.rejoin(thrown, input, active)
+        return this.rejoin(thrown, input, active, options)
       }
 
       this.handleFailure(thrown, active, options.respondingTo)
@@ -667,24 +669,26 @@ export class ChatEngine implements ChatStore {
   /**
    * Wait for the run that holds the thread instead, keeping the undelivered turn the way `queue` says a busy thread does.
    */
-  protected rejoin(busy: ChatThreadBusyError, fields: TurnFields, active: LocalRun): boolean {
+  protected rejoin(busy: ChatThreadBusyError, fields: TurnFields, active: LocalRun, options: RunOptions): boolean {
     const attach = this.config.connection.attach
 
     if (attach === undefined) {
+      this.answerAgain(options.respondingTo)
       this.handleFailure(busy, active)
 
       return true
     }
 
     const whenBusy = this.queueBehavior()
-    const turn = active.render.turn
-    const kept = 'message' in fields && whenBusy !== 'drop'
+    const turn = whenBusy === 'drop' ? null : this.waitingTurn(fields, active)
 
-    turn.messages = kept ? turn.messages.filter((message) => message !== active.render.answer.message) : []
     this.lastRun = null
 
-    if (kept) {
-      this.pending = [{ content: fields.message, turn, fields }, ...this.pending]
+    if (turn === null) {
+      active.render.turn.messages = []
+      this.answerAgain(options.respondingTo)
+    } else {
+      this.pending = [{ turn, fields, options }, ...this.pending]
     }
 
     const session = this.session.begin(busy.threadId, busy.offset)
@@ -700,7 +704,7 @@ export class ChatEngine implements ChatStore {
     }
 
     // Behind the run it waits for, so the prompt renders after that run's answer.
-    if (kept) {
+    if (turn !== null) {
       this.transcript.moveToEnd(turn)
     }
 
@@ -711,7 +715,7 @@ export class ChatEngine implements ChatStore {
 
     const cancel = this.config.connection.cancel
 
-    if (kept && whenBusy === 'interrupt' && cancel !== undefined) {
+    if (turn !== null && whenBusy === 'interrupt' && cancel !== undefined) {
       void this.requestCancel(cancel, busy)
     }
 
@@ -720,7 +724,34 @@ export class ChatEngine implements ChatStore {
       queueMicrotask(() => void this.drain())
     }
 
-    return kept
+    return turn !== null
+  }
+
+  /**
+   * Get the turn a refused send waits in, with the answer it never got taken off it.
+   */
+  protected waitingTurn(fields: TurnFields, active: LocalRun): LiveTurn {
+    const turn = active.render.turn
+
+    // A reply puts nothing on screen until it is sent, so it waits in a turn of its own that outlives the refused one.
+    if (!('message' in fields)) {
+      turn.messages = []
+
+      return this.transcript.openTurn()
+    }
+
+    turn.messages = turn.messages.filter((message) => message !== active.render.answer.message)
+
+    return turn
+  }
+
+  /**
+   * Show the approvals a reply that never reached the server was answering again, so they can be answered again.
+   */
+  protected answerAgain(messageId: string | undefined): void {
+    if (messageId !== undefined) {
+      this.transcript.unmarkAnswered(messageId)
+    }
   }
 
   /**
@@ -1602,7 +1633,10 @@ export class ChatEngine implements ChatStore {
     return {
       approve: !blocked && capabilities.approvals === true,
       stream: !blocked && capabilities.streaming !== false,
-      retry: !this.isBusy() && (this.retryableRun() !== null || unansweredPrompt(messages) !== null),
+      retry:
+        capabilities.retry === true &&
+        !this.isBusy() &&
+        (this.retryableRun() !== null || unansweredPrompt(messages) !== null),
     }
   }
 
@@ -1618,7 +1652,7 @@ export class ChatEngine implements ChatStore {
 
     this.pending = rest
 
-    await this.run(next.fields, next.turn)
+    await this.run(next.fields, next.turn, next.options)
   }
 
   /**

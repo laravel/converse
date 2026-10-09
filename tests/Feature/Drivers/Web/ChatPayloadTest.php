@@ -26,7 +26,7 @@ it('hands a first visit a fresh conversation', function (): void {
             'messages' => [],
             'interrupts' => [],
             'transcriptPath' => null,
-            'capabilities' => ['streaming' => true, 'approvals' => true],
+            'capabilities' => ['streaming' => true, 'approvals' => true, 'retry' => true],
         ]);
 });
 
