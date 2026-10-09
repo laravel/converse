@@ -7,6 +7,7 @@
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
+    - [Web](#web)
     - [Webhooks](#webhooks)
     - [Pruning](#pruning)
 - [Defining Bots](#defining-bots)
@@ -68,13 +69,13 @@ php artisan vendor:publish --tag=converse-bots
 
 ### Web Chat
 
-If your application uses Inertia with Vue or React, the `converse:install` command does all of the above and scaffolds a chat for the browser. It registers an `assistant` bot on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names:
+On an application using Inertia with Vue or React, you may run the `converse:install` command instead. It does all of the above and scaffolds a chat for the browser. It registers an `assistant` bot on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names:
 
 ```shell
 php artisan converse:install
 ```
 
-The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. Web turns run after the response is sent by default (`CONVERSE_WEB_EXECUTION=auto`), so no queue worker is needed; set it to `queued` to run them on your queue instead.
+The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. Web turns run after the response is sent by default, so no queue worker is needed. You may run them on your queue instead, as described under [Web](#web).
 
 The page continues the user's latest conversation, and its "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back to `/chat`. Since the flag lives in the session for a single request, there is no URL to clean up and a reload can never start another conversation:
 
@@ -102,7 +103,7 @@ Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade vi
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
-A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. To hand your handlers something else, add a `toConverseUser` method to your user model:
+A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
 
 ```php
 use Laravel\Converse\User as ConverseUser;
@@ -115,7 +116,7 @@ public function toConverseUser(): ConverseUser
 
 ### Local Development
 
-To install Converse from a local checkout, add the checkout as a Composer path repository and link both JavaScript packages, since the framework package depends on the core package:
+You may install Converse from a local checkout by adding it as a Composer path repository and linking both JavaScript packages, since the framework package depends on the core package:
 
 ```shell
 composer config repositories.converse path ../converse
@@ -239,6 +240,30 @@ curl -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
 ```
 
 By default, a Telegram bot only sees group messages that mention it. To receive every group message, send `/setprivacy` to BotFather and choose "Disable".
+
+### Web
+
+A `web` connection serves a chat in your own pages instead of a chat platform. The published configuration file already contains one:
+
+```php
+'web' => [
+    'driver' => 'web',
+    'middleware' => ['web', 'auth'],
+    'execution' => env('CONVERSE_WEB_EXECUTION', 'auto'),
+    'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 600),
+    'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
+    'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
+    'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
+],
+```
+
+Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list, which should authenticate the user the conversation belongs to. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+
+The `execution` option decides where a turn runs. The `after_response` mode runs it after the response is sent, `queued` dispatches it to the Converse [queue](#webhooks), and `auto`, the default, picks `after_response`, or `queued` under Octane. A queued turn needs a worker for that queue, such as `php artisan queue:work --queue=converse`, and the queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
+
+Running a turn after the response requires PHP-FPM, as in Herd or Forge, since `php artisan serve` cannot finish a response early.
+
+A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `poll_milliseconds` and pings every `heartbeat` seconds, so a closed tab frees its worker quickly. You may set `heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
 
 ### Webhooks
 

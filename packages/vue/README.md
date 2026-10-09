@@ -81,7 +81,7 @@ use Laravel\Converse\Facades\Converse;
 Converse::agent('assistant', Assistant::class)->connection('web');
 ```
 
-The agent must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` when you bind an agent that does not remember its conversations.
+The agent must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
 ```php
 // routes/web.php
@@ -101,10 +101,12 @@ Route::post('/chat/new', fn () => to_route('chat')->with('new_conversation', tru
 
 Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams the thread's events from a given offset, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
 
-A "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back, so `new` is true for exactly one render. There is no query parameter to clean up afterwards, and a reload continues the conversation that was just started instead of starting another one.
+A "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back, so `new` is true for exactly one render. There is no query parameter to clean up afterwards, and a reload continues the conversation that was just started instead of starting another one. You should use Inertia's `<Form>` for the button, so the visit may [reset the paged transcript](#inertia):
 
 ```vue
-<Link href="/chat/new" method="post" as="button">New conversation</Link>
+<Form action="/chat/new" method="post" :options="{ reset: ['chat.messages'] }">
+    <button type="submit">New conversation</button>
+</Form>
 ```
 
 The routes run through the middleware of the connection in `config/converse.php`, so you should place the page route behind the same guard. Handler bots registered with `Converse::bot()` work the same way.
@@ -135,7 +137,7 @@ type ChatProps = {
 };
 ```
 
-Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it can change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
+Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
 
 ```vue
 <Chat :chat :on-error="report" v-slot="{ messages, send, status }">
@@ -223,7 +225,7 @@ You may use the `status` value to disable submit controls:
 | `resuming`  | Rejoined a run already in flight, replaying the events it already wrote |
 | `error`     | The last request failed                                      |
 
-A separate `streaming` boolean is also returned. The `can` object exposes the chat's capabilities: `can.approve`, `can.stream`, and `can.retry`.
+A separate `streaming` boolean is also returned. The `can` object exposes what the thread supports: `can.approve`, `can.stream`, and `can.retry`. A handler bot neither pauses for approval nor replays a failed turn, so both are `false` for it.
 
 ## Messages
 
@@ -268,6 +270,8 @@ The `parts` property is the same answer as an ordered list. You may render it in
 ```
 
 A part is added when its content arrives, so a message that is still thinking has none at all. See [Waiting For A Turn](#waiting-for-a-turn). The `renderStreamingMarkdown` helper is covered under [Markdown](#markdown). The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
+
+Each message also carries its `status`, the `error` of a turn that failed, the `provider` and `model` that answered, its token `usage`, and `createdAt`. Besides the parts above, a part may be a `file` or a `data-*` extension part. A provider's own tools, such as web search, arrive as `data-provider-tool` parts, so you may show the search next to the answer it informed.
 
 Messages sent from the browser are rendered immediately. The send itself answers with the run, not the message: the thread's stream hands the prompt back under its stored ID, naming the local copy as `clientMessageId`, so the local copy is kept rather than rendered twice and takes the stored ID once the run finishes.
 

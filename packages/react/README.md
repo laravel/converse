@@ -88,7 +88,7 @@ use Laravel\Converse\Facades\Converse;
 Converse::agent('assistant', Assistant::class)->connection('web');
 ```
 
-The agent must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` when you bind an agent that does not remember its conversations.
+The agent must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
 ```php
 // routes/web.php
@@ -108,12 +108,12 @@ Route::post('/chat/new', fn () => to_route('chat')->with('new_conversation', tru
 
 Binding the bot to the `web` connection registers three routes for it: one where each turn is sent, one that streams the thread's events from a given offset, and one that cancels a run. The `Converse::chat` method renders the payload for the signed in user, continuing their most recent conversation with the bot, or starting a new one when `new` is true, and pointing the payload at those routes.
 
-A "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back, so `new` is true for exactly one render. There is no query parameter to clean up afterwards, and a reload continues the conversation that was just started instead of starting another one.
+A "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back, so `new` is true for exactly one render. There is no query parameter to clean up afterwards, and a reload continues the conversation that was just started instead of starting another one. You should use Inertia's `<Form>` for the button, so the visit may [reset the paged transcript](#inertia):
 
 ```tsx
-<Link href="/chat/new" method="post" as="button">
-    New conversation
-</Link>
+<Form action="/chat/new" method="post" options={{ reset: ["chat.messages"] }}>
+    <button type="submit">New conversation</button>
+</Form>
 ```
 
 The routes run through the middleware of the connection in `config/converse.php`, so you should place the page route behind the same guard. Handler bots registered with `Converse::bot()` work the same way.
@@ -147,7 +147,7 @@ type ChatProps = {
 };
 ```
 
-Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it can change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
+Every prop is read fresh: `queue` each time a message arrives while the thread is busy, so it may change at runtime; the transport props (`connection`, `headers`, `csrfToken`, and `credentials`) at the start of every request, so a changed header reaches the next turn; and `history` on every render, falling back to the payload's transcript while it is absent.
 
 ```tsx
 <Chat chat={chat} onError={report}>
@@ -214,7 +214,7 @@ The `history` option may be a value or a getter. It supplies the transcript when
 
 The `onEvent` callback receives every AG-UI event as it arrives, `onFinish` the completed message, and `onError` anything the transport threw.
 
-The `queue` option is read from the latest render each time a message arrives while the thread is busy, so it can change at runtime. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read from the latest render at the start of every request, so a changed one reaches the next turn.
+The `queue` option is read from the latest render each time a message arrives while the thread is busy, so it may change at runtime. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read from the latest render at the start of every request, so a changed one reaches the next turn.
 
 Each of these except `onSessionChange` is also a prop on `<Chat>`. On the component they are plain values rather than getters, since React re-renders on a prop change anyway.
 
@@ -236,27 +236,27 @@ You may use the `status` value to disable submit controls:
 | `resuming`  | Rejoined a run already in flight, replaying the events it already wrote |
 | `error`     | The last request failed                                      |
 
-A separate `streaming` boolean is also returned. The `can` object exposes the server's capabilities: `can.approve`, `can.stream`, and `can.retry`.
+A separate `streaming` boolean is also returned. The `can` object exposes what the thread supports: `can.approve`, `can.stream`, and `can.retry`. A handler bot neither pauses for approval nor replays a failed turn, so both are `false` for it.
 
 ## Messages
 
 The `content` property is the answer with the streamed fragments already joined, which is all a simple transcript needs:
 
 ```tsx
-{
-    messages.map((message) => (
+<section>
+    {messages.map((message) => (
         <article key={message.id}>
             <p>{message.content}</p>
         </article>
-    ));
-}
+    ))}
+</section>
 ```
 
 The `parts` property is the same answer as an ordered list. You may render it instead when a turn uses tools, reasoning, or search, so each piece appears where it arrived rather than collected at the end:
 
 ```tsx
-{
-    messages.map((message) => (
+<section>
+    {messages.map((message) => (
         <article key={message.id}>
             {message.parts.map((part, index) => {
                 switch (part.type) {
@@ -298,11 +298,13 @@ The `parts` property is the same answer as an ordered list. You may render it in
                 }
             })}
         </article>
-    ));
-}
+    ))}
+</section>
 ```
 
 A part is added when its content arrives, so a message that is still thinking has none at all. See [Waiting For A Turn](#waiting-for-a-turn). The `renderStreamingMarkdown` helper is covered under [Markdown](#markdown). The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
+
+Each message also carries its `status`, the `error` of a turn that failed, the `provider` and `model` that answered, its token `usage`, and `createdAt`. Besides the parts above, a part may be a `file` or a `data-*` extension part. A provider's own tools, such as web search, arrive as `data-provider-tool` parts, so you may show the search next to the answer it informed.
 
 Messages sent from the browser are rendered immediately. The send itself answers with the run, not the message: the thread's stream hands the prompt back under its stored ID, naming the local copy as `clientMessageId`, so the local copy is kept rather than rendered twice and takes the stored ID once the run finishes.
 
@@ -329,9 +331,7 @@ The same rule covers a message the server refuses because another tab's run hold
 You may cancel a run manually using the `cancel` method. The partial answer remains on screen:
 
 ```tsx
-{
-    streaming && <button onClick={cancel}>Cancel</button>;
-}
+<footer>{streaming && <button onClick={cancel}>Cancel</button>}</footer>
 ```
 
 ## Approvals
