@@ -118,13 +118,11 @@ export class Transcript {
       return []
     }
 
-    // A snapshot is newer than the transcript the page was rendered with.
-    if (this.snapshot !== null) {
-      return this.snapshot
-    }
-
     // A history getter that answers nothing leaves the payload's transcript in charge.
-    return history ?? this.renderSource()
+    const source = history ?? this.renderSource()
+
+    // A snapshot is newer than the transcript the page was rendered with, which only adds the pages before it.
+    return this.snapshot === null ? source : [...olderThan(source, this.snapshot), ...this.snapshot]
   }
 
   /**
@@ -140,7 +138,35 @@ export class Transcript {
 
     this.renderedSource = { messages, interrupts, rendered: transcriptFrom(messages, interrupts) }
 
+    if (previous !== null) {
+      this.carryContinuations(previous.rendered, this.renderedSource.rendered)
+    }
+
     return this.renderedSource.rendered
+  }
+
+  /**
+   * Keep each answer on the rendering of its paused message that a re-rendered payload still carries paused, as one an
+   * older page merged into does.
+   */
+  protected carryContinuations(previous: ChatMessage[], rendered: ChatMessage[]): void {
+    const answers = new Map<string, ChatMessage>()
+
+    for (const message of previous) {
+      const answer = this.continuations.get(message)
+
+      if (answer !== undefined) {
+        answers.set(message.id, answer)
+      }
+    }
+
+    for (const message of rendered) {
+      const answer = answers.get(message.id)
+
+      if (answer !== undefined && message.status === 'awaiting_approval') {
+        this.continuations.set(message, answer)
+      }
+    }
   }
 
   /**
@@ -371,6 +397,17 @@ function continuedBy(paused: ChatMessage, answer: ChatMessage): ChatMessage {
  */
 function joinText(first: string, second: string): string {
   return [first, second].filter((text) => text.trim() !== '').join('\n\n')
+}
+
+/**
+ * Get the messages of a transcript that come before the first one the newer transcript also carries, being none where
+ * the two never meet.
+ */
+function olderThan(transcript: ChatMessage[], newer: ChatMessage[]): ChatMessage[] {
+  const ids = new Set(newer.map((message) => message.id))
+  const overlap = transcript.findIndex((message) => ids.has(message.id))
+
+  return overlap === -1 ? [] : transcript.slice(0, overlap)
 }
 
 /**

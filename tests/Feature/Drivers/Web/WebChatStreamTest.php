@@ -261,7 +261,7 @@ it('hands a reloaded page the offset to follow on from', function (): void {
     postWebTurn('hi', 'memory');
 
     $thread = webThread(7, bot: 'memory');
-    $chat = Converse::chat('memory');
+    $chat = Converse::chat('memory')->toArray();
 
     expect($chat['threadId'])->toBe('thread-1')
         ->and($chat['offset'])->toBe($this->runs->lastEventSequence($thread))
@@ -270,11 +270,11 @@ it('hands a reloaded page the offset to follow on from', function (): void {
 
     $this->runs->claim($thread, 'run-live', 30);
 
-    expect(Converse::chat('memory')['offset'])->toBe($chat['offset']);
+    expect(Converse::chat('memory')->toArray()['offset'])->toBe($chat['offset']);
 
     $this->runs->appendPrompt('run-live', 'm2', TurnEvents::message('m2', 'user', 'again'));
 
-    expect(Converse::chat('memory')['offset'])->toBe($chat['offset']);
+    expect(Converse::chat('memory')->toArray()['offset'])->toBe($chat['offset']);
 });
 
 it('continues a reload from the payload offset without replaying the transcript', function (): void {
@@ -284,7 +284,7 @@ it('continues a reload from the payload offset without replaying the transcript'
 
     postWebTurn('hi', 'memory');
 
-    $chat = Converse::chat('memory');
+    $chat = Converse::chat('memory')->toArray();
     $stream = serverSentEvents($this->get("/converse/memory/web/thread-1/stream?offset={$chat['offset']}&follow=0"));
 
     expect(collect($chat['messages'])->pluck('content')->all())->toBe(['hi', 'Hello!'])

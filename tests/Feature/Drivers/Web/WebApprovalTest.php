@@ -136,7 +136,7 @@ it('hands a reloaded chat the approvals it is paused on', function (): void {
     postWebTurn('delete it')->assertAccepted();
     storePausedToolCall();
 
-    expect(Converse::chat('support')['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'reason' => 'approval_required', 'toolCallId' => 'tool-1']);
+    expect(Converse::chat('support')->toArray()['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'reason' => 'approval_required', 'toolCallId' => 'tool-1']);
 
     ThreadEvent::query()->delete();
 
@@ -186,8 +186,8 @@ it('refuses a decision sent to a handler bot', function (): void {
 it('offers approvals and retry only for agent bots', function (): void {
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
-    expect(Converse::chat('support')['capabilities'])->toBe(['streaming' => true, 'approvals' => true, 'retry' => true])
-        ->and(Converse::chat('helper')['capabilities'])->toBe(['streaming' => true]);
+    expect(Converse::chat('support')->toArray()['capabilities'])->toBe(['streaming' => true, 'approvals' => true, 'retry' => true])
+        ->and(Converse::chat('helper')->toArray()['capabilities'])->toBe(['streaming' => true]);
 });
 
 class WebApprovalAgent extends ApprovalAgent

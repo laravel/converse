@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Inertia\ProvidesInertiaProperty;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
@@ -23,32 +24,28 @@ class WebChat
         protected ConversationStore $conversations,
         protected RunStore $runs,
         protected WebThreadSnapshot $snapshots,
+        protected WebTranscript $transcript,
         protected Auth $auth,
     ) {}
 
-    /**
-     * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
-     */
-    public function payload(Bot $bot, bool $new = false, ?string $connection = null): array
+    public function for(Bot $bot, bool $new = false, ?string $connection = null): ChatProps
     {
         $user = $this->auth->guard()->user() ?? throw new AuthenticationException;
 
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        $threadId = $this->threadId($bot, $driver, $user, $new);
-        $thread = $driver->thread($user, $threadId, $bot->name());
-        $snapshot = $this->snapshots->for($thread);
+        $thread = $driver->thread($user, $this->threadId($bot, $driver, $user, $new), $bot->name());
 
-        return [
-            'threadId' => $threadId,
-            'offset' => $snapshot['offset'],
-            'endpoint' => $driver->url($bot),
-            'streamEndpoint' => $driver->streamUrl($bot),
-            'messages' => $snapshot['messages'],
-            'interrupts' => $snapshot['interrupts'],
-            'transcriptPath' => null,
-            'capabilities' => $bot instanceof AgentBot ? ['streaming' => true, 'approvals' => true, 'retry' => true] : ['streaming' => true],
-        ];
+        if (! $this->rendersWithInertia()) {
+            return new ChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
+        }
+
+        return new InertiaChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
+    }
+
+    protected function rendersWithInertia(): bool
+    {
+        return interface_exists(ProvidesInertiaProperty::class);
     }
 
     protected function threadId(Bot $bot, WebDriver $driver, Authenticatable $user, bool $new): string

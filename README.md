@@ -90,6 +90,14 @@ Route::post('chat/new', function () {
 })->middleware(['auth', 'verified'])->name('chat.new');
 ```
 
+`Converse::chat` returns the props a chat mounts on. With Inertia 3 installed, the transcript is paged: the page receives the newest 50 messages as an Inertia scroll prop, and the scaffolded page wraps them in Inertia's `<InfiniteScroll>`, which loads older pages as the user scrolls up. You may change the page size using the `perPage` method:
+
+```php
+'chat' => Converse::chat('assistant')->perPage(20),
+```
+
+Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade view or JSON response receives a plain array holding the newest page, oldest message first.
+
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
 A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. To hand your handlers something else, add a `toConverseUser` method to your user model:

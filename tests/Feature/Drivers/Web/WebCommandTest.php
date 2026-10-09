@@ -38,7 +38,7 @@ it('keeps the command in the transcript after a reload', function (): void {
 
     expect($row->type)->toBe(MessageType::Command)
         ->and($row->external_id)->toBe('m1')
-        ->and(collect(Converse::chat('helper')['messages'])->pluck('content')->all())->toBe(['/help billing', 'Command help with billing.']);
+        ->and(collect(Converse::chat('helper')->toArray()['messages'])->pluck('content')->all())->toBe(['/help billing', 'Command help with billing.']);
 });
 
 it('answers a command only once, however often it is sent', function (): void {
@@ -94,7 +94,7 @@ it('keeps a command answered by an agent bot handler after a reload', function (
 
     ThreadEvent::query()->delete();
 
-    $chat = Converse::chat('support');
+    $chat = Converse::chat('support')->toArray();
 
     expect($chat['threadId'])->toBe('thread-1')
         ->and(collect($chat['messages'])->pluck('content')->all())->toBe(['/help billing', 'Command help with billing.']);

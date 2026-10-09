@@ -14,6 +14,7 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\Driver;
+use Laravel\Converse\Drivers\Web\ChatProps;
 use Laravel\Converse\Testing\ConverseFake;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
@@ -21,7 +22,7 @@ use Laravel\Converse\User;
 /**
  * @method static Bot bot(string $name, class-string|Closure ...$handlers)
  * @method static AgentBot agent(string $name, class-string<Agent>|Closure $agent)
- * @method static array<string, mixed> chat(string $bot, bool $new = false, ?string $connection = null)
+ * @method static ChatProps chat(string $bot, bool $new = false, ?string $connection = null)
  * @method static bool has(string $name)
  * @method static Bot get(string $name)
  * @method static Collection<string, Bot> bots()

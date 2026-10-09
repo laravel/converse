@@ -329,7 +329,8 @@ export class ChatEngine implements ChatStore {
         'message' in fields ? [{ id: fields.messageId, content: fields.message }] : [],
       ),
       can: this.abilities(messages),
-      infiniteScrollProps: path === null ? null : { data: path, reverse: true, buffer: SCROLL_BUFFER },
+      infiniteScrollProps:
+        path === null ? null : { data: path, reverse: true, buffer: SCROLL_BUFFER, preserveUrl: true },
     }
 
     return this.snapshot

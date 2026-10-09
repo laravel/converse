@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { InfiniteScroll, Link } from '@inertiajs/vue3';
 import {
     Chat,
     promptAttribute,
@@ -25,6 +25,7 @@ defineProps<{ chat: ChatPayload }>();
             clearError,
             composer,
             isAwaitingContent,
+            infiniteScrollProps,
         }"
     >
         <div
@@ -48,7 +49,11 @@ defineProps<{ chat: ChatPayload }>();
                 :ref="composer.container"
                 class="min-h-0 flex-1 overflow-y-auto"
             >
-                <div class="flex min-h-full flex-col gap-6 py-6">
+                <component
+                    :is="infiniteScrollProps ? InfiniteScroll : 'div'"
+                    v-bind="infiniteScrollProps ?? {}"
+                    class="flex min-h-full flex-col gap-6 py-6"
+                >
                     <p
                         v-if="!messages.length"
                         class="my-auto text-center text-sm text-neutral-400"
@@ -145,7 +150,7 @@ defineProps<{ chat: ChatPayload }>();
                     </article>
 
                     <div :style="composer.spacerStyle" />
-                </div>
+                </component>
             </div>
 
             <p

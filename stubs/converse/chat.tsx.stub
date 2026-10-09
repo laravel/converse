@@ -1,10 +1,12 @@
-import { Link } from '@inertiajs/react';
+import { InfiniteScroll, Link } from '@inertiajs/react';
 import {
     Chat,
     promptAttribute,
     renderStreamingMarkdown,
     type ChatPayload,
+    type InfiniteScrollProps,
 } from '@laravel/converse-react';
+import type { ReactNode } from 'react';
 
 export default function ChatPage({ chat }: { chat: ChatPayload }) {
     return (
@@ -21,6 +23,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                 clearError,
                 composer,
                 isAwaitingContent,
+                infiniteScrollProps,
             }) => (
                 <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
                     <header className="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800">
@@ -39,7 +42,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                         ref={composer.container}
                         className="min-h-0 flex-1 overflow-y-auto"
                     >
-                        <div className="flex min-h-full flex-col gap-6 py-6">
+                        <Transcript infiniteScrollProps={infiniteScrollProps}>
                             {messages.length === 0 && (
                                 <p className="my-auto text-center text-sm text-neutral-400">
                                     Send a message to get started.
@@ -181,7 +184,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                             ))}
 
                             <div style={composer.spacerStyle} />
-                        </div>
+                        </Transcript>
                     </div>
 
                     {error && (
@@ -233,5 +236,25 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                 </div>
             )}
         </Chat>
+    );
+}
+
+function Transcript({
+    infiniteScrollProps,
+    children,
+}: {
+    infiniteScrollProps: InfiniteScrollProps | null;
+    children: ReactNode;
+}) {
+    const className = 'flex min-h-full flex-col gap-6 py-6';
+
+    if (!infiniteScrollProps) {
+        return <div className={className}>{children}</div>;
+    }
+
+    return (
+        <InfiniteScroll {...infiniteScrollProps} className={className}>
+            {children}
+        </InfiniteScroll>
     );
 }

@@ -90,7 +90,7 @@ function cancelledMidAnswer(): string
 it('hands a reload the cancelled run so the partial answer comes back', function (): void {
     cancelledMidAnswer();
 
-    $offset = Converse::chat('memory')['offset'];
+    $offset = Converse::chat('memory')->toArray()['offset'];
     $replay = serverSentEvents($this->get("/converse/memory/web/thread-1/stream?offset={$offset}&follow=0"));
 
     expect($offset)->toBe(0)
@@ -107,7 +107,7 @@ it('stops handing back a cancelled run once a later turn answered', function ():
 
     postWebTurn('again', 'memory', 'm2');
 
-    expect(Converse::chat('memory')['offset'])->toBe($this->runs->lastEventSequence(webThread(7, bot: 'memory')));
+    expect(Converse::chat('memory')->toArray()['offset'])->toBe($this->runs->lastEventSequence(webThread(7, bot: 'memory')));
 });
 
 it("hands back nothing once the cancelled run's log is gone", function (): void {
@@ -115,7 +115,7 @@ it("hands back nothing once the cancelled run's log is gone", function (): void 
 
     ThreadEvent::query()->delete();
 
-    expect(Converse::chat('memory')['offset'])->toBe(6);
+    expect(Converse::chat('memory')->toArray()['offset'])->toBe(6);
 });
 
 it('hands back nothing when the conversation store cannot page', function (): void {
@@ -124,7 +124,7 @@ it('hands back nothing when the conversation store cannot page', function (): vo
     $store = app(ConversationStore::class);
     app()->instance(ConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
 
-    expect(Converse::chat('memory')['offset'])->toBe(6);
+    expect(Converse::chat('memory')->toArray()['offset'])->toBe(6);
 });
 
 it('hands back nothing for an interrupted run without a recorded prompt', function (): void {
@@ -132,7 +132,7 @@ it('hands back nothing for an interrupted run without a recorded prompt', functi
 
     Run::query()->update(['prompt_message_id' => null]);
 
-    expect(Converse::chat('memory')['offset'])->toBe(6);
+    expect(Converse::chat('memory')->toArray()['offset'])->toBe(6);
 });
 
 it('hands back the newest interrupted run, even when two share a second', function (): void {

@@ -341,6 +341,8 @@ export type InfiniteScrollProps = {
   data: string
   reverse: true
   buffer: number
+  // A chat always opens on its newest page, so the loaded page stays out of the URL.
+  preserveUrl: true
 }
 
 /**

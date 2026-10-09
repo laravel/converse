@@ -22,6 +22,8 @@ Pass the `Converse::chat()` payload, typed `ChatPayload`, to the renderless `<Ch
 
 The slot's `composer` holds the input: `v-model="composer.draft"`, `@submit.prevent="composer.submit()"`, `:ref="composer.container"` on the scrollable transcript, and an empty last child with `:style="composer.spacerStyle"`. Mark each user prompt element with `v-bind="{ [promptAttribute]: '' }"` so the anchor can find it.
 
+Wrap the transcript in Inertia 3's `<InfiniteScroll v-bind="infiniteScrollProps">` whenever `infiniteScrollProps` is not null, so older pages of the transcript load as the user scrolls up; it is null without Inertia, where the payload holds only the newest page.
+
 Reach for `useChat(() => props.chat, options)` only when chat state is needed outside the template, and pass a getter so Inertia partial reloads update the transcript. It returns the same values as refs plus `store`, which `useChatComposer(chat.store)` and `useTranscriptScroll({ offset })` wire up by hand. Only `useChat` accepts `onSessionChange`.
 
 This step is complete when the page renders from one chat instance and no state is duplicated outside it.

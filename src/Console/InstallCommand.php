@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Converse\Facades\Converse;
 use ReflectionClass;
@@ -212,7 +213,7 @@ class InstallCommand extends Command
             return;
         }
 
-        $contents = $this->withImports($files->get($routes), [Request::class, 'Inertia\\Inertia', Converse::class]);
+        $contents = $this->withImports($files->get($routes), [Request::class, Inertia::class, Converse::class]);
 
         $files->put($routes, $contents.$this->stub($files, 'route', ['uri' => 'chat', 'page' => $page, 'bot' => static::BOT]));
 

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Carbon\CarbonInterface;
+use Illuminate\Pagination\Cursor;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\LazyCollection;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
@@ -24,8 +27,6 @@ use Laravel\Converse\Thread;
 
 class WebTranscript
 {
-    protected const int MAX_MESSAGES = 50;
-
     public function __construct(
         protected BotRegistrar $registrar,
         protected ConversationStore $conversations,
@@ -35,26 +36,21 @@ class WebTranscript
     /**
      * @internal
      *
-     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>}
+     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, nextCursor: Cursor|null}
      */
-    public function state(Thread $thread): array
+    public function page(Thread $thread, int $perPage, ?Cursor $cursor = null): array
     {
         if (! $this->isAgentThread($thread)) {
-            return ['messages' => $this->handlerMessages($thread), 'interrupts' => []];
+            return $this->handlerPage($thread, $perPage, $cursor);
         }
 
         $agentConversation = $this->agentConversation($thread);
 
         if (! $this->agentConversations instanceof PaginatesConversations) {
-            return AgentUserInteraction::toClientState($this->agentMessages($agentConversation));
+            return $this->unpagedAgentPage($agentConversation, $perPage, $cursor);
         }
 
-        $stored = $this->storedAgentMessages($agentConversation, static::MAX_MESSAGES);
-
-        return [
-            'messages' => $this->mergedClientMessages($thread, $stored),
-            'interrupts' => AgentUserInteraction::toClientState($this->conversationMessages($stored))['interrupts'],
-        ];
+        return $this->agentPage($thread, $agentConversation, $perPage, $cursor);
     }
 
     /** @internal */
@@ -105,14 +101,79 @@ class WebTranscript
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, nextCursor: Cursor|null}
      */
-    protected function handlerMessages(Thread $thread): array
+    protected function handlerPage(Thread $thread, int $perPage, ?Cursor $cursor): array
     {
-        return array_values($this->conversations->messages($thread, static::MAX_MESSAGES)
-            ->reverse()
-            ->map(fn (Message $message): array => $this->handlerMessage($message))
-            ->all());
+        $fetched = $this->handlerMessagesBefore($thread, $perPage + 1, $cursor)->collect()->reverse()->values();
+        $page = $fetched->take(-$perPage)->values();
+
+        return [
+            'messages' => array_values($page->map(fn (Message $message): array => $this->handlerMessage($message))->all()),
+            'interrupts' => [],
+            'nextCursor' => $fetched->count() > $perPage ? $this->nextCursor($page->all(), $cursor) : null,
+        ];
+    }
+
+    /**
+     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, nextCursor: Cursor|null}
+     */
+    protected function agentPage(Thread $thread, ?string $agentConversation, int $perPage, ?Cursor $cursor): array
+    {
+        $stored = $this->storedAgentMessages($agentConversation, $perPage + 1, $cursor);
+
+        $merged = collect($stored)
+            ->concat($this->handlerMessagesBefore($thread, $perPage + 1, $cursor)->reverse()->values())
+            ->sortBy(fn (StoredMessage|Message $message): string => $this->timestamp($message))
+            ->take(-($perPage + 1))
+            ->values();
+
+        $page = $merged->take(-$perPage)->values();
+
+        return [
+            'messages' => array_values($page->flatMap(fn (StoredMessage|Message $message): array => $this->clientMessages($message))->all()),
+            'interrupts' => AgentUserInteraction::toClientState($this->conversationMessages($stored))['interrupts'],
+            'nextCursor' => $merged->count() > $perPage ? $this->nextCursor($page->all(), $cursor) : null,
+        ];
+    }
+
+    /**
+     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, nextCursor: null}
+     */
+    protected function unpagedAgentPage(?string $agentConversation, int $perPage, ?Cursor $cursor): array
+    {
+        $state = AgentUserInteraction::toClientState($this->agentMessages($agentConversation, $perPage, $cursor));
+
+        return ['messages' => $state['messages'], 'interrupts' => $state['interrupts'], 'nextCursor' => null];
+    }
+
+    /**
+     * @return LazyCollection<int, Message>
+     */
+    protected function handlerMessagesBefore(Thread $thread, int $limit, ?Cursor $cursor): LazyCollection
+    {
+        return $this->conversations->messages($thread, $limit, $this->cursorPosition($cursor, 'message'));
+    }
+
+    /**
+     * @param  array<int, StoredMessage|Message>  $page
+     */
+    protected function nextCursor(array $page, ?Cursor $cursor): Cursor
+    {
+        $oldestStored = Arr::first($page, fn (StoredMessage|Message $message): bool => $message instanceof StoredMessage);
+        $oldestHandled = Arr::first($page, fn (StoredMessage|Message $message): bool => $message instanceof Message);
+
+        return new Cursor(array_filter([
+            'agent' => $oldestStored instanceof StoredMessage ? $oldestStored->id : $this->cursorPosition($cursor, 'agent'),
+            'message' => $oldestHandled instanceof Message ? $oldestHandled->id() : $this->cursorPosition($cursor, 'message'),
+        ], is_string(...)));
+    }
+
+    protected function cursorPosition(?Cursor $cursor, string $source): ?string
+    {
+        $position = $cursor?->toArray()[$source] ?? null;
+
+        return is_string($position) ? $position : null;
     }
 
     /**
@@ -126,17 +187,6 @@ class WebTranscript
             'content' => $message->text(),
             'createdAt' => $message->sentAt()->format(DATE_ATOM),
         ];
-    }
-
-    /**
-     * @param  array<int, StoredMessage>  $stored
-     * @return list<array<string, mixed>>
-     */
-    protected function mergedClientMessages(Thread $thread, array $stored): array
-    {
-        return array_values($this->mergedMessages($thread, $stored, static::MAX_MESSAGES)
-            ->flatMap(fn (StoredMessage|Message $message): array => $this->clientMessages($message))
-            ->all());
     }
 
     /**
@@ -223,13 +273,22 @@ class WebTranscript
     /**
      * @return array<int, StoredMessage>
      */
-    protected function storedAgentMessages(?string $agentConversation, int $limit): array
+    protected function storedAgentMessages(?string $agentConversation, int $limit, ?Cursor $cursor): array
     {
         if ($agentConversation === null || ! $this->agentConversations instanceof PaginatesConversations) {
             return [];
         }
 
-        return array_reverse($this->agentConversations->paginateConversationMessages($agentConversation, $limit)->items());
+        $before = $this->cursorPosition($cursor, 'agent');
+
+        $paginated = $this->agentConversations->paginateConversationMessages(
+            $agentConversation,
+            $limit,
+            cursorName: 'converse_agent_cursor',
+            cursor: $before === null ? null : new Cursor(['id' => $before]),
+        );
+
+        return array_reverse($paginated->items());
     }
 
     /**
@@ -244,13 +303,13 @@ class WebTranscript
     /**
      * @return iterable<int, AiMessage>
      */
-    protected function agentMessages(?string $agentConversation): iterable
+    protected function agentMessages(?string $agentConversation, int $limit, ?Cursor $cursor): iterable
     {
-        if ($agentConversation === null) {
+        if ($agentConversation === null || $cursor instanceof Cursor) {
             return [];
         }
 
-        return $this->agentConversations->getLatestConversationMessages($agentConversation, static::MAX_MESSAGES);
+        return $this->agentConversations->getLatestConversationMessages($agentConversation, $limit);
     }
 
     protected function agentConversation(Thread $thread): ?string

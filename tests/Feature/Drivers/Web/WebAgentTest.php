@@ -93,7 +93,7 @@ it('keeps a web agent bot handler turn in the transcript once its run log is gon
 
     ThreadEvent::query()->delete();
 
-    $chat = Converse::chat('support');
+    $chat = Converse::chat('support')->toArray();
 
     expect($chat['threadId'])->toBe('thread-1')
         ->and(collect($chat['messages'])->map(fn (array $message): array => [$message['role'], $message['content']])->all())->toBe([
@@ -113,7 +113,7 @@ it('hands a reload the web agent bot handler turn that was cancelled before it a
     postWebTurn()->assertAccepted();
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Cancelled)
-        ->and(Converse::chat('support')['offset'])->toBe(0);
+        ->and(Converse::chat('support')->toArray()['offset'])->toBe(0);
 });
 
 it('keeps agent turns and handler turns of a web agent bot in order after a reload', function (): void {
@@ -129,7 +129,7 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
 
     ThreadEvent::query()->delete();
 
-    $messages = Converse::chat('support')['messages'];
+    $messages = Converse::chat('support')->toArray()['messages'];
 
     expect(collect($messages)->map(fn (array $message): array => [$message['role'], $message['content']])->all())->toBe([
         ['user', 'Hi there'],
@@ -156,7 +156,7 @@ it('hands a reload the stored assistant parts in the order they streamed', funct
         ['reasoning' => '', 'content' => 'Hello!', 'tool_calls' => []],
     ])]);
 
-    $messages = Converse::chat('support')['messages'];
+    $messages = Converse::chat('support')->toArray()['messages'];
 
     expect(collect($messages)->map(fn (array $message): array => [$message['role'], $message['parts'] ?? null])->all())->toBe([
         ['user', null],
@@ -235,7 +235,7 @@ it('builds the chat payload while Converse is faked', function (): void {
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    expect(Converse::chat('support')['endpoint'])->toBe('/converse/support/web');
+    expect(Converse::chat('support')->toArray()['endpoint'])->toBe('/converse/support/web');
 });
 
 class ContextRecordingAgent extends PersistentMemoryAgent

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Illuminate\Pagination\Cursor;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
@@ -18,14 +19,14 @@ class WebThreadSnapshot
     /**
      * @internal
      *
-     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, offset: int}
+     * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, nextCursor: Cursor|null, offset: int}
      */
-    public function for(Thread $thread): array
+    public function for(Thread $thread, int $perPage = ChatProps::PER_PAGE): array
     {
         $offset = $this->offset($thread);
-        $state = $this->transcript->state($thread);
+        $page = $this->transcript->page($thread, $perPage);
 
-        return ['messages' => $state['messages'], 'interrupts' => $state['interrupts'], 'offset' => $offset];
+        return ['messages' => $page['messages'], 'interrupts' => $page['interrupts'], 'nextCursor' => $page['nextCursor'], 'offset' => $offset];
     }
 
     protected function offset(Thread $thread): int

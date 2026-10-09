@@ -73,7 +73,24 @@ function oldestFirst(transcript: ChatTranscript | undefined): AgUiMessage[] {
   }
 
   // Reversed as a copy, since the array belongs to whoever owns the transcript.
-  return [...(transcript.data ?? [])].reverse()
+  return withoutRepeats(transcript.data ?? []).reverse()
+}
+
+/**
+ * Drop the messages a page merged in twice, keeping each where it first appeared.
+ */
+function withoutRepeats(newestFirst: AgUiMessage[]): AgUiMessage[] {
+  const seen = new Set<string>()
+
+  return newestFirst.filter((message) => {
+    if (seen.has(message.id)) {
+      return false
+    }
+
+    seen.add(message.id)
+
+    return true
+  })
 }
 
 /**

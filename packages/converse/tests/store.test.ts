@@ -1058,6 +1058,162 @@ describe('sync', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('the transcript', () => {
+  it('renders an older page Inertia merged into the paged transcript above the newest', () => {
+    const source = sourceRef({
+      transcriptPath: 'chat.messages',
+      messages: { data: [payloadMessage({ id: 'newest' }), payloadMessage({ id: 'newer' })] },
+    })
+    const chat = chatWith(source)
+    const newest = chat.messages[1]
+
+    source.current = {
+      ...source.current,
+      messages: {
+        data: [
+          payloadMessage({ id: 'newest' }),
+          payloadMessage({ id: 'newer' }),
+          payloadMessage({ id: 'older' }),
+          payloadMessage({ id: 'oldest' }),
+        ],
+      },
+    }
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['oldest', 'older', 'newer', 'newest'])
+    expect(chat.messages[3]).toEqual(newest)
+  })
+
+  it('renders a message a page merged in twice only once', () => {
+    const chat = chatWith(
+      sourceRef({
+        messages: {
+          data: [payloadMessage({ id: 'newest' }), payloadMessage({ id: 'older' }), payloadMessage({ id: 'newest' })],
+        },
+      }),
+    )
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['older', 'newest'])
+  })
+
+  it('keeps the turn this browser streamed below an older page merged in', async () => {
+    const { connection, next } = transport()
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TEXT_MESSAGE_START', messageId: 'm-1', role: 'assistant' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-1', delta: 'Live answer.' })
+      emit({ type: 'TEXT_MESSAGE_END', messageId: 'm-1' })
+      emit({
+        type: 'RUN_FINISHED',
+        threadId: 'conv-1',
+        runId: 'run-1',
+        messageId: 'stored-answer',
+        userMessageId: 'stored-prompt',
+      })
+    })
+
+    const source = sourceRef({
+      threadId: 'conv-1',
+      transcriptPath: 'chat.messages',
+      messages: { data: [payloadMessage({ id: 'newest' })] },
+    })
+    const chat = chatWith(source, { connection })
+
+    await chat.send('Live prompt')
+
+    source.current = {
+      ...source.current,
+      messages: { data: [payloadMessage({ id: 'newest' }), payloadMessage({ id: 'older', role: 'user' })] },
+    }
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['older', 'newest', 'stored-prompt', 'stored-answer'])
+    expect(chat.messages[3].content).toBe('Live answer.')
+  })
+
+  it('keeps the answer on a paused message while an older page merges in', async () => {
+    const { connection, next } = transport()
+
+    next(resumes({ messageId: 'stored-1' }))
+
+    const source = sourceRef({
+      threadId: 'conv-1',
+      transcriptPath: 'chat.messages',
+      messages: { data: [{ ...pausedPayloadMessage(), content: '' }] },
+      interrupts: [saveNoteInterrupt],
+    })
+    const chat = chatWith(source, { connection })
+
+    await chat.approve('call-1')
+
+    source.current = {
+      ...source.current,
+      messages: {
+        data: [
+          { ...pausedPayloadMessage(), content: '' },
+          payloadMessage({ id: 'older', role: 'user', content: 'Hi' }),
+        ],
+      },
+    }
+
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'Hi'],
+      ['assistant', 'Saved!'],
+    ])
+    expect(chat.messages[1].toolCalls).toEqual([
+      expect.objectContaining({ id: 'call-1', result: 'Saved notes.txt.', state: 'complete' }),
+    ])
+  })
+
+  it('keeps the older pages above a snapshot that replaces the newest', async () => {
+    const connection = attachable((request) => {
+      emitFrames(request, [
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-9' },
+        {
+          type: 'MESSAGES_SNAPSHOT',
+          messages: [payloadMessage({ id: 'newer' }), payloadMessage({ id: 'newest' })],
+        },
+        { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-9' },
+      ])
+    })
+
+    const chat = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        offset: 0,
+        transcriptPath: 'chat.messages',
+        messages: { data: [payloadMessage({ id: 'newer' }), payloadMessage({ id: 'older' })] },
+      }),
+      { connection },
+    )
+
+    await chat.store.attach()
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['older', 'newer', 'newest'])
+  })
+
+  it('drops the older pages under a snapshot they never meet', async () => {
+    const connection = attachable((request) => {
+      emitFrames(request, [
+        { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-9' },
+        { type: 'MESSAGES_SNAPSHOT', messages: [payloadMessage({ id: 'much-newer' })] },
+        { type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-9' },
+      ])
+    })
+
+    const chat = chatWith(
+      sourceRef({
+        threadId: 'conv-1',
+        offset: 0,
+        transcriptPath: 'chat.messages',
+        messages: { data: [payloadMessage({ id: 'older' })] },
+      }),
+      { connection },
+    )
+
+    await chat.store.attach()
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['much-newer'])
+  })
+
   it('flattens and reverses a paged transcript', () => {
     const chat = chatWith(
       sourceRef({
@@ -2690,6 +2846,7 @@ describe('abilities', () => {
       data: 'chat.messages',
       reverse: true,
       buffer: 250,
+      preserveUrl: true,
     })
   })
 })

@@ -22,6 +22,8 @@ Pass the `Converse::chat()` payload, typed `ChatPayload`, to `<Chat chat={chat}>
 
 The `composer` holds the input: `value={composer.draft}` with `onChange={(event) => composer.setDraft(event.target.value)}`, `composer.submit()` from the form's `onSubmit` after `preventDefault()`, `ref={composer.container}` on the scrollable transcript, and an empty last child with `style={composer.spacerStyle}`. Mark each user prompt element with `{...{ [promptAttribute]: '' }}` so the anchor can find it.
 
+Wrap the transcript in Inertia 3's `<InfiniteScroll {...infiniteScrollProps}>` whenever `infiniteScrollProps` is not null, so older pages of the transcript load as the user scrolls up; it is null without Inertia, where the payload holds only the newest page.
+
 The render prop is not a component, so do not call hooks inside it; extract a child component that receives the values it needs. Reach for `useChat(chat, options)` at the top of a component only when chat state is needed outside the render prop. It accepts the payload or a getter, returns the same values plus `store`, which `useChatComposer(thread.store)` and `useTranscriptScroll({ offset })` wire up by hand, and is the only place that accepts `onSessionChange`.
 
 This step is complete when the page renders from one chat instance and no state is duplicated outside it.

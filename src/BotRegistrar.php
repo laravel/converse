@@ -13,6 +13,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Contracts\Drivers\SupportsOpenDirectMessages;
+use Laravel\Converse\Drivers\Web\ChatProps;
 use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\Capability;
@@ -71,12 +72,9 @@ class BotRegistrar
         return $bot;
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function chat(string $bot, bool $new = false, ?string $connection = null): array
+    public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps
     {
-        return Container::getInstance()->make(WebChat::class)->payload($this->get($bot), $new, $connection);
+        return Container::getInstance()->make(WebChat::class)->for($this->get($bot), $new, $connection);
     }
 
     public function has(string $name): bool

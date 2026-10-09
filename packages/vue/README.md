@@ -345,7 +345,7 @@ The `retry` method replays the failed request, keeping the prompt, while `clearE
 
 The package does not depend on Inertia, so the same composable works in a Vue application rendered from Blade. The transcript is read from the latest payload or `history` option, so partial reloads and prepended pages update the existing chat.
 
-For a paged transcript, `infiniteScrollProps` is ready to spread onto Inertia's `<InfiniteScroll>`:
+For a paged transcript, `infiniteScrollProps` is ready to spread onto Inertia 3's `<InfiniteScroll>`:
 
 ```vue
 <Chat :chat v-slot="{ messages, infiniteScrollProps }">
@@ -363,7 +363,7 @@ For a paged transcript, `infiniteScrollProps` is ready to spread onto Inertia's 
 </Chat>
 ```
 
-It carries `data`, `reverse`, and a `buffer` that starts fetching before the reader reaches the top. It is `null` when the payload does not name where the transcript lives. `Converse::chat` does not send a transcript path yet, so today the transcript arrives whole and the `v-else` branch renders it.
+It carries `data`, `reverse`, `preserveUrl`, and a `buffer` that starts fetching before the reader reaches the top. On an Inertia 3 page, `Converse::chat` sends the newest page of the transcript (50 messages unless you call `perPage`) as a scroll prop and names its path, so `<InfiniteScroll>` loads older pages as the reader scrolls up and the chat renders them above the newest. It is `null` when the payload does not name where the transcript lives, as in an application without Inertia, which receives the newest page as a plain array that the `v-else` branch renders.
 
 ## The Composer
 
