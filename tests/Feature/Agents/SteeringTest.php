@@ -35,7 +35,7 @@ it('steers an in-flight run when a queued message arrives', function (): void {
             new DateTimeImmutable,
         )->withDirectMessage()->withId('M2'));
 
-        usleep(1_050_000);
+        test()->travel(1050)->milliseconds();
     };
 
     Converse::incoming('support', Message::make(

@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
@@ -235,20 +236,20 @@ class AgentRunner
     {
         $adapter = new StreamAdapter;
         $text = '';
-        $checkedAt = microtime(true);
+        $checkedAt = Date::now()->getPreciseTimestamp(3) / 1000;
         $typedAt = null;
 
         foreach ($stream as $event) {
-            if ($event instanceof ToolCall && ($typedAt === null || microtime(true) - $typedAt >= static::TYPING_INTERVAL)) {
-                $typedAt = microtime(true);
+            if ($event instanceof ToolCall && ($typedAt === null || Date::now()->getPreciseTimestamp(3) / 1000 - $typedAt >= static::TYPING_INTERVAL)) {
+                $typedAt = Date::now()->getPreciseTimestamp(3) / 1000;
 
                 $thread->updateStatus("Running {$event->toolCall->name}...");
             }
 
             $text .= $adapter->text($event);
 
-            if (microtime(true) - $checkedAt >= static::STEER_INTERVAL) {
-                $checkedAt = microtime(true);
+            if (Date::now()->getPreciseTimestamp(3) / 1000 - $checkedAt >= static::STEER_INTERVAL) {
+                $checkedAt = Date::now()->getPreciseTimestamp(3) / 1000;
 
                 if ($interrupted()) {
                     throw new SteeredException;

@@ -154,7 +154,7 @@ it('never steers an in-flight run with a scheduled turn', function (): void {
     SteerAgent::$midStream = function (): void {
         Converse::get('support')->thread('slack', 'C1')->prompt('Time for the digest.', key: 'digest');
 
-        usleep(1_050_000);
+        test()->travel(1050)->milliseconds();
     };
 
     Converse::incoming('support', Message::make($this->thread, 'What is the status?', new User('U1'), new DateTimeImmutable)->withMention()->withId('M1'));
