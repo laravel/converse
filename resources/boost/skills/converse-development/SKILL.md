@@ -1,6 +1,6 @@
 ---
 name: converse-development
-description: Laravel Converse bot development and debugging for Slack or Telegram. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises, and for the server side of Converse's optional web chat (Converse::chat, converse:install, web execution modes) when the app serves a chat in its own pages. For the Vue or React chat page itself, use converse-vue or converse-react; for standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
+description: Laravel Converse bot development and debugging for Slack or Telegram. Use for event routing, outbound messages and interactions, thread state and concurrency, Laravel AI bot integration, connection and webhook setup, custom drivers, or bot tests. Also use when a Converse bot has webhook failures, duplicate burst replies, lost state, or handler and agent routing surprises, and for the server side of Converse's optional web chat (Converse::chat, converse:install, queued web turns) when the app serves a chat in its own pages. For the Vue or React chat page itself, use converse-vue or converse-react; for standalone Laravel AI, MCP, or direct platform SDK work, use the individual integration's guidance instead.
 license: MIT
 metadata:
   author: laravel
@@ -60,9 +60,9 @@ Skip this step unless the app serves a chat in its own pages; Slack and Telegram
 
 A web turn is a JSON `POST` that claims a run for the thread and answers `202` with `threadId`, `runId`, and `offset`. The turn runs server-side and writes AG-UI events to the thread's stream, which the page follows from that offset. A `409` means the thread is already answering, the message ID was already answered, or approval decisions no longer match (`approval_mismatch`); a `422` means nothing on the bot answers the message. An agent on a web connection must use `RemembersConversations`, or the first web turn throws `InvalidBotException`.
 
-The connection's `execution` option picks where turns run: `auto` (the default) and `after_response` run after the response is sent and need no worker, except that `auto` queues under Octane; `queued` needs a queue worker and a `retry_after` above `run_timeout`. While a run is live the stream pings every `heartbeat` seconds so a closed tab frees its worker; `0` disables it. Threads and web run events are kept for `storage.retention` days and only pruned when the application schedules `model:prune` with `--model` naming `ThreadEvent` and `Thread`.
+Web turns run on the Converse queue by default, which needs a queue worker and a `retry_after` above `run_timeout`. When the connection's `queue` option is `false`, or the queue connection uses the `sync` driver, turns run after the response is sent and need no worker, which requires PHP-FPM rather than `php artisan serve`. While a run is live the stream pings every `heartbeat` seconds so a closed tab frees its worker; `0` disables it. Threads and web run events are kept for `storage.retention` days and only pruned when the application schedules `model:prune` with `--model` naming `ThreadEvent` and `Thread`.
 
-This step is complete, for apps with a web chat, when the page route and the connection share middleware, the execution mode matches the deployment's workers, and pruning is scheduled.
+This step is complete, for apps with a web chat, when the page route and the connection share middleware, the `queue` option matches the deployment's workers, and pruning is scheduled.
 
 ### 6. Verify at the correct boundary
 

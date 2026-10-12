@@ -12,7 +12,7 @@ metadata:
 
 ### 1. Confirm the installed API
 
-Read `node_modules/@laravel/converse-vue/README.md`, or `packages/vue/README.md` in the Converse repository, for every section the change touches. Its exports and types live in `dist/index.d.ts`. Use only names confirmed there; this is an early preview and names change without deprecation. Server-side work (the payload route, the web connection, execution modes) belongs to the `converse-development` skill. These instructions assume an Inertia page; without Inertia, mount the same `<Chat>` with the `Converse::chat()` payload passed in however the page receives server data, and do not expect `converse:install` to publish a page for it.
+Read `node_modules/@laravel/converse-vue/README.md`, or `packages/vue/README.md` in the Converse repository, for every section the change touches. Its exports and types live in `dist/index.d.ts`. Use only names confirmed there; this is an early preview and names change without deprecation. Server-side work (the payload route, the web connection, queued web turns) belongs to the `converse-development` skill. These instructions assume an Inertia page; without Inertia, mount the same `<Chat>` with the `Converse::chat()` payload passed in however the page receives server data, and do not expect `converse:install` to publish a page for it.
 
 This step is complete when every component prop, slot value, composable, and type you plan to use is confirmed in the installed version.
 

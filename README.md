@@ -75,7 +75,7 @@ On an application using Inertia with Vue or React, you may run the `converse:ins
 php artisan converse:install
 ```
 
-The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. Web turns run after the response is sent by default, so no queue worker is needed. You may run them on your queue instead, as described under [Web](#web).
+The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. Web turns run on your queue by default, so keep a queue worker running, as described under [Web](#web).
 
 The page continues the user's latest conversation, and its "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back to `/chat`. Since the flag lives in the session for a single request, there is no URL to clean up and a reload can never start another conversation:
 
@@ -249,7 +249,7 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 'web' => [
     'driver' => 'web',
     'middleware' => ['web', 'auth'],
-    'execution' => env('CONVERSE_WEB_EXECUTION', 'auto'),
+    'queue' => env('CONVERSE_QUEUE', true),
     'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 600),
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
     'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
@@ -259,9 +259,9 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 
 Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list, which should authenticate the user the conversation belongs to. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
 
-The `execution` option decides where a turn runs. The `after_response` mode runs it after the response is sent, `queued` dispatches it to the Converse [queue](#webhooks), and `auto`, the default, picks `after_response`, or `queued` under Octane. A queued turn needs a worker for that queue, such as `php artisan queue:work --queue=converse`, and the queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
+By default, Converse dispatches each turn to its [queue](#webhooks), so a queue worker must be running, such as `php artisan queue:work`. The queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
 
-Running a turn after the response requires PHP-FPM, as in Herd or Forge, since `php artisan serve` cannot finish a response early.
+When the `queue` option is `false`, or the queue connection uses the `sync` driver, the turn runs after the response is sent instead and needs no worker. Running a turn after the response requires PHP-FPM, as in Herd or Forge, since `php artisan serve` cannot finish a response early.
 
 A thread answers one turn at a time, and a turn may run for `run_timeout` seconds. While it is live, the stream checks for new events every `poll_milliseconds` and pings every `heartbeat` seconds, so a closed tab frees its worker quickly. You may set `heartbeat` to `0` to stop pinging. A stream that sees no new event for `idle_timeout` seconds lets go, and the browser reconnects from where it left off. A stream with nothing live ends at once, so an idle tab holds no connection open.
 
