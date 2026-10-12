@@ -24,7 +24,7 @@ use Laravel\Converse\User;
 beforeEach(function (): void {
     Queue::fake();
 
-    config()->set('converse.connections.web.execution', 'queued');
+    config()->set('converse.connections.web.queue', true);
     config()->set('converse.queue.connection', 'redis');
     config()->set('converse.queue.name', 'converse');
     config()->set('queue.connections.redis.retry_after', 700);
@@ -32,10 +32,6 @@ beforeEach(function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
     $this->actingAs(new GenericUser(['id' => 7]));
-});
-
-afterEach(function (): void {
-    unset($_SERVER['LARAVEL_OCTANE']);
 });
 
 it('queues the turn on the converse queue and leaves the run queued', function (): void {
@@ -107,38 +103,20 @@ it('ends the thread stream with an error when the turn cannot be queued after it
         ->and(app(RunStore::class)->liveRun(webThread()))->toBeNull();
 });
 
-it('queues turns under Octane by default and runs them after the response otherwise', function (bool $octane, bool $queued): void {
-    config()->set('converse.connections.web.execution', 'auto');
-
-    if ($octane) {
-        $_SERVER['LARAVEL_OCTANE'] = 1;
-    }
-
-    postWebTurn();
-
-    expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe($queued ? 'redis' : 'sync');
-})->with([
-    'octane' => [true, true],
-    'php-fpm' => [false, false],
-]);
-
-it('runs turns after the response when told to', function (): void {
-    config()->set('converse.connections.web.execution', 'after_response');
+it('runs turns after the response when told not to queue them', function (): void {
+    config()->set('converse.connections.web.queue', false);
 
     postWebTurn();
 
     expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
 });
 
-it('refuses an execution mode it does not know', function (): void {
-    config()->set('converse.connections.web.execution', 'queue');
+it('runs turns after the response when the queue connection is sync', function (): void {
+    config()->set('queue.connections.redis.driver', 'sync');
 
-    $this->withoutExceptionHandling();
+    postWebTurn();
 
-    expect(fn (): TestResponse => postWebTurn())->toThrow(ConverseException::class)
-        ->and(Run::query()->exists())->toBeFalse();
-
-    Queue::assertNothingPushed();
+    expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
 });
 
 it('refuses to queue a turn on a connection that would retry it while it runs', function (): void {

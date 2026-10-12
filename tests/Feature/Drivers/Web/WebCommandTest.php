@@ -105,7 +105,7 @@ it('keeps a command answered by an agent bot handler after a reload', function (
 it('runs a queued command on a worker', function (): void {
     Queue::fake();
 
-    config()->set('converse.connections.web.execution', 'queued');
+    config()->set('converse.connections.web.queue', true);
 
     Converse::bot('helper', CommandsAndMessagesBot::class)->connection('web');
 

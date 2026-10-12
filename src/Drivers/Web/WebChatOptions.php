@@ -4,21 +4,21 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Exceptions\ConverseException;
 
 class WebChatOptions
 {
     /**
      * @param  list<string>  $middleware
-     * @param  'auto'|'after_response'|'queued'  $execution
      */
     public function __construct(
-        protected array $middleware = ['web', 'auth'],
-        protected string $execution = 'auto',
-        protected int $runTimeoutSeconds = 600,
-        protected int $idleTimeoutSeconds = 30,
-        protected int $pollMilliseconds = 100,
-        protected int $heartbeatSeconds = 2,
+        protected array $middleware,
+        protected WebExecution $execution,
+        protected int $runTimeoutSeconds,
+        protected int $idleTimeoutSeconds,
+        protected int $pollMilliseconds,
+        protected int $heartbeatSeconds,
     ) {}
 
     /**
@@ -26,29 +26,14 @@ class WebChatOptions
      */
     public static function fromConfig(array $config): static
     {
-        $defaults = new static;
-
-        $middleware = (array) ($config['middleware'] ?? $defaults->middleware);
-
         return new static(
-            middleware: array_values(array_map(strval(...), $middleware)),
-            execution: static::execution((string) ($config['execution'] ?? $defaults->execution)),
-            runTimeoutSeconds: (int) ($config['run_timeout'] ?? $defaults->runTimeoutSeconds),
-            idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? $defaults->idleTimeoutSeconds),
-            pollMilliseconds: (int) ($config['poll_milliseconds'] ?? $defaults->pollMilliseconds),
-            heartbeatSeconds: (int) ($config['heartbeat'] ?? $defaults->heartbeatSeconds),
+            middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth']))),
+            execution: WebExecution::fromConfig($config),
+            runTimeoutSeconds: (int) ($config['run_timeout'] ?? 600),
+            idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
+            pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
+            heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),
         );
-    }
-
-    /**
-     * @return 'auto'|'after_response'|'queued'
-     */
-    protected static function execution(string $execution): string
-    {
-        return match ($execution) {
-            'auto', 'after_response', 'queued' => $execution,
-            default => throw new ConverseException("Web execution [{$execution}] is not one of [auto], [after_response] or [queued]."),
-        };
     }
 
     /**
@@ -79,13 +64,9 @@ class WebChatOptions
         return max(0, $this->heartbeatSeconds * 1000);
     }
 
-    public function runsTurnsAfterResponse(): bool
+    public function execution(): WebExecution
     {
-        return match ($this->execution) {
-            'after_response' => true,
-            'queued' => false,
-            'auto' => ! isset($_SERVER['LARAVEL_OCTANE']),
-        };
+        return $this->execution;
     }
 
     public function expirySeconds(): int
@@ -100,7 +81,7 @@ class WebChatOptions
 
     public function assertQueueOutlastsTurn(): void
     {
-        if ($this->runsTurnsAfterResponse()) {
+        if ($this->execution() === WebExecution::AfterResponse) {
             return;
         }
 

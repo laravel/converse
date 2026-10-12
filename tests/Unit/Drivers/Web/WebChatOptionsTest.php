@@ -3,19 +3,17 @@
 declare(strict_types=1);
 
 use Laravel\Converse\Drivers\Web\WebChatOptions;
-use Laravel\Converse\Exceptions\ConverseException;
+use Laravel\Converse\Enums\WebExecution;
 
-it('refuses an unknown execution mode while reading the config', function (): void {
-    expect(fn (): WebChatOptions => WebChatOptions::fromConfig(['execution' => 'queue']))
-        ->toThrow(ConverseException::class, 'Web execution [queue] is not one of [auto], [after_response] or [queued].');
-});
+it('queues turns unless told not to or the queue connection is sync', function (array $config, string $driver, WebExecution $execution): void {
+    config()->set('queue.default', 'turns');
+    config()->set('queue.connections.turns.driver', $driver);
 
-it('runs turns after the response unless told to queue them', function (string $execution, bool $afterResponse): void {
-    expect(WebChatOptions::fromConfig(['execution' => $execution])->runsTurnsAfterResponse())->toBe($afterResponse);
+    expect(WebChatOptions::fromConfig($config)->execution())->toBe($execution);
 })->with([
-    'after_response' => ['after_response', true],
-    'queued' => ['queued', false],
-    'auto' => ['auto', true],
+    'queued by default' => [[], 'redis', WebExecution::Queued],
+    'not queued' => [['queue' => false], 'redis', WebExecution::AfterResponse],
+    'sync connection' => [['queue' => true], 'sync', WebExecution::AfterResponse],
 ]);
 
 it('reads the heartbeat interval from the config', function (array $config, int $milliseconds): void {

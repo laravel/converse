@@ -13,6 +13,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Runs\TurnRunner;
@@ -65,7 +66,7 @@ class WebTurnDispatcher
                 timeout: $options->runTimeoutSeconds(),
                 conversationId: $conversation['conversationId'],
                 userMessageId: $conversation['userMessageId'],
-            ))->afterResponse($options->runsTurnsAfterResponse());
+            ))->afterResponse($options->execution() === WebExecution::AfterResponse);
         } catch (DuplicateMessageException $exception) {
             $this->runs->finish($runId, RunStatus::Failed);
 

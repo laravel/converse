@@ -16,7 +16,7 @@ use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 beforeEach(function (): void {
     $this->loadLaravelMigrations();
 
-    config()->set('converse.connections.web.execution', 'queued');
+    config()->set('converse.connections.web.queue', true);
     config()->set('converse.queue.connection', 'database');
     config()->set('converse.queue.name', 'converse');
     config()->set('queue.connections.database.retry_after', 700);
