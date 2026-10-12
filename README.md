@@ -3,7 +3,6 @@
 - [Introduction](#introduction)
 - [Installation](#installation)
     - [Web Chat](#web-chat)
-    - [Local Development](#local-development)
 - [Configuration](#configuration)
     - [Slack](#slack)
     - [Telegram](#telegram)
@@ -41,7 +40,7 @@
 
 ## Introduction
 
-Laravel Converse provides one API for building chat bots on Slack and Telegram. Converse turns each platform's webhooks into bot events, routes them to your handler classes, and gives you a `Thread` object for replying, reacting, and editing on any platform.
+Laravel Converse provides one API for building chat bots on Slack, Telegram, and the web. Converse turns each platform's webhooks into bot events, routes them to your handler classes, and gives you a `Thread` object for replying, reacting, and editing on any platform.
 
 Converse also integrates with [Laravel AI](https://github.com/laravel/ai). You may drive a bot with an AI agent in one line, and Converse handles conversation memory, typing indicators, thread-aware tools, and tool approvals.
 
@@ -110,21 +109,9 @@ use Laravel\Converse\User as ConverseUser;
 
 public function toConverseUser(): ConverseUser
 {
-    return new ConverseUser(id: (string) $this->getKey(), name: $this->name, username: $this->username);
+    return new ConverseUser(id: (string) $this->getKey(), name: $this->name, username: $this->email);
 }
 ```
-
-### Local Development
-
-You may install Converse from a local checkout by adding it as a Composer path repository and linking both JavaScript packages, since the framework package depends on the core package:
-
-```shell
-composer config repositories.converse path ../converse
-composer require laravel/converse:@dev
-pnpm add @laravel/converse-react@link:../converse/packages/react @laravel/converse@link:../converse/packages/converse
-```
-
-A linked package resolves its own copy of the framework, so dedupe it in your `vite.config.ts` with `resolve: { dedupe: ['react', 'react-dom'] }` (or `['vue']` for Vue). For React, also point TypeScript at your application's types in the `paths` of your `tsconfig.json`: `"react": ["./node_modules/@types/react"]` and `"react/*": ["./node_modules/@types/react/*"]`.
 
 ## Configuration
 
@@ -672,13 +659,7 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 ## AI Agents
 
-To drive bots with AI agents, install [Laravel AI](https://github.com/laravel/ai):
-
-```shell
-composer require laravel/ai
-```
-
-Agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you, unless it is already published or its tables already exist.
+Converse drives bots with [Laravel AI](https://github.com/laravel/ai) agents. Laravel AI is installed alongside Converse, and agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you, unless it is already published or its tables already exist.
 
 ### Agent-Driven Bots
 
