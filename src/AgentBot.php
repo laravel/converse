@@ -10,7 +10,6 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Converse\Ai\Toolset;
-use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Scheduling\Schedule;
 
@@ -29,12 +28,6 @@ class AgentBot extends Bot
      */
     public function __construct(string $name, protected Closure|string $agent)
     {
-        if (! interface_exists(Agent::class)) {
-            // @codeCoverageIgnoreStart
-            throw new AgentException('Attaching an agent requires the [laravel/ai] package. Run [composer require laravel/ai] to install it.');
-            // @codeCoverageIgnoreEnd
-        }
-
         parent::__construct($name);
 
         $this->schedules = collect();
