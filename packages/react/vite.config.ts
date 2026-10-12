@@ -13,17 +13,11 @@ export default defineConfig({
   build: {
     lib: {
       entry: resolve(__dirname, 'src/index.ts'),
-      name: 'LaravelConverseReact',
-      fileName: (format) => `index.${format}.js`,
+      formats: ['es'],
+      fileName: 'index',
     },
     rollupOptions: {
       external: ['react', '@laravel/converse'],
-      output: {
-        globals: {
-          react: 'React',
-          '@laravel/converse': 'LaravelConverse',
-        },
-      },
     },
   },
 })

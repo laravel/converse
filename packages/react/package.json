@@ -26,14 +26,12 @@
     "name": "Taylor Otwell"
   },
   "type": "module",
-  "main": "dist/index.umd.js",
-  "module": "dist/index.es.js",
+  "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.es.js",
-      "require": "./dist/index.umd.js"
+      "default": "./dist/index.js"
     }
   },
   "files": [
@@ -67,7 +65,7 @@
     "react": "^19.2.0"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "publishConfig": {
     "access": "public"

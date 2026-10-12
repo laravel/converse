@@ -15,18 +15,12 @@ export default defineConfig({
   build: {
     lib: {
       entry: resolve(__dirname, 'src/index.ts'),
-      name: 'LaravelConverseVue',
-      fileName: (format) => `index.${format}.js`,
+      formats: ['es'],
+      fileName: 'index',
     },
     rollupOptions: {
       // A dependency rather than a bundled copy, so an application resolves one instance of the chat state.
       external: ['vue', '@laravel/converse'],
-      output: {
-        globals: {
-          vue: 'Vue',
-          '@laravel/converse': 'LaravelConverse',
-        },
-      },
     },
   },
 })
