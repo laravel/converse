@@ -14,6 +14,8 @@ use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\Runs\HeldRunEvents;
+use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -50,6 +52,14 @@ abstract class Action
     protected function deliver(Thread $thread, Closure $send, string $text, Collection $attachments = new Collection): SentMessage
     {
         $sent = $this->send($thread, $send);
+
+        $writer = Container::getInstance()->make(RunWriters::class)->for($sent->thread());
+
+        if ($writer instanceof HeldRunEvents) {
+            $writer->holdReply($sent, $text, $attachments);
+
+            return $sent;
+        }
 
         Container::getInstance()->make(ConversationStore::class)->storeBotMessage($sent, $text, $attachments);
 

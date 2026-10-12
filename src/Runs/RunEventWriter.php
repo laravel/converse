@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Laravel\Converse\Runs;
 
 use Illuminate\Support\Facades\Date;
+use Laravel\Converse\Contracts\RunEvents;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
 
-class RunEventWriter
+class RunEventWriter implements RunEvents
 {
     /**
      * @var array<int, string>

@@ -10,6 +10,7 @@ use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Ai\Tools\ListUsers;
@@ -28,12 +29,14 @@ use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Storage\DatabaseRunStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Tests\Fixtures\SupportAgent;
 use Laravel\Converse\Tests\Fixtures\ToolAgent;
 use Laravel\Converse\Tests\Fixtures\TraitMemoryAgent;
 use Laravel\Converse\ThreadContext;
+use Laravel\Converse\ThreadEventRange;
 
 beforeEach(function (): void {
     ToolAgent::$declared = [];
@@ -145,6 +148,214 @@ it('keeps agent turns and handler turns of a web agent bot in order after a relo
             '2026-09-25T10:00:01+00:00',
         ])
         ->and(app(WebTranscript::class)->newestUserMessageId(webThread(bot: 'support')))->toBeNull();
+});
+
+it('runs agent bot middleware once per message, in the request', function (): void {
+    $users = [];
+
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (BotEvent $event, Closure $next) use (&$users): mixed {
+            $users[] = auth()->id();
+
+            return $next($event);
+        });
+
+    postWebTurn()->assertAccepted();
+
+    expect($users)->toBe([7])
+        ->and(runTextDeltas())->toBe(['Hi there', 'Hello!']);
+});
+
+it('prompts and remembers the message bot middleware rewrote for a web agent', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(fn (Message $message, Closure $next): mixed => $next($message->withText('Rewritten')));
+
+    postWebTurn()->assertAccepted();
+
+    PersistentMemoryAgent::assertPrompted('Rewritten');
+
+    expect(DB::table('agent_conversation_messages')->where('role', 'user')->pluck('content')->all())->toBe(['Rewritten'])
+        ->and(runTextDeltas())->toBe(['Rewritten', 'Hello!']);
+});
+
+it('keeps the attachments of a message bot middleware rewrote', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(fn (Message $message, Closure $next): mixed => $next($message->withText('Rewritten')));
+
+    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+        ['type' => 'text', 'text' => 'Look at this'],
+        ['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png', 'mimeType' => 'image/png']],
+        ['type' => 'text', 'text' => 'please'],
+    ]]]]))->assertAccepted();
+
+    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Rewritten' && $prompt->attachments->count() === 1);
+});
+
+it('answers with what bot middleware sent before it dropped a message to a web agent', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): null {
+            $message->thread()->send('Please upgrade to keep chatting.');
+
+            return null;
+        });
+
+    postWebTurn()->assertAccepted()->assertJson(['offset' => 0]);
+
+    expect(threadEventTypes())->toBe([
+        'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+        'RUN_STARTED',
+        'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+        'RUN_FINISHED',
+    ])
+        ->and(runTextDeltas())->toBe(['Hi there', 'Please upgrade to keep chatting.'])
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed)
+        ->and(DB::table('agent_conversation_messages')->count())->toBe(0);
+
+    PersistentMemoryAgent::assertNeverPrompted();
+});
+
+it('leaves a message bot middleware dropped out of what the web agent remembers', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): mixed {
+            if ($message->text() === 'Hi there') {
+                $message->thread()->send('Please upgrade to keep chatting.');
+
+                return null;
+            }
+
+            return $next($message);
+        });
+
+    postWebTurn()->assertAccepted();
+    postWebTurn('Again', messageId: 'm2')->assertAccepted();
+
+    expect(DB::table('agent_conversation_messages')->where('role', 'user')->pluck('content')->all())->toBe(['Again']);
+});
+
+it('frees the thread when writing what bot middleware sent fails', function (): void {
+    app()->instance(RunStore::class, new class extends DatabaseRunStore
+    {
+        public function appendPrompt(string $runId, ?string $messageId, array $payloads): ThreadEventRange
+        {
+            throw new RuntimeException('The database went away.');
+        }
+    });
+
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): null {
+            $message->thread()->send('Please upgrade to keep chatting.');
+
+            return null;
+        });
+
+    postWebTurn()->assertServerError();
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Failed);
+});
+
+it('streams what bot middleware sent before it let a message through to a web agent', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): mixed {
+            $message->thread()->send('Heads up: this one is on us.');
+
+            return $next($message);
+        });
+
+    postWebTurn()->assertAccepted();
+
+    expect(runTextDeltas())->toBe(['Hi there', 'Heads up: this one is on us.', 'Hello!'])
+        ->and(collect(threadEventTypes())->filter(fn (string $type): bool => $type === 'RUN_STARTED')->count())->toBe(1)
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
+});
+
+it('stores what bot middleware sent once, when a retried message is already answered', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): null {
+            $message->thread()->send('Please upgrade to keep chatting.');
+
+            return null;
+        });
+
+    postWebTurn()->assertAccepted();
+    postWebTurn()->assertStatus(409);
+
+    expect(DB::table('converse_messages')->where('role', 'bot')->pluck('text')->all())->toBe(['Please upgrade to keep chatting.']);
+});
+
+it('stores nothing bot middleware sent when the thread is busy', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): mixed {
+            $message->thread()->send('Heads up: this one is on us.');
+
+            return $next($message);
+        });
+
+    app(RunStore::class)->claim(webThread(), 'live-run', 30);
+
+    postWebTurn()->assertStatus(409);
+
+    expect(DB::table('converse_messages')->count())->toBe(0);
+});
+
+it('shows a message bot middleware dropped next to what it sent once the chat reloads', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): null {
+            $message->thread()->send('Please upgrade to keep chatting.');
+
+            return null;
+        });
+
+    postWebTurn()->assertAccepted();
+
+    expect(collect(app(WebTranscript::class)->page(webThread(), 50)['messages'])->map(fn (array $message): array => [$message['role'], $message['content']])->all())->toBe([
+        ['user', 'Hi there'],
+        ['assistant', 'Please upgrade to keep chatting.'],
+    ]);
+});
+
+it('shows what bot middleware sent after the prompt it let through once the chat reloads', function (): void {
+    Date::setTestNow('2026-01-01 12:00:00.900000');
+
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): mixed {
+            $message->thread()->send('Heads up: this one is on us.');
+
+            Date::setTestNow('2026-01-01 12:00:01');
+
+            return $next($message);
+        });
+
+    postWebTurn()->assertAccepted();
+
+    $contents = collect(app(WebTranscript::class)->page(webThread(), 50)['messages'])->pluck('content');
+
+    expect($contents->search('Hi there'))->toBeLessThan($contents->search('Heads up: this one is on us.'));
+});
+
+it('hands the agent the message bot middleware passed on', function (): void {
+    $resolved = [];
+
+    Converse::agent('support', function (Message $message) use (&$resolved): PersistentMemoryAgent {
+        $resolved[] = $message->isMention();
+
+        return new PersistentMemoryAgent;
+    })->connection('web')
+        ->middleware(fn (Message $message, Closure $next): mixed => $next($message->withMention()));
+
+    postWebTurn()->assertAccepted();
+
+    expect($resolved)->not->toBeEmpty()->each->toBeTrue();
 });
 
 it('runs agent bot middleware once for a command its handler answers', function (): void {

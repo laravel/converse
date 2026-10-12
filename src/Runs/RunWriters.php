@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse\Runs;
 
 use Closure;
+use Laravel\Converse\Contracts\RunEvents;
 use Laravel\Converse\Thread;
 
 class RunWriters
 {
-    /** @var array<string, RunEventWriter> */
+    /** @var array<string, RunEvents> */
     protected array $writers = [];
 
     /**
@@ -18,7 +19,7 @@ class RunWriters
      * @param  Closure(): TResult  $callback
      * @return TResult
      */
-    public function writingTo(Thread $thread, RunEventWriter $events, Closure $callback): mixed
+    public function writingTo(Thread $thread, RunEvents $events, Closure $callback): mixed
     {
         $key = $this->key($thread);
 
@@ -31,7 +32,7 @@ class RunWriters
         }
     }
 
-    public function for(Thread $thread): ?RunEventWriter
+    public function for(Thread $thread): ?RunEvents
     {
         return $this->writers[$this->key($thread)] ?? null;
     }
