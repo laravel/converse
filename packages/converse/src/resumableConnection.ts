@@ -40,7 +40,9 @@ export type ResumableConnectionConfig = ResumableConnectionOptions & {
 /**
  * The options a resumable connection takes beside its payload.
  */
-export type ResumableConnectionOptions = ConnectionOptions & {
+export type ResumableConnectionOptions = {
+  [Option in keyof ConnectionOptions]?: ConnectionOptions[Option] | (() => ConnectionOptions[Option])
+} & {
   onOffset?: (session: ChatSession) => void
   /**
    * How many reads in a row may fail before the connection stops following the thread.
@@ -122,6 +124,15 @@ export function createResumableConnection({
   let sends = 0
 
   /**
+   * Get the headers, credentials and CSRF token to send, read afresh for every request.
+   */
+  const requestOptions = (): ConnectionOptions => ({
+    headers: typeof headers === 'function' ? headers() : headers,
+    credentials: typeof credentials === 'function' ? credentials() : credentials,
+    csrfToken: typeof csrfToken === 'function' ? csrfToken() : csrfToken,
+  })
+
+  /**
    * Determine if the error is a response the server refused.
    */
   const refused = (error: unknown): error is StreamResponseFailure => isResponseFailure(error)
@@ -159,9 +170,7 @@ export function createResumableConnection({
         url: withStreamOffset(streamUrl(threadId), position.offset, position.bounded),
         method: 'GET',
         signal: request.signal,
-        headers,
-        credentials,
-        csrfToken,
+        ...requestOptions(),
         csrf,
         readIdleTimeout,
         onEvent: (event, frame) => {
@@ -271,9 +280,7 @@ export function createResumableConnection({
         url: typeof url === 'function' ? url() : url,
         body: request.body,
         signal: request.signal,
-        headers,
-        credentials,
-        csrfToken,
+        ...requestOptions(),
         csrf,
       })
     } catch (error) {
@@ -290,7 +297,7 @@ export function createResumableConnection({
     // No signal: a page that is going away still wants the run it started to stop.
     const response = await fetch(
       cancelEndpointFor(streamUrl(threadId), runId),
-      requestInit({ method: 'POST', accept: 'application/json', headers, credentials, csrfToken, csrf }),
+      requestInit({ method: 'POST', accept: 'application/json', ...requestOptions(), csrf }),
     )
 
     if (!response.ok) {

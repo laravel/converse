@@ -90,19 +90,19 @@ export type TransportOptions = ConnectionOptions & {
 export function transportFor(source: () => ChatSource, options: () => TransportOptions): ChatConnection {
   assertTransportOptions(options())
 
+  // Built once, since a follow learns of a send only through the connection both went through.
+  const fallback = resumableConnection(source, {
+    headers: () => options().headers,
+    credentials: () => options().credentials,
+    csrfToken: () => options().csrfToken,
+  })
+
   const resolve = (): ChatConnection => {
     const current = options()
 
     assertTransportOptions(current)
 
-    return (
-      current.connection ??
-      connectionFor(source, {
-        headers: current.headers,
-        credentials: current.credentials,
-        csrfToken: current.csrfToken,
-      })
-    )
+    return current.connection ?? fallback
   }
 
   const connection: ChatConnection = (request) => resolve()(request)

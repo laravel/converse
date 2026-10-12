@@ -214,6 +214,53 @@ describe('the transport a chat is given options for', () => {
     ])
   })
 
+  it('keeps following after a send made while it caught up, so the turn that send started is not missed', async () => {
+    const controller = new AbortController()
+    const reads: string[] = []
+    let send = async (): Promise<unknown> => undefined
+
+    const end = (offset: number, live: boolean): Response =>
+      new Response(`event: converse-stream-end\ndata: ${JSON.stringify({ reason: 'up-to-date', offset, live })}\n\n`, {
+        headers: { 'Content-Type': 'text/event-stream', 'X-Converse-Follow-Window-Milliseconds': '1000' },
+      })
+
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (!url.includes('/stream')) {
+          return acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 3 })
+        }
+
+        reads.push(url)
+
+        if (reads.length === 1) {
+          await send()
+
+          return end(3, false)
+        }
+
+        controller.abort()
+
+        return end(4, true)
+      }),
+    )
+
+    const connection = transportFor(
+      () => payload(),
+      () => ({ headers: { 'X-Tenant': 'one' } }),
+    )
+
+    send = () => connection(request())
+
+    await follow(connection, controller)
+
+    expect(reads).toEqual([
+      '/chat/assistant/conv-1/stream?offset=0&follow=0',
+      '/chat/assistant/conv-1/stream?offset=3&follow=1',
+    ])
+  })
+
   it('hands every request to the connection it is currently given', async () => {
     const first = vi.fn(async () => {})
     const second = vi.fn(async () => {})
