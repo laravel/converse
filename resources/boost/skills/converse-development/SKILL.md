@@ -16,9 +16,9 @@ Locate `vendor/laravel/converse/README.md`, or this package's `README.md` when w
 
 - Registration or routing: **Defining Bots**, **Creating Handlers**, **Handler Contracts**, **Middleware**, and **Bot Events**.
 - Sending or state: **Threads** (with **Sending Messages**, **Thread Meta**, **Message History**, **Channels and Direct Messages**, and **Capabilities**), **Cards**, **Attachments**, and **Batching and Debouncing**.
-- Agents: **AI Agents**, including **Agent-Driven Bots**, **Tool Approvals**, and **Scheduled Turns**. Confirm `laravel/ai` is installed.
+- Agents: **AI Agents**, including **Agent-Driven Bots**, **Tool Approvals**, and **Scheduled Turns**.
 - Credentials or delivery: **Configuration**, its **Slack**, **Telegram**, and **Webhooks** sections, and **Pruning**.
-- Optional browser chat, only when the app serves a chat in its own pages: **Web Chat** and **Local Development** under **Installation**. Page and component work belongs to the `converse-vue` or `converse-react` skill.
+- Optional browser chat, only when the app serves a chat in its own pages: **Web Chat** under **Installation**. Page and component work belongs to the `converse-vue` or `converse-react` skill.
 - Tests or extensions: **Testing**, **Talking From the Terminal**, or **Custom Drivers**.
 
 The README is the primary application API. Package archives exclude tests and the workbench, so consumer guidance must be self-contained or point to the README and shipped source. For package changes, or when observed behavior disagrees with the README, verify the contract in source and tests. Begin implementation when every class, method, config key, and event property you plan to use is confirmed in the installed version.
@@ -48,7 +48,7 @@ This step is complete when identifiers preserve the intended conversation bounda
 
 Webhook work belongs on an asynchronous queue. The webhook only acknowledges the platform and dispatches `HandleInboundEvent`, so a deployed bot answers nothing unless a queue worker runs. When a bot appears to ignore messages, check the worker first. `php artisan converse:chat` runs on the `sync` connection and needs no worker. Keep `processing.timeout` below `processing.lock_ttl`, and both below the queue connection's `retry_after`.
 
-Only `Message` events are collected into turns. The newest message drives the turn and earlier messages are available in `$message->skipped`; consume them or deliberately tell the user only the latest message was handled. For burst behavior, inspect the effective global `processing.debounce` or bot `->debounce()` value and test a representative burst. Actions, reactions, commands, updates, and deletions serialize under the same thread lock but are not batched. Agent response text is buffered during steering, but tool side effects that already ran are not rolled back.
+Only `Message` events are collected into turns. The newest message drives the turn and earlier messages are available in `$message->others()`, or the whole turn in `$message->batch()`; consume them or deliberately tell the user only the latest message was handled. For burst behavior, inspect the effective global `processing.debounce` or bot `->debounce()` value and test a representative burst. Actions, reactions, commands, updates, and deletions serialize under the same thread lock but are not batched. Agent response text is buffered during steering, but tool side effects that already ran are not rolled back.
 
 The default database conversation store requires the published `converse-migrations`. Coordination requires an atomic-lock cache; multiple workers or nodes require a shared cache. Action callbacks additionally need persistent cache entries. Queued retries may repeat handler, tool, and callback side effects, so make externally visible effects idempotent where they can be re-executed.
 
