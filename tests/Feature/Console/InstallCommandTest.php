@@ -138,6 +138,24 @@ it('tells the developer how to reach the chat page', function (): void {
         ->assertSuccessful();
 });
 
+it('warns when the queue would retry a web turn while it runs', function (): void {
+    config()->set('queue.default', 'database');
+    config()->set('queue.connections.database.retry_after', 90);
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsOutputToContain('Queue connection [database] retries jobs after [90] seconds')
+        ->assertSuccessful();
+});
+
+it('does not warn when the queue outlasts a web turn', function (): void {
+    config()->set('queue.default', 'database');
+    config()->set('queue.connections.database.retry_after', 660);
+
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->doesntExpectOutputToContain('retries jobs after')
+        ->assertSuccessful();
+});
+
 it('leaves an assistant bot registered elsewhere alone and says how to bind it to the web', function (): void {
     File::put(base_path('routes/bot.php'), "<?php\n\nConverse::bot('assistant', SupportBot::class)->connection('slack');\n");
 

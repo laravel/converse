@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Laravel\Ai\AiServiceProvider;
+use Laravel\Converse\Drivers\Web\WebChatOptions;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use ReflectionClass;
 use Symfony\Component\Process\Process as SymfonyProcess;
@@ -51,11 +53,22 @@ class InstallCommand extends Command
 
         $this->scaffoldPage($files);
 
+        $this->warnAboutQueueRetries();
+
         if (! $this->option('without-migration-prompt') && confirm('Would you like to run the database migrations now?', default: true)) {
             $this->call('migrate');
         }
 
         return static::SUCCESS;
+    }
+
+    protected function warnAboutQueueRetries(): void
+    {
+        try {
+            WebChatOptions::fromConfig(Config::array('converse.connections.web', []))->assertQueueOutlastsTurn();
+        } catch (ConverseException $converseException) {
+            $this->components->warn($converseException->getMessage());
+        }
     }
 
     protected function publishMigrations(Filesystem $files): void
