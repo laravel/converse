@@ -42,7 +42,7 @@ This step is complete when every part type, approval, and error the bot can prod
 
 ### 4. Integrate with the page
 
-A new conversation is a server concern: render `<Link href="/chat/new" method="post" as="button">` from `@inertiajs/react`, whose route flashes `new_conversation` and redirects back, rather than adding a query parameter. To pick up turns sent from another tab or device, call `sync()` from an effect on an interval, on window focus, or from an Echo listener, and clean the subscription up; overlapping calls reuse one read.
+A new conversation is a server concern: render Inertia's `<Form action="/chat/new" method="post" options={{ reset: ['chat.messages'] }}>` from `@inertiajs/react` with a submit button, as the scaffolded page does, whose route flashes `new_conversation` and redirects back, rather than adding a query parameter. Never use `<Link>` for it: a link cannot reset the paged transcript, so the new conversation would load the previous one's older messages. To pick up turns sent from another tab or device, call `sync()` from an effect on an interval, on window focus, or from an Echo listener, and clean the subscription up; overlapping calls reuse one read.
 
 The component is SSR safe: the store only reads the thread from an effect in the browser, so do not touch `window` or start a read during render.
 
