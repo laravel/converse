@@ -209,6 +209,7 @@ export class Transcript {
 
     if (paused !== undefined) {
       this.continuations.set(paused, answer)
+      this.answered.delete(answer.id)
     }
   }
 
@@ -349,7 +350,7 @@ export class Transcript {
   protected continued(answer: ChatMessage): ChatMessage {
     const next = this.continuations.get(answer)
 
-    return next === undefined ? answer : continuedBy(this.render(answer), this.continued(next))
+    return next === undefined ? this.render(answer) : continuedBy(this.render(answer), this.continued(next))
   }
 
   /**

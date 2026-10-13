@@ -295,6 +295,48 @@ describe('approvals', () => {
     ])
   })
 
+  it('answers the second pause on a stored row while its resume runs', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    const pausesOn = (runId: string, toolCallId: string) => (emit: (event: AgUiEvent) => void) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId })
+      emit({ type: 'TOOL_CALL_START', toolCallId, toolCallName: 'SaveNote' })
+      emit({
+        type: 'RUN_FINISHED',
+        threadId: 'conv-1',
+        runId,
+        messageId: 'stored-1',
+        userMessageId: 'user-1',
+        outcome: {
+          type: 'interrupt',
+          interrupts: [{ id: `int-${toolCallId}`, reason: 'approval', toolCallId, message: 'Save it?' }],
+        },
+      })
+    }
+
+    next(pausesOn('run-1', 'call-1'))
+    next(pausesOn('run-2', 'call-2'))
+    next(async () => {
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save two notes')
+    await chat.approve('call-1')
+
+    const resuming = chat.approve('call-2')
+
+    await settle()
+
+    expect(chat.pendingApprovals).toEqual([])
+    expect(chat.messages[1].status).toBe('approval_responded')
+
+    held.resolve()
+    await resuming
+  })
+
   it('encodes a rejection as an unapproved resume entry', async () => {
     const { connection, next, requests } = transport()
 
