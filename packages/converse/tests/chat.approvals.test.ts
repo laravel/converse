@@ -222,6 +222,79 @@ describe('approvals', () => {
     expect(assistants[1]).toMatchObject({ id: 'stored-1', content: 'Saved!' })
   })
 
+  it('shows the answer on a pause this page streamed, once the pause and the answer name the same stored row', async () => {
+    const { connection, next } = transport()
+
+    next((emit, request) =>
+      pauses(
+        (event) =>
+          emit(event.type === 'RUN_FINISHED' ? { ...event, messageId: 'stored-1', userMessageId: 'user-1' } : event),
+        request,
+      ),
+    )
+    next(resumes({ messageId: 'stored-1' }))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save a note')
+    await chat.approve('call-1')
+
+    const assistants = chat.messages.filter((message) => message.role === 'assistant')
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['user-1', 'stored-1'])
+    expect(assistants[0]).toMatchObject({ id: 'stored-1', content: 'Saved!', status: 'complete' })
+    expect(assistants[0].toolCalls).toEqual([
+      expect.objectContaining({ id: 'call-1', result: 'Saved notes.txt.', state: 'complete' }),
+    ])
+  })
+
+  it('keeps one message for a stored row the agent paused on twice', async () => {
+    const { connection, next } = transport()
+
+    const pausesOn = (runId: string, toolCallId: string, resolving?: string) => (emit: (event: AgUiEvent) => void) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId })
+
+      if (resolving !== undefined) {
+        emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: resolving, content: 'Saved.' })
+      }
+
+      emit({ type: 'TOOL_CALL_START', toolCallId, toolCallName: 'SaveNote' })
+      emit({
+        type: 'RUN_FINISHED',
+        threadId: 'conv-1',
+        runId,
+        messageId: 'stored-1',
+        userMessageId: 'user-1',
+        outcome: {
+          type: 'interrupt',
+          interrupts: [{ id: `int-${toolCallId}`, reason: 'approval', toolCallId, message: 'Save it?' }],
+        },
+      })
+    }
+
+    next(pausesOn('run-1', 'call-1'))
+    next(pausesOn('run-2', 'call-2', 'call-1'))
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-3' })
+      emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-2', toolCallId: 'call-2', content: 'Saved.' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-3', delta: 'Both saved!' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-3', messageId: 'stored-1' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Save two notes')
+    await chat.approve('call-1')
+    await chat.approve('call-2')
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['user-1', 'stored-1'])
+    expect(chat.messages[1]).toMatchObject({ content: 'Both saved!', status: 'complete' })
+    expect(chat.messages[1].toolCalls.map((call) => [call.id, call.state])).toEqual([
+      ['call-1', 'complete'],
+      ['call-2', 'complete'],
+    ])
+  })
+
   it('encodes a rejection as an unapproved resume entry', async () => {
     const { connection, next, requests } = transport()
 

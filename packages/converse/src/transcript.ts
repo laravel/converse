@@ -181,18 +181,31 @@ export class Transcript {
       .filter((turn) => !turn.messages.some((message) => storedIds.has(message.id)))
       .flatMap((turn) => turn.messages)
 
+    const continued = new Set([...stored, ...live].map((message) => this.continuations.get(message)))
+
     // The answers on the wire are mutated in place, so they are copied into every snapshot.
-    return [...stored, ...live].map((message) =>
+    return [...stored, ...live.filter((message) => !continued.has(message))].map((message) =>
       this.renderContinued(message, streaming.includes(message) ? { ...message } : message),
     )
   }
 
   /**
-   * Render a stored paused message the server updated in place with the answer that resumed it, until the transcript
-   * carries the updated copy.
+   * Render a paused message the server updated in place with the answer that resumed it, until the transcript carries
+   * the updated copy.
    */
   public continueStored(answer: ChatMessage): void {
-    const paused = this.stored().find((message) => message.id === answer.id && message.status === 'awaiting_approval')
+    let paused = this.everyMessage().find(
+      (message) => message !== answer && message.id === answer.id && message.status === 'awaiting_approval',
+    )
+
+    // A resumed run that paused again on the same row is continued in turn.
+    for (
+      let next = paused && this.continuations.get(paused);
+      next !== undefined && next !== answer;
+      next = this.continuations.get(next)
+    ) {
+      paused = next
+    }
 
     if (paused !== undefined) {
       this.continuations.set(paused, answer)
@@ -327,7 +340,16 @@ export class Transcript {
     const answer = this.continuations.get(message)
     const rendered = this.render(copy)
 
-    return answer === undefined ? rendered : continuedBy(rendered, answer)
+    return answer === undefined ? rendered : continuedBy(rendered, this.continued(answer))
+  }
+
+  /**
+   * Get an answer joined with the answers that resumed it in turn.
+   */
+  protected continued(answer: ChatMessage): ChatMessage {
+    const next = this.continuations.get(answer)
+
+    return next === undefined ? answer : continuedBy(this.render(answer), this.continued(next))
   }
 
   /**
