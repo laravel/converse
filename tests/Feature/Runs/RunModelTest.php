@@ -17,6 +17,7 @@ beforeEach(function (): void {
         'bot' => 'support',
         'connection' => 'web',
         'external_id' => 'user%3A7:thread-1',
+        'channel' => 'user:7',
         'type' => ThreadType::DirectMessage,
     ]);
 });
@@ -99,7 +100,7 @@ it('refuses a duplicate sequence number in a thread', function (): void {
 })->throws(UniqueConstraintViolationException::class);
 
 it('numbers each thread from its own sequence', function (): void {
-    $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'type' => ThreadType::DirectMessage]);
+    $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'channel' => 'user:8', 'type' => ThreadType::DirectMessage]);
 
     startRun($this->thread, 'run-1');
     startRun($other, 'run-2');
@@ -111,8 +112,8 @@ it('numbers each thread from its own sequence', function (): void {
 });
 
 it('scopes live and stale runs', function (): void {
-    $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'type' => ThreadType::DirectMessage]);
-    $forever = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A9:a', 'type' => ThreadType::DirectMessage]);
+    $other = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A8:a', 'channel' => 'user:8', 'type' => ThreadType::DirectMessage]);
+    $forever = Thread::query()->create(['bot' => 'support', 'connection' => 'web', 'external_id' => 'user%3A9:a', 'channel' => 'user:9', 'type' => ThreadType::DirectMessage]);
 
     startRun($this->thread, 'fresh');
     startRun($other, 'expired', expiresAt: now()->subSecond());

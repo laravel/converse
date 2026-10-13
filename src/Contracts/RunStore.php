@@ -46,10 +46,7 @@ interface RunStore
 
     public function lastInterruptedRun(Thread $thread): ?RunState;
 
-    /**
-     * @param  array<int, Thread>  $threads
-     */
-    public function threadWithLatestRun(array $threads): ?Thread;
+    public function threadWithLatestRun(Thread $channel): ?Thread;
 
     public function lastEventSequence(Thread $thread): int;
 

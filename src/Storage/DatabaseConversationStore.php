@@ -150,20 +150,6 @@ class DatabaseConversationStore implements ConversationStore
             ->save();
     }
 
-    /**
-     * @return array<string, string>
-     */
-    public function agentConversations(Thread $channel): array
-    {
-        return $this->threadRows($channel->forChannel())
-            ->filter(fn (ThreadModel $threadRow): bool => is_string($threadRow->agent_conversation_id))
-            ->mapWithKeys(fn (ThreadModel $threadRow): array => [
-                (string) Thread::fromExternalId($channel->connection(), $threadRow->external_id)->id() => (string) $threadRow->agent_conversation_id,
-            ])
-            ->forget('')
-            ->all();
-    }
-
     public function agentParticipant(Thread $thread): AgentParticipant
     {
         return new AgentParticipant((int) $this->threadRow($thread, create: true)->getKey());
@@ -492,7 +478,7 @@ class DatabaseConversationStore implements ConversationStore
         $type = $directMessage === null ? null : ThreadType::fromDirectMessage($directMessage);
 
         $threadRow = $create
-            ? ConverseManager::threadModel()::query()->firstOrCreate($this->threadAttributes($thread), ['type' => $type ?? ThreadType::Channel])
+            ? ConverseManager::threadModel()::query()->firstOrCreate($this->threadAttributes($thread), ['channel' => $thread->channel()->id(), 'type' => $type ?? ThreadType::Channel])
             : $this->threadQuery($thread)->first();
 
         if ($threadRow !== null && $type instanceof ThreadType && $threadRow->type !== $type) {
@@ -535,12 +521,7 @@ class DatabaseConversationStore implements ConversationStore
             ->when(
                 $thread->id() !== null,
                 fn (Builder $query): Builder => $query->where('external_id', $thread->externalId()),
-                fn (Builder $query): Builder => $query->where(fn (Builder $nested): Builder => $nested
-                    ->where('external_id', $thread->forChannel()->externalId())
-                    ->orWhereRaw(
-                        "external_id like ? escape '!'",
-                        [str_replace(['%', '_'], ['!%', '!_'], $thread->externalIdPrefix()).'%'],
-                    )),
+                fn (Builder $query): Builder => $query->where('channel', $thread->channel()->id()),
             )
             ->get()
             ->keyBy(fn (ThreadModel $threadRow): int => (int) $threadRow->getKey());

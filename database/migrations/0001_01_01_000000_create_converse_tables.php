@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('bot');
             $table->string('connection');
             $table->string('external_id');
+            $table->string('channel');
             $table->string('type')->nullable();
             $table->string('agent_conversation_id')->nullable();
             $table->json('pending_approvals')->nullable();
@@ -27,6 +28,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['bot', 'connection', 'external_id']);
+            $table->index(['bot', 'connection', 'channel']);
         });
 
         Schema::create('converse_messages', function (Blueprint $table): void {

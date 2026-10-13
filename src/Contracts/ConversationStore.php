@@ -39,11 +39,6 @@ interface ConversationStore
 
     public function putAgentConversation(Thread $thread, string $conversationId): void;
 
-    /**
-     * @return array<string, string>
-     */
-    public function agentConversations(Thread $channel): array;
-
     public function agentParticipant(Thread $thread): AgentParticipant;
 
     public function putApproval(Thread $thread, string $token, ApprovalContinuation $continuation, int $seconds): void;

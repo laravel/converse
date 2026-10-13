@@ -7,6 +7,7 @@ use Illuminate\Auth\GenericUser;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
@@ -55,6 +56,15 @@ it('picks the most recently active conversation', function (): void {
     postWebTurn('second', threadId: 'newer');
     $this->travel(1)->minute();
     postWebTurn('back again', messageId: 'm2', threadId: 'older');
+
+    expect(Converse::chat('support')->toArray()['threadId'])->toBe('older');
+});
+
+it('passes over a newer run on a thread without an agent conversation', function (): void {
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    postWebTurn('hi', threadId: 'older');
+    app(RunStore::class)->claim(webThread()->withId('newer'), 'run-newer', 60);
 
     expect(Converse::chat('support')->toArray()['threadId'])->toBe('older');
 });

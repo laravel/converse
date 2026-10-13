@@ -26,6 +26,7 @@ use Laravel\Converse\Thread as ConverseThread;
  * @property string $bot
  * @property string $connection
  * @property string $external_id
+ * @property string $channel
  * @property ThreadType $type
  * @property string|null $agent_conversation_id
  * @property Collection<string, PausedApproval>|null $pending_approvals

@@ -163,28 +163,19 @@ class DatabaseRunStore implements RunStore
             ->first());
     }
 
-    /**
-     * @param  array<int, Thread>  $threads
-     */
-    public function threadWithLatestRun(array $threads): ?Thread
+    public function threadWithLatestRun(Thread $channel): ?Thread
     {
-        $threads = collect($threads)->keyBy(fn (Thread $thread): string => $thread->externalId());
-        $first = $threads->first();
-
-        if (! $first instanceof Thread) {
-            return null;
-        }
-
         $run = $this->newRunQuery()
             ->with('thread')
             ->whereHas('thread', fn (Builder $query): Builder => $query
-                ->where('bot', $first->bot() ?? '')
-                ->where('connection', $first->connection())
-                ->whereIn('external_id', $threads->keys()))
+                ->where('bot', $channel->bot() ?? '')
+                ->where('connection', $channel->connection())
+                ->where('channel', $channel->channel()->id())
+                ->where(fn (Builder $query): Builder => $query->whereNotNull('agent_conversation_id')->orHas('messages')))
             ->orderByDesc('id')
             ->first();
 
-        return $run instanceof Run ? $threads->get($run->thread->external_id) : null;
+        return $run instanceof Run ? $channel->withId(Thread::fromExternalId($channel->connection(), $run->thread->external_id)->id()) : null;
     }
 
     public function lastEventSequence(Thread $thread): int
@@ -359,7 +350,7 @@ class DatabaseRunStore implements RunStore
     {
         return ConverseManager::threadModel()::query()->firstOrCreate(
             $this->threadAttributes($thread),
-            ['type' => ThreadType::fromDirectMessage($thread->isDirectMessage())],
+            ['channel' => $thread->channel()->id(), 'type' => ThreadType::fromDirectMessage($thread->isDirectMessage())],
         );
     }
 

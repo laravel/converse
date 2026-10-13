@@ -7,7 +7,6 @@ namespace Laravel\Converse\Drivers\Web;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as Auth;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Inertia\ProvidesInertiaProperty;
 use Laravel\Converse\AgentBot;
@@ -77,12 +76,6 @@ class WebChat
 
     protected function currentAgentThreadId(Thread $channel): ?string
     {
-        $threads = collect($this->conversations->agentConversations($channel))
-            ->keys()
-            ->merge(Arr::wrap($this->currentHandlerThreadId($channel)))
-            ->map(fn (int|string $id): Thread => $channel->withId((string) $id))
-            ->all();
-
-        return $this->runs->threadWithLatestRun($threads)?->id();
+        return $this->runs->threadWithLatestRun($channel)?->id();
     }
 }
