@@ -1,6 +1,6 @@
 /** The turns a busy store holds back, and the order it sends them in. */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgUiEvent, ChatAttachRequest, ChatMessage } from '../src/types'
 import { transport, promptIn, deferred, sourceRef, chatWith, settle } from './chatHarness'
 
@@ -317,6 +317,57 @@ describe('the queue', () => {
     expect(requests).toHaveLength(1)
     expect(chat.queued.map((entry) => entry.content)).toEqual(['Second'])
     expect(chat.status).toBe('error')
+  })
+
+  it('sends the held queue once the error is dismissed', async () => {
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+
+      throw new Error('The provider fell over.')
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('First')
+
+    await settle()
+    void chat.send('Second')
+
+    held.resolve()
+    await running
+
+    chat.clearError()
+    await settle()
+
+    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
+    expect(chat.queued).toEqual([])
+  })
+
+  it('sends a message typed after a failed run behind the queue it held', async () => {
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+
+      throw new Error('The provider fell over.')
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const running = chat.send('First')
+
+    await settle()
+    void chat.send('Second')
+
+    held.resolve()
+    await running
+
+    expect(await chat.send('Third')).toBe(true)
+
+    await vi.waitFor(() => expect(requests.map(promptIn)).toEqual(['First', 'Second', 'Third']))
+    expect(chat.error).toBeNull()
   })
 
   /*

@@ -409,10 +409,17 @@ export class ChatEngine implements ChatStore {
 
     const fields: TurnFields = { message: content, messageId }
 
-    if (!this.isBusy()) {
+    if (!this.isBusy() && this.pending.length === 0) {
       this.notify()
 
       return this.run(fields, turn)
+    }
+
+    if (!this.isBusy()) {
+      this.pending = [...this.pending, { turn, fields, options: {} }]
+      this.clearError()
+
+      return true
     }
 
     const whenBusy = this.queueBehavior()
@@ -610,6 +617,7 @@ export class ChatEngine implements ChatStore {
 
     if (this.status === 'error') {
       this.status = 'ready'
+      void this.drain()
     }
 
     this.notify()

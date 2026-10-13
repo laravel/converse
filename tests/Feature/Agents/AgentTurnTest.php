@@ -8,6 +8,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
@@ -23,9 +24,11 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Providers\Concerns\ResumesToolApprovals;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\StreamStart;
+use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
@@ -298,5 +301,43 @@ class ApprovalResultRecorder
     public function for(AgentPrompt $prompt): ?Closure
     {
         return $this->approvalResultRecorderFor($prompt, $results);
+    }
+}
+
+it('names the stored messages on the run an approval finishes', function (): void {
+    $turn = webAgentTurn(new PausingAgent(storesMessages: true));
+
+    app(TurnRunner::class)->run($turn, 'run-1', 30, 30);
+
+    expect(collect(threadEventPayloads())->last())->toMatchArray([
+        'type' => 'RUN_FINISHED',
+        'messageId' => 'assistant-1',
+        'userMessageId' => 'user-1',
+    ])->and(collect(threadEventPayloads())->last()['outcome']['interrupts'][0]['id'])->toBe('tool-1');
+});
+
+it('fails the run an approval finishes when its messages cannot be stored', function (): void {
+    $turn = webAgentTurn(new PausingAgent(storesMessages: false));
+
+    $status = app(TurnRunner::class)->run($turn, 'run-1', 30, 30);
+
+    expect($status)->toBe(RunStatus::Failed)
+        ->and(threadEventTypes())->not->toContain('RUN_FINISHED')
+        ->and(collect(threadEventPayloads())->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
+});
+
+class PausingAgent extends PersistentMemoryAgent
+{
+    public function __construct(protected bool $storesMessages) {}
+
+    public function stream(AgentInput|UserMessage|Decisions|string $prompt, array $attachments = [], Lab|array|string|null $provider = null, ?string $model = null, ?int $timeout = null): StreamableAgentResponse
+    {
+        return new StreamableAgentResponse('invocation-1', function () {
+            yield new ToolApprovalRequest('approval-1', new Collection([new PendingApproval('tool-1', 'deleteDeployment', [])]), time());
+        }, new Meta)->then(function (StreamedAgentResponse $response): void {
+            throw_unless($this->storesMessages, new RuntimeException('The conversation store is down.'));
+
+            $response->withStoredMessages('user-1', 'assistant-1');
+        });
     }
 }
