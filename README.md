@@ -52,27 +52,15 @@ Converse requires PHP 8.4+ and Laravel 13+. To get started, install Converse via
 composer require laravel/converse
 ```
 
-Next, publish and run the Converse migrations. Converse stores threads, transcripts, subscriptions, pending approvals, and web chat runs in your database:
-
-```shell
-php artisan vendor:publish --tag=converse-migrations
-php artisan migrate
-```
-
-Finally, publish the configuration file and the `routes/bot.php` file where you register your bots:
-
-```shell
-php artisan vendor:publish --tag=converse-config
-php artisan vendor:publish --tag=converse-bots
-```
-
-### Web Chat
-
-On an application using Inertia with Vue or React, you may run the `converse:install` command instead. It does all of the above and scaffolds a chat for the browser. It creates an `assistant` agent in `app/Ai/Agents`, registers it on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names:
+Next, run the `converse:install` Artisan command. It publishes the configuration file, the `routes/bot.php` file where you register your bots, and the Converse and Laravel AI migrations. It also creates an `assistant` agent in `app/Ai/Agents`, registers it in `routes/bot.php`, and offers to run your migrations:
 
 ```shell
 php artisan converse:install
 ```
+
+### Web Chat
+
+The `converse:install` command asks whether you plan to build a web chat. When you answer yes on an application using Inertia with Vue or React, it also scaffolds a chat for the browser. It registers the `assistant` agent on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs and builds `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names.
 
 The scaffolded `assistant` is an [agent-driven bot](#agent-driven-bots), so set your AI provider key before chatting with it. Web turns run on your queue by default, so keep a queue worker running, as described under [Web](#web).
 
@@ -659,7 +647,7 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 ## AI Agents
 
-Converse drives bots with [Laravel AI](https://github.com/laravel/ai) agents. Laravel AI is installed alongside Converse, and agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you, unless it is already published or its tables already exist.
+Converse drives bots with [Laravel AI](https://github.com/laravel/ai) agents. Laravel AI is installed alongside Converse, and agents remember their conversations in Laravel AI's own tables. The `converse:install` command publishes that migration for you, unless it is already published or its tables already exist.
 
 ### Agent-Driven Bots
 
