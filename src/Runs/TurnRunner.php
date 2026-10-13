@@ -54,10 +54,13 @@ class TurnRunner
         return $this->runs->status($runId);
     }
 
-    public function abandon(string $runId): void
+    /**
+     * @param  array<string, mixed>|null  $error
+     */
+    public function abandon(string $runId, ?array $error = null): void
     {
         try {
-            $this->runs->append($runId, [TurnEvents::error()]);
+            $this->runs->append($runId, [$error ?? TurnEvents::error()]);
         } catch (RunNoLongerLiveException) {
             return;
         }

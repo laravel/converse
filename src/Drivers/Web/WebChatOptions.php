@@ -29,7 +29,7 @@ class WebChatOptions
         return new static(
             middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth']))),
             execution: WebExecution::fromConfig($config),
-            runTimeoutSeconds: (int) ($config['run_timeout'] ?? 600),
+            runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
             pollMilliseconds: (int) ($config['poll_milliseconds'] ?? 100),
             heartbeatSeconds: (int) ($config['heartbeat'] ?? 2),

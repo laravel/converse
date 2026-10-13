@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Queue\SyncQueue;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -14,6 +15,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\ConverseException;
+use Laravel\Converse\Exceptions\TurnTimedOutException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Run;
@@ -27,7 +29,7 @@ beforeEach(function (): void {
     config()->set('converse.connections.web.queue', true);
     config()->set('converse.queue.connection', 'redis');
     config()->set('converse.queue.name', 'converse');
-    config()->set('queue.connections.redis.retry_after', 700);
+    config()->set('queue.connections.redis.retry_after', 90);
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
@@ -37,7 +39,7 @@ beforeEach(function (): void {
 it('queues the turn on the converse queue and leaves the run queued', function (): void {
     $response = postWebTurn()->assertAccepted();
 
-    Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 600 && new SyncQueue()->getJobTries($job) === 1);
+    Queue::assertPushedOn('converse', RunWebTurn::class, fn (RunWebTurn $job): bool => $job->connection === 'redis' && $job->timeout === 60 && new SyncQueue()->getJobTries($job) === 1);
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Queued)
         ->and($response->json('offset'))->toBe(0)
@@ -86,6 +88,36 @@ it('frees the thread when the worker gives up on the turn', function (): void {
         ->and(app(RunStore::class)->liveRun(webThread()))->toBeNull();
 });
 
+it('reports a turn that outlives its run timeout and tells the browser it took too long', function (): void {
+    Exceptions::fake();
+
+    postWebTurn();
+
+    $timeout = new TimeoutExceededException('Laravel\\Converse\\Jobs\\RunWebTurn has timed out.');
+
+    Queue::pushed(RunWebTurn::class)->first()->failed($timeout);
+
+    $runId = Run::query()->sole()->id;
+
+    Exceptions::assertReported(fn (TurnTimedOutException $exception): bool => $exception->getMessage() === "The [support] bot's web turn [{$runId}] exceeded its [60] second run timeout and was stopped. Raise [converse.connections.web.run_timeout] (CONVERSE_WEB_RUN_TIMEOUT), and keep the queue connection's [retry_after] above it."
+        && $exception->getPrevious() === $timeout);
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Failed)
+        ->and(ThreadEvent::query()->pluck('payload')->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'The response took too long and was stopped.']);
+});
+
+it('does not report a turn the worker gave up on for another reason', function (): void {
+    Exceptions::fake();
+
+    postWebTurn();
+
+    Queue::pushed(RunWebTurn::class)->first()->failed(new RuntimeException('Worker killed.'));
+
+    Exceptions::assertNotReported(TurnTimedOutException::class);
+
+    expect(ThreadEvent::query()->pluck('payload')->last())->toBe(['type' => 'RUN_ERROR', 'message' => 'An error occurred.']);
+});
+
 it('ends the thread stream with an error when the turn cannot be queued after its prompt', function (): void {
     Queue::swap(new class(app()) extends QueueFake
     {
@@ -120,11 +152,11 @@ it('runs turns after the response when the queue connection is sync', function (
 });
 
 it('refuses to queue a turn on a connection that would retry it while it runs', function (): void {
-    config()->set('queue.connections.redis.retry_after', 90);
+    config()->set('queue.connections.redis.retry_after', 45);
 
     $this->withoutExceptionHandling();
 
-    expect(fn (): TestResponse => postWebTurn())->toThrow(ConverseException::class, "Queue connection [redis] retries jobs after [90] seconds, within a web turn's [600] second run timeout. Raise its [retry_after] above the run timeout.")
+    expect(fn (): TestResponse => postWebTurn())->toThrow(ConverseException::class, "Queue connection [redis] retries jobs after [45] seconds, within a web turn's [60] second run timeout. Raise its [retry_after] above the run timeout.")
         ->and(Run::query()->exists())->toBeFalse();
 
     Queue::assertNothingPushed();

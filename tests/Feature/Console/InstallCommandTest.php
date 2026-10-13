@@ -161,17 +161,17 @@ it('tells the developer how to reach the chat page', function (): void {
 
 it('warns when the queue would retry a web turn while it runs', function (): void {
     config()->set('queue.default', 'database');
-    config()->set('queue.connections.database.retry_after', 90);
+    config()->set('queue.connections.database.retry_after', 45);
 
     $this->artisan('converse:install', ['--without-migration-prompt' => true])
         ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
-        ->expectsOutputToContain('Queue connection [database] retries jobs after [90] seconds')
+        ->expectsOutputToContain('Queue connection [database] retries jobs after [45] seconds')
         ->assertSuccessful();
 });
 
 it('does not warn when the queue outlasts a web turn', function (): void {
     config()->set('queue.default', 'database');
-    config()->set('queue.connections.database.retry_after', 660);
+    config()->set('queue.connections.database.retry_after', 90);
 
     $this->artisan('converse:install', ['--without-migration-prompt' => true])
         ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')

@@ -60,6 +60,14 @@ class TurnEvents
     /**
      * @return array<string, mixed>
      */
+    public static function timedOut(): array
+    {
+        return ['type' => 'RUN_ERROR', 'message' => 'The response took too long and was stopped.'];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public static function cancelled(string $threadId, string $runId): array
     {
         return ['type' => 'RUN_CANCELLED', 'threadId' => $threadId, 'runId' => $runId];

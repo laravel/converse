@@ -237,7 +237,7 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
     'driver' => 'web',
     'middleware' => ['web', 'auth'],
     'queue' => env('CONVERSE_WEB_QUEUE', true),
-    'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 600),
+    'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
     'poll_milliseconds' => env('CONVERSE_WEB_POLL_MILLISECONDS', 100),
     'heartbeat' => env('CONVERSE_WEB_HEARTBEAT', 2),
