@@ -26,6 +26,7 @@ use function Laravel\Prompts\confirm;
 
 #[Signature('converse:install
                 {--force : Overwrite a chat page that already exists}
+                {--without-web : Do not scaffold the web chat}
                 {--without-node : Do not install the Node dependencies}
                 {--without-migration-prompt : Do not prompt to run pending migrations}')]
 #[Description('Install Converse and scaffold a web chat')]
@@ -45,15 +46,19 @@ class InstallCommand extends Command
 
     public function handle(Filesystem $files): int
     {
+        $web = ! $this->option('without-web') && confirm('Do you plan to use Converse to build a web chat with Vue or React?', default: true, hint: 'Choose no if your bots only live on platforms such as Slack or Telegram.');
+
         $this->call('vendor:publish', ['--tag' => ['converse-config', 'converse-bots']]);
 
         $this->publishMigrations($files);
 
-        $this->installBot($files);
+        $this->installBot($files, $web);
 
-        $this->scaffoldPage($files);
+        if ($web) {
+            $this->scaffoldPage($files);
 
-        $this->warnAboutQueueRetries();
+            $this->warnAboutQueueRetries();
+        }
 
         if (! $this->option('without-migration-prompt') && confirm('Would you like to run the database migrations now?', default: true)) {
             $this->call('migrate');
@@ -130,10 +135,10 @@ class InstallCommand extends Command
         }
     }
 
-    protected function installBot(Filesystem $files): void
+    protected function installBot(Filesystem $files, bool $web): void
     {
-        if (! $files->exists(app_path('Bots/'.static::BOT_CLASS.'.php'))) {
-            $this->call('make:bot', ['name' => static::BOT_CLASS]);
+        if (! $files->exists(app_path('Ai/Agents/'.static::BOT_CLASS.'.php'))) {
+            $this->call('make:bot', ['name' => static::BOT_CLASS, '--agent' => true]);
         }
 
         $routes = base_path('routes/bot.php');
@@ -142,25 +147,32 @@ class InstallCommand extends Command
         $registration = $this->stub($files, 'bot-registration', [
             'bot' => static::BOT,
             'class' => static::BOT_CLASS,
+            'connections' => $web ? "'web',\n        " : '',
         ]);
 
         if (str_contains($contents, trim($registration))) {
-            $this->components->info('The ['.static::BOT.'] bot is already registered on the web connection in [routes/bot.php].');
+            $this->components->info('The ['.static::BOT.'] bot is already registered in [routes/bot.php].');
 
             return;
         }
 
         if (str_contains($contents, "'".static::BOT."'")) {
+            if (! $web) {
+                $this->components->info('An ['.static::BOT.'] bot is already registered in [routes/bot.php].');
+
+                return;
+            }
+
             $this->components->warn('An ['.static::BOT."] bot is already registered in [routes/bot.php]. Bind it to the web connection with ->connection('web').");
 
             return;
         }
 
-        $imports = [$this->laravel->getNamespace().'Bots\\'.static::BOT_CLASS, Converse::class];
+        $imports = [$this->laravel->getNamespace().'Ai\\Agents\\'.static::BOT_CLASS, Converse::class];
 
         $files->put($routes, $this->withImports($contents, $imports).$registration);
 
-        $this->components->info('Registered the ['.static::BOT.'] bot on the web connection in [routes/bot.php].');
+        $this->components->info('Registered the ['.static::BOT.'] bot in [routes/bot.php].');
     }
 
     protected function scaffoldPage(Filesystem $files): void

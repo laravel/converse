@@ -1,2 +1,6 @@
 
-Converse::bot('{{ bot }}', {{ class }}::class)->connection('web');
+Converse::agent('{{ bot }}', {{ class }}::class)
+    ->connections([
+        {{ connections }}// 'slack',
+        // 'telegram',
+    ]);

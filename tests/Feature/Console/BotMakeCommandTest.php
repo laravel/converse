@@ -13,6 +13,7 @@ afterAll(fn () => static::removeApplicationSkeleton());
 
 afterEach(function (): void {
     File::deleteDirectory(app_path('Bots'));
+    File::deleteDirectory(app_path('Ai'));
 });
 
 it('generates a bot handler class', function (): void {
@@ -23,4 +24,16 @@ it('generates a bot handler class', function (): void {
         ->toContain('class SupportBot implements HandlesMentions')
         ->toContain('public function handleMention(Message $message): void')
         ->toContain('$message->user()->name()');
+});
+
+it('generates an agent that remembers its conversations', function (): void {
+    $this->artisan('make:bot', ['name' => 'SupportAgent', '--agent' => true])->assertSuccessful();
+
+    expect(File::exists(app_path('Bots/SupportAgent.php')))->toBeFalse()
+        ->and(File::get(app_path('Ai/Agents/SupportAgent.php')))
+        ->toContain('namespace App\Ai\Agents;')
+        ->toContain('class SupportAgent implements Agent, Conversational, HasTools')
+        ->toContain('use Promptable, RemembersConversations;')
+        ->toContain('public function instructions(): Stringable|string')
+        ->toContain('public function tools(): iterable');
 });

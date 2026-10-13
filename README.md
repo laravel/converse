@@ -68,13 +68,13 @@ php artisan vendor:publish --tag=converse-bots
 
 ### Web Chat
 
-On an application using Inertia with Vue or React, you may run the `converse:install` command instead. It does all of the above and scaffolds a chat for the browser. It registers an `assistant` bot on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names:
+On an application using Inertia with Vue or React, you may run the `converse:install` command instead. It does all of the above and scaffolds a chat for the browser. It creates an `assistant` agent in `app/Ai/Agents`, registers it on the `web` connection, publishes a chat page, adds the `/chat` routes, and installs `@laravel/converse-vue` or `@laravel/converse-react` with the package manager your lock file names:
 
 ```shell
 php artisan converse:install
 ```
 
-The scaffolded `assistant` bot is a plain handler that replies with a greeting, so it needs no AI provider key; swap it for an [agent](#agent-driven-bots) when you are ready. Web turns run on your queue by default, so keep a queue worker running, as described under [Web](#web).
+The scaffolded `assistant` is an [agent-driven bot](#agent-driven-bots), so set your AI provider key before chatting with it. Web turns run on your queue by default, so keep a queue worker running, as described under [Web](#web).
 
 The page continues the user's latest conversation, and its "New conversation" button posts to `/chat/new`, which flashes `new_conversation` to the session and redirects back to `/chat`. Since the flag lives in the session for a single request, there is no URL to clean up and a reload can never start another conversation:
 
@@ -662,6 +662,12 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 Converse drives bots with [Laravel AI](https://github.com/laravel/ai) agents. Laravel AI is installed alongside Converse, and agents remember their conversations in Laravel AI's own tables, so publish and run its migration as the Laravel AI documentation describes. The `converse:install` command copies that migration for you, unless it is already published or its tables already exist.
 
 ### Agent-Driven Bots
+
+To create an agent that remembers its conversations, run the `make:bot` Artisan command with the `--agent` option. The command places the agent in `app/Ai/Agents`:
+
+```shell
+php artisan make:bot SupportAgent --agent
+```
 
 To register an agent-driven bot, pass any Laravel AI agent class to the `agent` method:
 

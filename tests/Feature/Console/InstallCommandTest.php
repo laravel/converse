@@ -39,7 +39,7 @@ afterEach(function (): void {
         ...File::glob(database_path('migrations/*_create_agent_conversations_table.php')),
     ]);
 
-    File::deleteDirectory(app_path('Bots'));
+    File::deleteDirectory(app_path('Ai'));
     File::deleteDirectory(resource_path('js'));
 });
 
@@ -51,12 +51,13 @@ function packageJson(array $dependencies, array $devDependencies = []): void
 function install(bool $node = true): void
 {
     test()->artisan('converse:install')
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsConfirmation('Would you like to install and build the Node dependencies?', $node ? 'yes' : 'no')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
 }
 
-it('publishes Converse, registers an assistant bot on the web connection and scaffolds an Inertia Vue page', function (): void {
+it('publishes Converse, registers an assistant agent on the web connection and scaffolds an Inertia Vue page', function (): void {
     packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
     File::put(base_path('pnpm-lock.yaml'), '');
 
@@ -68,10 +69,22 @@ it('publishes Converse, registers an assistant bot on the web connection and sca
         ->toBe(File::get(File::glob(__DIR__.'/../../../vendor/laravel/ai/database/migrations/*_create_agent_conversations_table.php')[0]))
         ->and(File::exists(config_path('ai.php')))->toBeFalse()
         ->and(File::isDirectory(base_path('stubs')))->toBeFalse()
-        ->and(File::get(app_path('Bots/Assistant.php')))->toContain('class Assistant implements HandlesMentions')
-        ->and(File::get(base_path('routes/bot.php')))
-        ->toStartWith("<?php\n\nuse App\\Bots\\Assistant;\nuse Laravel\\Converse\\Facades\\Converse;\n\n// use App\\Ai\\Agents\\SupportAgent;")
-        ->toEndWith("\nConverse::bot('assistant', Assistant::class)->connection('web');\n")
+        ->and(File::get(app_path('Ai/Agents/Assistant.php')))->toContain('class Assistant implements Agent, Conversational, HasTools')
+        ->and(File::get(app_path('Ai/Agents/Assistant.php')))->toContain('use Promptable, RemembersConversations;')
+        ->and(File::get(base_path('routes/bot.php')))->toBe(<<<'PHP'
+            <?php
+
+            use App\Ai\Agents\Assistant;
+            use Laravel\Converse\Facades\Converse;
+
+            Converse::agent('assistant', Assistant::class)
+                ->connections([
+                    'web',
+                    // 'slack',
+                    // 'telegram',
+                ]);
+
+            PHP)
         ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain("from '@laravel/converse-vue'")
         ->and(File::get(resource_path('js/pages/Chat.vue')))->toContain("<Chat\n        :chat")
         ->and(File::get(base_path('routes/web.php')))
@@ -117,15 +130,22 @@ it('scaffolds for the framework Inertia runs on when the application depends on 
 it('imports the bot into a routes file without imports', function (): void {
     File::put(base_path('routes/bot.php'), "<?php\n");
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])->assertSuccessful();
+    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
+        ->assertSuccessful();
 
     expect(File::get(base_path('routes/bot.php')))->toBe(<<<'PHP'
         <?php
 
-        use App\Bots\Assistant;
+        use App\Ai\Agents\Assistant;
         use Laravel\Converse\Facades\Converse;
 
-        Converse::bot('assistant', Assistant::class)->connection('web');
+        Converse::agent('assistant', Assistant::class)
+            ->connections([
+                'web',
+                // 'slack',
+                // 'telegram',
+            ]);
 
         PHP);
 });
@@ -134,6 +154,7 @@ it('tells the developer how to reach the chat page', function (): void {
     packageJson(['react' => '^19.0', '@inertiajs/react' => '^2.0']);
 
     $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain('Visit [/chat], or link it from your navigation.')
         ->assertSuccessful();
 });
@@ -143,6 +164,7 @@ it('warns when the queue would retry a web turn while it runs', function (): voi
     config()->set('queue.connections.database.retry_after', 90);
 
     $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain('Queue connection [database] retries jobs after [90] seconds')
         ->assertSuccessful();
 });
@@ -152,6 +174,7 @@ it('does not warn when the queue outlasts a web turn', function (): void {
     config()->set('queue.connections.database.retry_after', 660);
 
     $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->doesntExpectOutputToContain('retries jobs after')
         ->assertSuccessful();
 });
@@ -160,10 +183,22 @@ it('leaves an assistant bot registered elsewhere alone and says how to bind it t
     File::put(base_path('routes/bot.php'), "<?php\n\nConverse::bot('assistant', SupportBot::class)->connection('slack');\n");
 
     $this->artisan('converse:install', ['--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain("Bind it to the web connection with ->connection('web')")
         ->assertSuccessful();
 
     expect(File::get(base_path('routes/bot.php')))->not->toContain("connection('web')");
+});
+
+it('leaves an assistant bot registered elsewhere alone without the web chat', function (): void {
+    File::put(base_path('routes/bot.php'), "<?php\n\nConverse::bot('assistant', SupportBot::class)->connection('slack');\n");
+
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
+        ->expectsOutputToContain('An [assistant] bot is already registered in [routes/bot.php].')
+        ->doesntExpectOutputToContain('Bind it to the web connection')
+        ->assertSuccessful();
+
+    expect(File::get(base_path('routes/bot.php')))->toBe("<?php\n\nConverse::bot('assistant', SupportBot::class)->connection('slack');\n");
 });
 
 it('adds its route next to another chat route', function (): void {
@@ -179,6 +214,7 @@ it('publishes no page and says how to render the chat when the application does 
     packageJson([], $dependencies);
 
     $this->artisan('converse:install')
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain("No Inertia adapter was found in [package.json], so no chat page was published. Install [@laravel/converse-{$framework}] and render its <Chat> component with the payload of Converse::chat('assistant').")
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
@@ -194,6 +230,7 @@ it('publishes no page and says how to render the chat when the application does 
 
 it('publishes no page when the application uses neither Vue nor React', function (): void {
     $this->artisan('converse:install')
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain('No Vue or React dependency was found')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
@@ -210,8 +247,9 @@ it('leaves an existing page, bot and routes alone when run again', function (): 
     $this->travel(5)->seconds();
 
     $this->artisan('converse:install')
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain('A chat page already exists')
-        ->expectsOutputToContain('The [assistant] bot is already registered on the web connection in [routes/bot.php].')
+        ->expectsOutputToContain('The [assistant] bot is already registered in [routes/bot.php].')
         ->expectsOutputToContain('The [/chat] routes are already in [routes/web.php].')
         ->expectsConfirmation('Would you like to install and build the Node dependencies?', 'no')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
@@ -230,6 +268,7 @@ it('leaves a chat route without its new conversation route alone and says what t
     File::append(base_path('routes/web.php'), "\nRoute::get('chat', fn () => Converse::chat('assistant'));\n");
 
     $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain('Add both [GET /chat] and [POST /chat/new] as the Converse README shows.')
         ->assertSuccessful();
 
@@ -281,6 +320,7 @@ it('says how to render the page when the application has no web routes file', fu
     File::delete(base_path('routes/web.php'));
 
     $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsOutputToContain("No [routes/web.php] was found, so no chat route was added. Render the page with Converse::chat('assistant') as its [chat] prop.")
         ->assertSuccessful();
 
@@ -293,6 +333,7 @@ it('overwrites an existing page when forced', function (): void {
     File::put(resource_path('js/pages/Chat.vue'), 'customised');
 
     $this->artisan('converse:install', ['--force' => true, '--without-node' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
 
@@ -304,14 +345,50 @@ it('tells the developer what to run when the Node installation fails', function 
     packageJson(['react' => '^19.0', '@inertiajs/react' => '^2.0']);
 
     $this->artisan('converse:install')
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsConfirmation('Would you like to install and build the Node dependencies?', 'yes')
         ->expectsOutputToContain('npm install @laravel/converse-react --ignore-scripts && npm run build')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
 });
 
+it('registers the assistant agent without scaffolding the web chat when told to', function (): void {
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
+        ->doesntExpectOutputToContain('web connection')
+        ->assertSuccessful();
+
+    expect(File::exists(config_path('converse.php')))->toBeTrue()
+        ->and(File::glob(database_path('migrations/*_create_converse_tables.php')))->not->toBeEmpty()
+        ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->not->toBeEmpty()
+        ->and(File::exists(app_path('Ai/Agents/Assistant.php')))->toBeTrue()
+        ->and(File::get(base_path('routes/bot.php')))->toEndWith("\nConverse::agent('assistant', Assistant::class)\n    ->connections([\n        // 'slack',\n        // 'telegram',\n    ]);\n")
+        ->and(File::exists(resource_path('js/pages/Chat.vue')))->toBeFalse()
+        ->and(File::get(base_path('routes/web.php')))->not->toContain('Converse::chat');
+
+    Process::assertNothingRan();
+});
+
+it('registers the assistant agent without scaffolding the web chat when declined', function (): void {
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+
+    $this->artisan('converse:install')
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'no')
+        ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
+        ->assertSuccessful();
+
+    expect(File::exists(config_path('converse.php')))->toBeTrue()
+        ->and(File::get(base_path('routes/bot.php')))->toContain("Converse::agent('assistant', Assistant::class)")
+        ->and(File::get(base_path('routes/bot.php')))->not->toContain("'web'")
+        ->and(File::exists(resource_path('js/pages/Chat.vue')))->toBeFalse()
+        ->and(File::get(base_path('routes/web.php')))->not->toContain('Converse::chat');
+
+    Process::assertNothingRan();
+});
+
 it('skips the migration prompt when told to', function (): void {
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])->assertSuccessful();
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])->assertSuccessful();
 });
 
 it('runs the migrations when asked', function (): void {
@@ -321,7 +398,7 @@ it('runs the migrations when asked', function (): void {
         $migrated = true;
     });
 
-    $this->artisan('converse:install')
+    $this->artisan('converse:install', ['--without-web' => true])
         ->expectsConfirmation('Would you like to run the database migrations now?', 'yes')
         ->assertSuccessful();
 
@@ -329,7 +406,7 @@ it('runs the migrations when asked', function (): void {
 });
 
 it('publishes both migrations and says where on a fresh install', function (): void {
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('Publishing [converse-migrations] assets.')
         ->expectsOutputToContain('Published the Laravel AI conversation migration to [')
         ->doesntExpectOutputToContain('already')
@@ -342,7 +419,7 @@ it('publishes both migrations and says where on a fresh install', function (): v
 it('says the Converse migration is already published instead of publishing it again', function (): void {
     File::put(database_path('migrations/2026_01_01_000000_create_converse_tables.php'), 'existing');
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('The Converse migration is already published.')
         ->doesntExpectOutputToContain('Publishing [converse-migrations] assets.')
         ->expectsOutputToContain('Published the Laravel AI conversation migration to [')
@@ -354,7 +431,7 @@ it('says the Converse migration is already published instead of publishing it ag
 it('says the Laravel AI conversation migration is already published instead of copying it again', function (): void {
     File::put(database_path('migrations/2026_01_11_000001_create_agent_conversations_table.php'), 'existing');
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('The Laravel AI conversation migration is already published.')
         ->doesntExpectOutputToContain('Published the Laravel AI conversation migration')
         ->assertSuccessful();
@@ -365,7 +442,7 @@ it('says the Laravel AI conversation migration is already published instead of c
 it('skips the Laravel AI conversation migration when its table already exists', function (): void {
     Schema::create('agent_conversations', fn ($table) => $table->string('id'));
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('The [agent_conversations] table already exists, so the Laravel AI conversation migration was not published.')
         ->doesntExpectOutputToContain('Published the Laravel AI conversation migration')
         ->assertSuccessful();
@@ -377,7 +454,7 @@ it('checks the conversations table Laravel AI is configured to use', function ()
     config()->set('ai.conversations.tables.conversations', 'bot_conversations');
     Schema::create('bot_conversations', fn ($table) => $table->string('id'));
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('The [bot_conversations] table already exists, so the Laravel AI conversation migration was not published.')
         ->assertSuccessful();
 
@@ -388,7 +465,7 @@ it('publishes the Laravel AI conversation migration when the database cannot be 
     config()->set('database.connections.unreachable', ['driver' => 'sqlite', 'database' => base_path('missing/database.sqlite')]);
     config()->set('ai.conversations.connection', 'unreachable');
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('Published the Laravel AI conversation migration to [')
         ->doesntExpectOutputToContain('already')
         ->assertSuccessful();
@@ -397,11 +474,11 @@ it('publishes the Laravel AI conversation migration when the database cannot be 
 });
 
 it('says both migrations are already published when run again', function (): void {
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])->assertSuccessful();
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])->assertSuccessful();
 
     $this->travel(5)->seconds();
 
-    $this->artisan('converse:install', ['--without-migration-prompt' => true])
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
         ->expectsOutputToContain('The Converse migration is already published.')
         ->expectsOutputToContain('The Laravel AI conversation migration is already published.')
         ->doesntExpectOutputToContain('Publishing [converse-migrations] assets.')
