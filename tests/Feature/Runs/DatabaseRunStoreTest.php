@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
@@ -216,6 +219,35 @@ it('ends a run that ran past its timeout with an error event, once', function ()
             ['sequence' => 2, 'payload' => TurnEvents::error()],
         ]);
 });
+
+it('writes before it reads in every run transaction, since SQLite only locks a transaction on its first write', function (Closure $write): void {
+    $this->store->claim($this->thread, 'run-1', 30);
+
+    $statements = [];
+
+    Event::listen(TransactionBeginning::class, function () use (&$statements): void {
+        $statements[] = 'begin';
+    });
+
+    DB::listen(function (QueryExecuted $query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    $write($this->store);
+
+    $first = collect($statements)->filter(fn (string $statement, int $index): bool => ($statements[$index - 1] ?? null) === 'begin');
+
+    expect($first)->not->toBeEmpty()->each->toStartWith('update');
+})->with([
+    'append' => [fn (RunStore $store): ThreadEventRange => $store->append('run-1', [['type' => 'RUN_STARTED']])],
+    'append prompt' => [fn (RunStore $store): ThreadEventRange => $store->appendPrompt('run-1', 'm1', [['type' => 'TEXT_MESSAGE_START']])],
+    'cancel' => [fn (RunStore $store): bool => $store->cancel('run-1', ['type' => 'RUN_CANCELLED'])],
+    'expire' => [function (RunStore $store): void {
+        test()->travel(31)->seconds();
+
+        $store->status('run-1');
+    }],
+]);
 
 it('follows a thread across runs until it goes quiet', function (): void {
     $this->store->claim($this->thread, 'run-1', 30);

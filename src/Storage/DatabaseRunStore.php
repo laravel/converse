@@ -275,6 +275,8 @@ class DatabaseRunStore implements RunStore
     protected function withLiveRun(string $runId, Closure $callback): mixed
     {
         return $this->newRunQuery()->getConnection()->transaction(function () use ($runId, $callback): mixed {
+            $this->newRunQuery()->whereKey($runId)->touch();
+
             $run = $this->newRunQuery()->lockForUpdate()->find($runId) ?? throw new ConverseException("Run [{$runId}] does not exist.");
 
             $this->assertLive($run);
@@ -403,6 +405,8 @@ class DatabaseRunStore implements RunStore
         }
 
         return $this->newRunQuery()->getConnection()->transaction(function () use ($run): bool {
+            $this->newRunQuery()->whereKey($run->id)->touch();
+
             $stale = $this->newRunQuery()->stale()->lockForUpdate()->find($run->id);
 
             if (! $stale instanceof Run) {
