@@ -51,12 +51,12 @@ return new class extends Migration
         });
 
         Schema::create('converse_runs', function (Blueprint $table): void {
-            $table->string('id', 64)->primary();
+            $table->string('id')->primary();
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
             $table->string('thread_lock')->unique();
-            $table->string('status', 20);
-            $table->string('prompt_message_id', 64)->nullable();
-            $table->string('client_message_id', 64)->nullable();
+            $table->string('status');
+            $table->string('prompt_message_id')->nullable();
+            $table->string('client_message_id')->nullable();
             $table->timestamp('finished_at')->nullable();
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
@@ -68,7 +68,7 @@ return new class extends Migration
         Schema::create('converse_thread_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('thread_id')->constrained('converse_threads')->cascadeOnDelete();
-            $table->string('run_id', 64);
+            $table->string('run_id');
             $table->foreign('run_id')->references('id')->on('converse_runs')->cascadeOnDelete();
             $table->unsignedInteger('sequence');
             $table->longText('payload');
