@@ -11,10 +11,12 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Contracts\Offerable;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
 
 #[Strict]
-class DeleteMessage implements Approvable, Tool
+class DeleteMessage implements Approvable, Offerable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -22,6 +24,11 @@ class DeleteMessage implements Approvable, Tool
     public function description(): string
     {
         return 'Delete a message this bot posted in the active thread. Deletion cannot be undone, and messages from other users cannot be deleted.';
+    }
+
+    public function isOfferedTo(Thread $thread): bool
+    {
+        return $thread->supports(Capability::DeleteMessage);
     }
 
     public function handle(Request $request): string

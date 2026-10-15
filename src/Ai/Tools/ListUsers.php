@@ -9,10 +9,13 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Contracts\Drivers\HostsPrivateThreads;
+use Laravel\Converse\Contracts\Offerable;
+use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
 #[Strict]
-class ListUsers implements Tool
+class ListUsers implements Offerable, Tool
 {
     use InteractsWithAgentContext;
 
@@ -21,6 +24,11 @@ class ListUsers implements Tool
     public function description(): string
     {
         return 'List the non-bot users observed in the active thread, completing available details from their platform profiles. This is who has spoken here, most recent speaker first, not the full channel roster, and it is capped at the most recent speakers. Use [GetUser] for one user in more detail. Always scoped to the active thread.';
+    }
+
+    public function isOfferedTo(Thread $thread): bool
+    {
+        return ! $thread->driver() instanceof HostsPrivateThreads;
     }
 
     public function handle(Request $request): string

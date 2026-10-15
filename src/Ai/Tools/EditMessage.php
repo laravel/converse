@@ -11,11 +11,13 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Contracts\Offerable;
 use Laravel\Converse\Enums\Capability;
 use Laravel\Converse\Markdown;
+use Laravel\Converse\Thread;
 
 #[Strict]
-class EditMessage implements Approvable, Tool
+class EditMessage implements Approvable, Offerable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -23,6 +25,11 @@ class EditMessage implements Approvable, Tool
     public function description(): string
     {
         return 'Edit a message this bot posted in the active thread. Messages from other users cannot be edited.';
+    }
+
+    public function isOfferedTo(Thread $thread): bool
+    {
+        return $thread->supports(Capability::EditMessage);
     }
 
     public function handle(Request $request): string

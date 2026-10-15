@@ -13,7 +13,7 @@ use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Converse\Ai\AgentTurn;
-use Laravel\Converse\Ai\Tools\ListUsers;
+use Laravel\Converse\Ai\Tools\GetUser;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -51,20 +51,20 @@ beforeEach(function (): void {
     $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-it('gives a web agent the default toolset', function (): void {
+it('gives a web agent the default tools its driver can run', function (): void {
     Converse::agent('support', ToolAgent::class)->connection('web');
 
     postWebTurn()->assertAccepted();
 
-    expect(ToolAgent::$resolved)->toBe(['ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment', 'AddReaction', 'RemoveReaction', 'Subscribe', 'Unsubscribe']);
+    expect(ToolAgent::$resolved)->toBe(['GetUser']);
 });
 
 it('leaves out the tools a web agent bot excludes', function (): void {
-    Converse::agent('support', ToolAgent::class)->connection('web')->withoutTools(ListUsers::class);
+    Converse::agent('support', ToolAgent::class)->connection('web')->withoutTools(GetUser::class);
 
     postWebTurn()->assertAccepted();
 
-    expect(ToolAgent::$resolved)->not->toContain('ListUsers');
+    expect(ToolAgent::$resolved)->toBeEmpty();
 });
 
 it('streams a web agent inside its thread context and run', function (): void {

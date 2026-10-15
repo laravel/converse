@@ -700,7 +700,7 @@ A `HandlesFallback` handler runs only when the agent does not handle the event.
 
 ### Agent Tools
 
-Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. You may remove tools with the `withoutTools` method:
+Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. Converse only offers the tools the thread's connection can run, so an agent on a connection without reactions is not given the reaction tools. You may remove tools with the `withoutTools` method:
 
 ```php
 use Laravel\Converse\Ai\Tools\Subscribe;

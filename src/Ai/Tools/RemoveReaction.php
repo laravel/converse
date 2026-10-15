@@ -11,10 +11,12 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Contracts\Offerable;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
 
 #[Strict]
-class RemoveReaction implements Approvable, Tool
+class RemoveReaction implements Approvable, Offerable, Tool
 {
     use InteractsWithAgentContext;
     use InteractsWithApprovals;
@@ -22,6 +24,11 @@ class RemoveReaction implements Approvable, Tool
     public function description(): string
     {
         return 'Remove a reaction this bot previously added to a message in the active thread.';
+    }
+
+    public function isOfferedTo(Thread $thread): bool
+    {
+        return $thread->supports(Capability::RemoveReaction);
     }
 
     public function handle(Request $request): string
