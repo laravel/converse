@@ -17,11 +17,13 @@ use Laravel\Converse\Ai\Tools\ListUsers;
 use Laravel\Converse\Ai\Tools\RemoveReaction;
 use Laravel\Converse\Ai\Tools\SendCard;
 use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
 use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\Contracts\Offerable;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
 use Laravel\Converse\Tests\Fixtures\PrivateThreadDriver;
 use Laravel\Converse\Tests\Fixtures\ReactingDriver;
@@ -75,6 +77,16 @@ it('leaves out the tools a private thread has no use for', function (): void {
     bindConnection(new PrivateThreadDriver(['name' => 'private']), 'private');
 
     expect(toolNamesOn('private', fn (): Toolset => Toolset::default()))->toBe([GetUser::class]);
+});
+
+it('offers the ephemeral message tool only where the driver can send one', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::from([SendEphemeralMessage::class])))->toBeEmpty();
+
+    Converse::fake();
+
+    expect(toolNamesOn('fake', fn (): Toolset => Toolset::from([SendEphemeralMessage::class])))->toBe([SendEphemeralMessage::class]);
 });
 
 it('leaves out a tool that declares itself unavailable', function (): void {
