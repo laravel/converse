@@ -36,6 +36,16 @@ it('never reads a followed thread again without pausing', function (array $confi
     'negative' => [['stream_interval' => -5], 1],
 ]);
 
+it('allows guests only when the option is true', function (array $config, bool $allowed): void {
+    expect(WebChatOptions::fromConfig($config)->allowsGuests())->toBe($allowed);
+})->with([
+    'refused by default' => [[], false],
+    'allowed' => [['guests' => true], true],
+    'refused' => [['guests' => false], false],
+    'refused by a string' => [['guests' => 'true'], false],
+    'refused by a number' => [['guests' => 1], false],
+]);
+
 it('streams unless told to poll', function (array $config, WebTransport $transport): void {
     expect(WebChatOptions::fromConfig($config)->transport())->toBe($transport);
 })->with([

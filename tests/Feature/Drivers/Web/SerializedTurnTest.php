@@ -68,7 +68,7 @@ it('runs an agent message without a resolved user through a serializing queue', 
     PersistentMemoryAgent::fake(['Hello!']);
 
     Converse::resolveUsersUsing(fn (): null => null);
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web')->allowGuests();
 
     postWebTurn('hi')->assertAccepted();
     workDatabaseQueue();

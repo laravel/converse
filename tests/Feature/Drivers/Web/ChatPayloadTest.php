@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
-use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Http\Request;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
@@ -114,23 +113,30 @@ it('uses the named web connection', function (): void {
     expect(Converse::chat('support', connection: 'admin')->toArray()['endpoint'])->toBe('/converse/support/admin');
 });
 
-it('requires a signed in user on a connection with auth middleware', function (array $middleware): void {
+it('requires a signed in user unless guests are allowed', function (array $middleware): void {
     config()->set('converse.connections.web.middleware', $middleware);
 
-    $this->app['router']->middlewareGroup('members', ['web', 'auth']);
     $this->app['auth']->forgetGuards();
     $this->app['request']->setLaravelSession($this->app['session.store']);
 
     Converse::chat('support')->toArray();
 })->with([
-    'auth' => [['web', 'auth']],
-    'auth with a guard' => [['web', 'auth:sanctum']],
-    'authenticate class' => [['web', Authenticate::class]],
-    'authenticate class with a guard' => [['web', Authenticate::using('sanctum')]],
-    'group holding auth' => [['members']],
+    'connection with auth middleware' => [['web', 'auth']],
+    'connection without auth middleware' => [['web']],
 ])->throws(AuthenticationException::class);
 
-it('hands a signed in user the resolver leaves unresolved a session chat', function (): void {
+it('hands a guest a session chat when the connection allows guests', function (): void {
+    config()->set('converse.connections.web.guests', true);
+
+    $this->app['auth']->forgetGuards();
+    $this->app['request']->setLaravelSession($this->app['session.store']);
+
+    expect(Converse::chat('support')->toArray()['threadId'])->toMatch('/^[0-9a-f-]{36}$/');
+});
+
+it('hands a signed in user the resolver leaves unresolved a session chat when guests are allowed', function (): void {
+    config()->set('converse.connections.web.guests', true);
+
     Converse::resolveUsersUsing(fn (Request $request): null => null);
 
     $this->app['request']->setLaravelSession($this->app['session.store']);

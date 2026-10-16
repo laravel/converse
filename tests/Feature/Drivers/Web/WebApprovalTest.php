@@ -118,6 +118,7 @@ it("resumes a visitor's paused turn", function (): void {
     $this->app['auth']->forgetGuards();
 
     config()->set('converse.connections.web.middleware', ['web']);
+    config()->set('converse.connections.web.guests', true);
 
     reregisterWebRoutes();
 

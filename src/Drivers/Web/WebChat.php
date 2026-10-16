@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Contracts\Auth\Factory as Auth;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\ProvidesInertiaProperty;
@@ -25,18 +24,13 @@ class WebChat
         protected WebThreadSnapshot $snapshots,
         protected WebTranscript $transcript,
         protected Request $request,
-        protected Auth $auth,
     ) {}
 
     public function for(Bot $bot, bool $new = false, ?string $connection = null): ChatProps
     {
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        if ($this->auth->guard()->guest() && $driver->options()->hasAuthMiddleware()) {
-            throw new AuthenticationException;
-        }
-
-        $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver->connection())) ?? throw new AuthenticationException;
+        $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver->connection()), $bot) ?? throw new AuthenticationException;
 
         $thread = $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name());
 

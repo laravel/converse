@@ -4,13 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Closure;
-use Illuminate\Auth\Middleware\Authenticate;
-use Illuminate\Container\Container;
-use Illuminate\Routing\MiddlewareNameResolver;
-use Illuminate\Routing\Router;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\ConverseException;
@@ -22,6 +15,7 @@ class WebChatOptions
      */
     public function __construct(
         protected array $middleware,
+        protected bool $guests,
         protected WebExecution $execution,
         protected int $runTimeoutSeconds,
         protected int $idleTimeoutSeconds,
@@ -38,6 +32,7 @@ class WebChatOptions
     {
         return new static(
             middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth']))),
+            guests: ($config['guests'] ?? false) === true,
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
@@ -54,6 +49,11 @@ class WebChatOptions
     public function middleware(): array
     {
         return $this->middleware;
+    }
+
+    public function allowsGuests(): bool
+    {
+        return $this->guests;
     }
 
     public function runTimeoutSeconds(): int
@@ -84,23 +84,6 @@ class WebChatOptions
     public function pollIntervalMilliseconds(): int
     {
         return max(1, (int) round($this->pollIntervalSeconds * 1000));
-    }
-
-    public function hasAuthMiddleware(): bool
-    {
-        $router = Container::getInstance()->make(Router::class);
-
-        $resolved = Arr::flatten(array_map(
-            fn (string $middleware): Closure|string|array => MiddlewareNameResolver::resolve($middleware, $router->getMiddleware(), $router->getMiddlewareGroups()),
-            $this->middleware,
-        ));
-
-        return array_any($resolved, fn (mixed $middleware): bool => is_string($middleware) && $this->authenticates(Str::before($middleware, ':')));
-    }
-
-    protected function authenticates(string $middleware): bool
-    {
-        return $middleware === 'auth' || is_a($middleware, Authenticate::class, true);
     }
 
     public function execution(): WebExecution

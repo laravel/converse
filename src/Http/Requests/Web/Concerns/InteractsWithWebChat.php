@@ -60,7 +60,7 @@ trait InteractsWithWebChat
 
     protected function owner(): ?string
     {
-        return $this->driver()->owner($this, $this->participant());
+        return $this->driver()->owner($this, $this->participant(), $this->bot());
     }
 
     protected function failedAuthorization(): never

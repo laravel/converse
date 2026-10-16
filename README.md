@@ -315,6 +315,7 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 'web' => [
     'driver' => 'web',
     'middleware' => ['web', 'auth'],
+    'guests' => env('CONVERSE_WEB_GUESTS', false),
     'queue' => env('CONVERSE_WEB_QUEUE', true),
     'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
@@ -341,13 +342,32 @@ Converse::resolveUsersUsing(function (Request $request, string $connection): ?Te
 });
 ```
 
-When no user is resolved, the chat belongs to the visitor's session instead, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`. To let guests chat without signing in, remove the `auth` middleware from the connection, keeping the `web` middleware that starts the session, and consider rate limiting the routes:
+The resolver decides whose chat a request sees, so it should only return a user the request is allowed to chat as.
+
+When no user is resolved, Converse refuses the chat: `Converse::chat` throws an `AuthenticationException`, and the chat's requests are answered with a `401` response. To let guests chat without signing in, set the connection's `guests` option to `true`, remove its `auth` middleware while keeping the `web` middleware that starts the session, and consider rate limiting the routes:
 
 ```php
 'middleware' => ['web', 'throttle:30,1'],
+'guests' => true,
 ```
 
-While the connection keeps its `auth` middleware, `Converse::chat` throws an `AuthenticationException` for a guest. A request without a resolved user or a session is answered with a `401` response.
+A guest's chat belongs to their session, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`.
+
+To allow guests per bot, call the `allowGuests` method. It takes precedence over the `guests` option of every web connection the bot is bound to:
+
+```php
+Converse::agent('sales', SalesAgent::class)
+    ->connection('web')
+    ->allowGuests();
+```
+
+You may pass `false` to refuse guests on a connection that allows them:
+
+```php
+Converse::agent('billing', BillingAgent::class)
+    ->connection('web')
+    ->allowGuests(false);
+```
 
 By default, Converse dispatches each turn to its [queue](#webhooks), so a queue worker must be running, such as `php artisan queue:work`. The queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
 
