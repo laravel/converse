@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Config\Repository;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\DownloadAttachment;
@@ -83,6 +87,7 @@ it('registers the user lookup only where it can name someone', function (): void
     bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
 
     expect(toolNamesOn('bare', fn (): Toolset => Toolset::default()))->not->toContain(GetUser::class)
+        ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), user: User::anonymous()))->not->toContain(GetUser::class)
         ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), user: new User('U1')))->toContain(GetUser::class);
 
     Converse::fake();
@@ -102,7 +107,20 @@ it('registers the ephemeral message tool only where the driver can send one', fu
 
     Converse::fake();
 
-    expect(toolNamesOn('fake', fn (): Toolset => Toolset::from([SendEphemeralMessage::class])))->toBe([SendEphemeralMessage::class]);
+    expect(toolNamesOn('fake', fn (): Toolset => Toolset::from([SendEphemeralMessage::class]), user: new User('U1')))->toBe([SendEphemeralMessage::class])
+        ->and(toolNamesOn('fake', fn (): Toolset => Toolset::from([SendEphemeralMessage::class]), user: User::anonymous()))->toBeEmpty();
+});
+
+it('hands the hook the thread by type and injects its other dependencies', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::from([BareConnectionTool::class])))->toBe([BareConnectionTool::class]);
+});
+
+it('registers a tool only when its hook returns true', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::from([TruthyHookTool::class])))->toBeEmpty();
 });
 
 it('leaves out a tool that does not register for the thread', function (): void {
@@ -122,5 +140,36 @@ class AvailableTool extends UnregisteredTool
     public function shouldRegister(Thread $thread): bool
     {
         return true;
+    }
+}
+
+class BareConnectionTool extends UnregisteredTool
+{
+    public function shouldRegister(Thread $current, ?Repository $config = null): bool
+    {
+        return $current->connection() === 'bare' && $config instanceof Repository;
+    }
+}
+
+class TruthyHookTool implements Tool
+{
+    public function description(): string
+    {
+        return 'Returns a truthy string from its hook.';
+    }
+
+    public function shouldRegister(Thread $thread): string
+    {
+        return 'false';
+    }
+
+    public function handle(Request $request): string
+    {
+        return '';
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [];
     }
 }

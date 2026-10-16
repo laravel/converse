@@ -25,7 +25,7 @@ class GetUser implements Tool
 
     public function shouldRegister(Thread $thread): bool
     {
-        return $thread->user() instanceof User || $thread->supports(Capability::GetUser);
+        return ($thread->user() instanceof User && ! $thread->user()->isAnonymous()) || $thread->supports(Capability::GetUser);
     }
 
     public function handle(Request $request): string
@@ -36,10 +36,6 @@ class GetUser implements Tool
         $id = $request->string('user_id')->value();
 
         if ($id !== '') {
-            if (! $thread->supports(Capability::GetUser)) {
-                return $this->unsupported(Capability::GetUser);
-            }
-
             $user = $this->participant($thread, $id);
 
             if (! $user instanceof User) {

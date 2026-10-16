@@ -28,7 +28,7 @@ class SendEphemeralMessage implements Approvable, Tool
 
     public function shouldRegister(Thread $thread): bool
     {
-        return $thread->supports(Capability::SendEphemeralMessage);
+        return $thread->supports(Capability::SendEphemeralMessage) && $thread->user() instanceof User && ! $thread->user()->isAnonymous();
     }
 
     public function handle(Request $request): string

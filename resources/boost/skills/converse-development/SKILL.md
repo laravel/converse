@@ -28,7 +28,7 @@ The README is the primary application API. Package archives exclude tests and th
 Choose the entry point before editing:
 
 - Application logic owns replies through `Converse::bot()` and handler contracts. A classic bot may split distinct routing slots across several handler classes.
-- An LLM owns replies through `Converse::agent()`. Attach one handler with `handler()` for commands, actions, reactions, updates, deletions, or message cases that need deterministic handling. Converse gives the agent only the default tools its thread can use; a tool may implement `shouldRegister(Thread $thread): bool` to decide the same for itself.
+- An LLM owns replies through `Converse::agent()`. Attach one handler with `handler()` for commands, actions, reactions, updates, deletions, or message cases that need deterministic handling. Converse registers only the default tools a thread can use. A tool may implement `shouldRegister(Thread $thread): bool` to choose the threads it registers for.
 - Code outside an inbound event injects `BotRegistrar` and resolves a bot, channel, thread, or direct-message target.
 - A new platform extends Laravel\Converse\Drivers\Driver, implements verify, events, and send, and adds only the capability contracts it supports. Register it with Converse::extend(), configure its connection, and bind the bot to that connection.
 

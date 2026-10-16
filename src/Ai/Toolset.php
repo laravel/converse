@@ -96,7 +96,7 @@ class Toolset extends Collection
     /** @internal */
     public static function registers(object $tool, Thread $thread): bool
     {
-        return ! method_exists($tool, 'shouldRegister') || (bool) Container::getInstance()->call([$tool, 'shouldRegister'], ['thread' => $thread]);
+        return ! method_exists($tool, 'shouldRegister') || Container::getInstance()->call([$tool, 'shouldRegister'], [Thread::class => $thread]) === true;
     }
 
     public function cards(): static
