@@ -92,6 +92,27 @@ it('resumes the paused turn with the decision', function (): void {
         ->and(Run::query()->count())->toBe(2);
 });
 
+it('hands the agent closure the sender as the participant when a decision resumes the turn', function (): void {
+    $participants = [];
+
+    Converse::agent('assistant', function (object $participant) use (&$participants): WebApprovalAgent {
+        $participants[] = $participant;
+
+        return new WebApprovalAgent;
+    })->connection('web');
+
+    pausedOn(['tool-1']);
+    postWebTurn('delete it', 'assistant')->assertAccepted();
+
+    $beforeDecision = count($participants);
+
+    decide('tool-1', bot: 'assistant')->assertAccepted();
+
+    expect(count($participants))->toBeGreaterThan($beforeDecision)
+        ->and(collect($participants)->map(fn (GenericUser $user): int => $user->getAuthIdentifier())->unique()->all())->toBe([7])
+        ->and(json_encode(threadEventPayloads()))->toContain('Deployment deleted.');
+});
+
 it('refuses a decision the conversation is not paused on', function (array $pending, string $interruptId): void {
     pausedOn($pending);
     postWebTurn('delete it')->assertAccepted();

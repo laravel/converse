@@ -101,7 +101,7 @@ public function toConverseUser(): ConverseUser
 }
 ```
 
-To build each user their own agent, such as one whose tools depend on the user's role, resolve it with a closure that accepts a `$participant`. On a web connection it receives the user who sent the turn, so you may hand that user to the agent and its tools. Converse passes it by name, so the parameter must be called `$participant`:
+To build each user their own agent, such as one whose tools depend on the user's role, resolve the agent with a closure that accepts `$participant`. On a web connection, the closure receives the user the chat belongs to: the signed in user who sent the turn. You may pass that user to the agent and its tools. Converse passes the user by name, so the parameter must be named `$participant`:
 
 ```php
 use App\Ai\Agents\Assistant;
@@ -111,7 +111,7 @@ Converse::agent('assistant', fn (User $participant) => new Assistant($participan
     ->connection('web');
 ```
 
-Converse does not sign anyone in while a turn runs, so `auth()->user()` is `null` on a queue worker. Pass the user to whatever needs it instead. The `$participant` is `null` whenever a turn has no user, such as on Slack and Telegram, so accept `?User $participant` unless every turn the bot answers has one.
+Converse does not sign anyone in while a turn runs, so `auth()->user()` returns `null` on a queue worker. Pass the user to the agent and its tools instead. The `$participant` argument is `null` when a turn has no user, such as on Slack and Telegram. Type it `?User` unless every turn the bot answers has a user.
 
 ## Configuration
 
@@ -713,6 +713,8 @@ Converse::agent('support', fn (Message $message) => $message->isDirectMessage()
     : new SupportAgent
 )->connection('slack');
 ```
+
+On a web connection, the closure may also accept the user the chat belongs to, as described under [Web Chat](#web-chat).
 
 When the agent uses Laravel AI's `RemembersConversations` trait, each thread continues one agent conversation across turns. If a user sends a message while the agent is still answering, Converse stops the run and starts a new turn with every pending message.
 

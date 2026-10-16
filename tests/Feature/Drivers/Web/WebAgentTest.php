@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
@@ -73,15 +72,15 @@ it('hands the agent closure the sender as the participant when the turn runs in 
 
     $participants = [];
 
-    Converse::agent('assistant', function (Authenticatable $participant) use (&$participants): PersistentMemoryAgent {
-        $participants[] = $participant->getAuthIdentifier();
+    Converse::agent('assistant', function (object $participant) use (&$participants): PersistentMemoryAgent {
+        $participants[] = $participant;
 
         return new PersistentMemoryAgent;
     })->connection('web');
 
     postWebTurn(bot: 'assistant')->assertAccepted();
 
-    expect($participants)->toBe([7, 7])
+    expect(collect($participants)->map(fn (GenericUser $user): int => $user->getAuthIdentifier())->all())->toBe([7, 7])
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
 })->with([
     'sync queue connection' => fn (): mixed => config()->set('queue.default', 'sync'),
