@@ -14,6 +14,7 @@ use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
+use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
@@ -111,6 +112,22 @@ it('hands the agent closure the sender as the participant when a decision resume
     expect(count($participants))->toBeGreaterThan($beforeDecision)
         ->and(collect($participants)->map(fn (GenericUser $user): int => $user->getAuthIdentifier())->unique()->all())->toBe([7])
         ->and(json_encode(threadEventPayloads()))->toContain('Deployment deleted.');
+});
+
+it("resumes a visitor's paused turn", function (): void {
+    $this->app['auth']->forgetGuards();
+
+    config()->set('converse.connections.web.middleware', ['web']);
+
+    reregisterWebRoutes();
+
+    pausedOn(['tool-1']);
+    postWebTurn('delete it')->assertAccepted();
+
+    decide('tool-1')->assertAccepted();
+
+    expect(json_encode(threadEventPayloads()))->toContain('Deployment deleted.')
+        ->and(DB::table('agent_conversations')->sole()->participant_type)->toBe(AgentParticipant::class);
 });
 
 it('refuses a decision the conversation is not paused on', function (array $pending, string $interruptId): void {

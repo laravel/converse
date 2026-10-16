@@ -79,6 +79,11 @@ class WebChatOptions
         return max(1, (int) round($this->pollIntervalSeconds * 1000));
     }
 
+    public function hasAuthMiddleware(): bool
+    {
+        return collect($this->middleware)->contains(fn (string $middleware): bool => $middleware === 'auth' || str_starts_with($middleware, 'auth:'));
+    }
+
     public function execution(): WebExecution
     {
         return $this->execution;

@@ -91,7 +91,7 @@ Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade vi
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
-A handler bot on a web connection sees the [resolved user](#resolving-users) as `$message->user()`, built from its key and `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
+A handler bot on a web connection sees the [resolved user](#resolving-users) as `$message->user()`, built from its auth identifier, or its key when it is not authenticatable, and its `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
 
 ```php
 use Laravel\Converse\User as ConverseUser;
@@ -341,13 +341,13 @@ Converse::resolveUsersUsing(function (Request $request, string $connection): ?Te
 });
 ```
 
-When no user is resolved, the chat belongs to the visitor's session instead, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`. To let visitors chat without signing in, remove the `auth` middleware from the connection, keeping the `web` middleware that starts the session, and consider rate limiting the routes:
+When no user is resolved, the chat belongs to the visitor's session instead, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`. To let guests chat without signing in, remove the `auth` middleware from the connection, keeping the `web` middleware that starts the session, and consider rate limiting the routes:
 
 ```php
 'middleware' => ['web', 'throttle:30,1'],
 ```
 
-A request without a resolved user or a session is answered with a `401` response.
+While the connection keeps its `auth` middleware, `Converse::chat` throws an `AuthenticationException` for a guest. A request without a resolved user or a session is answered with a `401` response.
 
 By default, Converse dispatches each turn to its [queue](#webhooks), so a queue worker must be running, such as `php artisan queue:work`. The queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
 

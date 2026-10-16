@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
@@ -124,7 +125,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
             return null;
         }
 
-        return 'session:'.$this->sessionKey($request->session());
+        return 'session:'.$this->visitorId($request->session());
     }
 
     /** @internal */
@@ -133,15 +134,15 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         return new Thread($this->connection(), $owner, $conversation, directMessage: true, bot: $bot);
     }
 
-    protected function sessionKey(Session $session): string
+    protected function visitorId(Session $session): string
     {
-        $key = $session->get(static::SESSION_KEY);
+        $id = $session->get(static::SESSION_KEY);
 
-        if (! is_string($key)) {
-            $session->put(static::SESSION_KEY, $key = (string) Str::uuid7());
+        if (! is_string($id)) {
+            $session->put(static::SESSION_KEY, $id = (string) Str::uuid7());
         }
 
-        return $key;
+        return $id;
     }
 
     protected function message(Thread $thread, string $text, ?object $user, ?string $messageId): Message
@@ -165,7 +166,9 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
             return $user->toConverseUser();
         }
 
-        return new User(id: (string) Conversation::participantKey($user), name: $this->userName($user));
+        $id = $user instanceof Authenticatable ? $user->getAuthIdentifier() : Conversation::participantKey($user);
+
+        return new User(id: (string) $id, name: $this->userName($user));
     }
 
     protected function userName(object $user): ?string

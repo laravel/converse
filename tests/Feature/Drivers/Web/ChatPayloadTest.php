@@ -112,11 +112,17 @@ it('uses the named web connection', function (): void {
     expect(Converse::chat('support', connection: 'admin')->toArray()['endpoint'])->toBe('/converse/support/admin');
 });
 
-it('requires a signed in user', function (): void {
+it('requires a signed in user on a connection with auth middleware', function (array $middleware): void {
+    config()->set('converse.connections.web.middleware', $middleware);
+
     $this->app['auth']->forgetGuards();
+    $this->app['request']->setLaravelSession($this->app['session.store']);
 
     Converse::chat('support')->toArray();
-})->throws(AuthenticationException::class);
+})->with([
+    'auth' => [['web', 'auth']],
+    'auth with a guard' => [['web', 'auth:sanctum']],
+])->throws(AuthenticationException::class);
 
 it('requires the bot to have a web connection', function (): void {
     Converse::agent('slack-only', PersistentMemoryAgent::class)->connection('slack');

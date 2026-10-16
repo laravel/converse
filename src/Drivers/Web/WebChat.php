@@ -30,7 +30,13 @@ class WebChat
     {
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver->connection())) ?? throw new AuthenticationException;
+        $user = $this->registrar->webUser($this->request, $driver->connection());
+
+        if ($user === null && $driver->options()->hasAuthMiddleware()) {
+            throw new AuthenticationException;
+        }
+
+        $owner = $driver->owner($this->request, $user) ?? throw new AuthenticationException;
 
         $thread = $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name());
 

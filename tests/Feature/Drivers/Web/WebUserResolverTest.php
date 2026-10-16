@@ -7,12 +7,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 
 beforeEach(function (): void {
     PersistentMemoryAgent::fake(['Hello!', 'Again!']);
@@ -45,6 +48,17 @@ it('stores the resolved user as the conversation participant', function (): void
         ->and($conversation->participant_id)->toBe(42)
         ->and(ThreadModel::query()->sole()->channel)->toBe(GenericUser::class.':42')
         ->and(array_unique($connections))->toBe(['web']);
+});
+
+it("defaults to the user the application's auth resolver returns", function (): void {
+    $this->app['auth']->resolveUsersUsing(fn (): GenericUser => new GenericUser(['id' => 42]));
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    postWebTurn()->assertAccepted();
+
+    expect(ThreadModel::query()->sole()->channel)->toBe(GenericUser::class.':42')
+        ->and(Converse::chat('support')->toArray()['threadId'])->toBe('thread-1');
 });
 
 it('runs a turn without a resolved user as the thread', function (): void {
@@ -115,3 +129,102 @@ it("resumes a visitor's thread in the chat props", function (): void {
     expect($chat['threadId'])->toBe('thread-1')
         ->and(collect($chat['messages'])->pluck('content')->all())->toBe(['first', 'Hello!']);
 });
+
+it('hands the resolver the name of each web connection', function (): void {
+    config()->set('converse.connections.portal', ['driver' => 'web', 'middleware' => ['web']]);
+
+    reregisterWebRoutes();
+
+    $connections = [];
+
+    Converse::resolveUsersUsing(function (Request $request, string $connection) use (&$connections): GenericUser {
+        $connections[] = $connection;
+
+        return new GenericUser(['id' => 42]);
+    });
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('portal');
+
+    $this->actingAs(new GenericUser(['id' => 7]));
+
+    $this->postJson('/converse/support/portal', webTurnPayload())->assertAccepted();
+
+    expect(Converse::chat('support', connection: 'portal')->toArray()['threadId'])->toBe('thread-1')
+        ->and(array_unique($connections))->toBe(['portal']);
+});
+
+it('streams a thread only to the visitor who owns it', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->withSession([WebDriver::SESSION_KEY => 'visitor-a']);
+
+    postWebTurn('secret')->assertAccepted();
+
+    $this->withSession([WebDriver::SESSION_KEY => 'visitor-b']);
+
+    $theirs = $this->get('/converse/support/web/thread-1/stream?offset=0&follow=0')->streamedContent();
+
+    $this->withSession([WebDriver::SESSION_KEY => 'visitor-a']);
+
+    $own = $this->get('/converse/support/web/thread-1/stream?offset=0&follow=0')->streamedContent();
+
+    expect($own)->toContain('secret')
+        ->and($theirs)->not->toContain('secret');
+});
+
+it('cancels a run only for the visitor who owns it', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    app(RunStore::class)->claim(new Thread('web', 'session:visitor-a', 'thread-1', directMessage: true, bot: 'support'), 'run-1', 630);
+
+    $this->withSession([WebDriver::SESSION_KEY => 'visitor-b']);
+
+    $this->postJson('/converse/support/web/thread-1/runs/run-1/cancel')->assertOk()->assertExactJson(['status' => 'no_active_run']);
+
+    $this->withSession([WebDriver::SESSION_KEY => 'visitor-a']);
+
+    $this->postJson('/converse/support/web/thread-1/runs/run-1/cancel')->assertStatus(202);
+});
+
+it('hands a handler bot the resolved user', function (Closure $resolve, string $id, string $channel): void {
+    $user = null;
+
+    DirectMessageHandler::$callback = function (Message $message) use (&$user): SentMessage {
+        $user = $message->user();
+
+        return $message->thread()->send('Hello.');
+    };
+
+    Converse::resolveUsersUsing($resolve);
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web');
+
+    postWebTurn('hello', 'helper')->assertAccepted();
+
+    expect($user->id())->toBe($id)
+        ->and($user->name())->toBe('Taylor')
+        ->and(ThreadModel::query()->sole()->channel)->toBe($channel);
+})->with([
+    'model without an auth identifier' => [fn (): WebTeamMember => new WebTeamMember(5, 'Taylor'), '5', WebTeamMember::class.':5'],
+    'model converting itself' => [fn (): ConvertingWebTeamMember => new ConvertingWebTeamMember(5, 'Taylor'), 'member-5', ConvertingWebTeamMember::class.':5'],
+    'authenticatable keyed apart from its identifier' => [fn (): UuidWebUser => new UuidWebUser(['id' => 7, 'uuid' => 'user-uuid', 'name' => 'Taylor']), 'user-uuid', UuidWebUser::class.':7'],
+]);
+
+class WebTeamMember
+{
+    public function __construct(public int $id, public string $name) {}
+}
+
+class ConvertingWebTeamMember extends WebTeamMember
+{
+    public function toConverseUser(): User
+    {
+        return new User(id: "member-{$this->id}", name: $this->name);
+    }
+}
+
+class UuidWebUser extends GenericUser
+{
+    public function getAuthIdentifierName(): string
+    {
+        return 'uuid';
+    }
+}
