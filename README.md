@@ -302,7 +302,8 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 ```php
 'web' => [
     'driver' => 'web',
-    'middleware' => ['web', 'auth'],
+    'middleware' => ['web'],
+    'guard' => env('CONVERSE_WEB_GUARD'),
     'guests' => env('CONVERSE_WEB_GUESTS', false),
     'queue' => env('CONVERSE_WEB_QUEUE', true),
     'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
@@ -314,11 +315,19 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 ],
 ```
 
-Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list. Converse refuses any request without a [resolved user](#resolving-users), so the connection needs only the `web` middleware, which starts the session. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
 
 #### Resolving Users
 
-By default, a web chat belongs to the signed in user, who is stored as the participant of the agent's conversation. You may resolve a different model, such as a team member, using the `resolveUsersUsing` method, which receives the request and the name of the web connection, typically in the `boot` method of your application's `AppServiceProvider`:
+By default, a web chat belongs to the signed in user, who is stored as the participant of the agent's conversation. Converse reads that user from your default guard. To use another guard, such as the one for an admin panel, set the connection's `guard` option:
+
+```php
+'guard' => 'admin',
+```
+
+The page that renders `Converse::chat` and the chat's requests then read the user from that guard. Put the page behind the same guard, such as with the `auth:admin` middleware.
+
+You may resolve a different model, such as a team member, using the `resolveUsersUsing` method, which receives the request and the name of the web connection, typically in the `boot` method of your application's `AppServiceProvider`:
 
 ```php
 use App\Models\TeamMember;
@@ -330,9 +339,9 @@ Converse::resolveUsersUsing(function (Request $request, string $connection): ?Te
 });
 ```
 
-The resolver decides whose chat a request sees, so it should only return a user the request is allowed to chat as.
+The resolver decides whose chat a request sees, so return only a user the request may chat as. A custom resolver replaces the `guard` option, so read the guard you need explicitly, such as `$request->user('admin')`.
 
-When no user is resolved, Converse refuses the chat: `Converse::chat` throws an `AuthenticationException`, and the chat's requests are answered with a `401` response. To let guests chat without signing in, set the connection's `guests` option to `true`, remove its `auth` middleware while keeping the `web` middleware that starts the session, and consider rate limiting the routes:
+When no user is resolved, Converse refuses the chat: `Converse::chat` throws an `AuthenticationException`, and the chat's requests are answered with a `401` response. To let guests chat without signing in, set the connection's `guests` option to `true`. Rate limit its routes too, since a guest chat runs your agent for anyone who visits:
 
 ```php
 'middleware' => ['web', 'throttle:30,1'],

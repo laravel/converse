@@ -43,7 +43,7 @@ trait InteractsWithWebChat
 
     public function participant(): ?object
     {
-        return once(fn (): ?object => $this->container->make(BotRegistrar::class)->webUser($this, $this->connectionName()));
+        return once(fn (): ?object => $this->container->make(BotRegistrar::class)->webUser($this, $this->driver()));
     }
 
     public function driver(): WebDriver
