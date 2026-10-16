@@ -20,7 +20,7 @@ class GetUser implements Tool
 
     public function description(): string
     {
-        return 'Get the profile of a user, completing available details from their platform profile. Only users seen in the active thread can be looked up. Omit user_id for the sender whose message is driving the current turn. Use [ListUsers] for everyone seen in the active thread.';
+        return 'Get the profile of a user, completing available details from their platform profile. Only users seen in the active thread can be looked up. Omit user_id for the sender whose message is driving the current turn.';
     }
 
     public function handle(Request $request): string
@@ -38,7 +38,7 @@ class GetUser implements Tool
             $user = $this->participant($thread, $id);
 
             if (! $user instanceof User) {
-                return "User [{$id}] has not been seen in the active thread. Use [ListUsers] to see who is here.";
+                return "User [{$id}] has not been seen in the active thread.";
             }
 
             return json_encode($this->profile($thread->getUser($user) ?? $user), JSON_THROW_ON_ERROR);
@@ -56,7 +56,7 @@ class GetUser implements Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'user_id' => $schema->string()->description('The ID of a user seen in the active thread, taken from a [ListUsers] or [ListMessages] result. Never invent an ID. Pass null for the sender of the message driving this turn.')->nullable()->required(),
+            'user_id' => $schema->string()->description('The ID of a user seen in the active thread. Never invent an ID. Pass null for the sender of the message driving this turn.')->nullable()->required(),
         ];
     }
 

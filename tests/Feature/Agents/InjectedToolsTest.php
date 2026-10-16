@@ -11,6 +11,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ShadowedListMessages;
 use Laravel\Converse\Tests\Fixtures\ToolAgent;
+use Laravel\Converse\Tests\Fixtures\UnofferedTool;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -26,7 +27,7 @@ beforeEach(function (): void {
             'hello',
             new User('U1'),
             new DateTimeImmutable,
-        )->withDirectMessage());
+        )->withMention());
     };
 });
 
@@ -51,6 +52,21 @@ it('keeps the tools the agent declares and injects each converse tool once', fun
 
     expect(ToolAgent::$resolved)->toBe([
         'SendEphemeralMessage', 'RemoveReaction',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
+        'AddReaction',
+        'Subscribe', 'Unsubscribe',
+    ]);
+});
+
+it('leaves out a declared tool that is not offered to the thread', function (): void {
+    ToolAgent::$declared = [UnofferedTool::class, RemoveReaction::class];
+
+    Converse::agent('support', ToolAgent::class)->connection('telegram');
+
+    ($this->mention)();
+
+    expect(ToolAgent::$resolved)->toBe([
+        'RemoveReaction',
         'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
         'AddReaction',
         'Subscribe', 'Unsubscribe',

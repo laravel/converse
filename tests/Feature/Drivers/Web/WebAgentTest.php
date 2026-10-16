@@ -56,7 +56,7 @@ it('gives a web agent the default tools its driver can run', function (): void {
 
     postWebTurn()->assertAccepted();
 
-    expect(ToolAgent::$resolved)->toBe(['GetUser']);
+    expect(ToolAgent::$resolved)->toBe(['ListMessages', 'GetUser']);
 });
 
 it('leaves out the tools a web agent bot excludes', function (): void {
@@ -64,7 +64,7 @@ it('leaves out the tools a web agent bot excludes', function (): void {
 
     postWebTurn()->assertAccepted();
 
-    expect(ToolAgent::$resolved)->toBeEmpty();
+    expect(ToolAgent::$resolved)->toBe(['ListMessages']);
 });
 
 it('streams a web agent inside its thread context and run', function (): void {

@@ -88,15 +88,10 @@ class Toolset extends Collection
             return new static;
         }
 
-        $tools = array_filter(
-            array_map(static fn (string $tool): Tool => new $tool, $tools),
-            static fn (Tool $tool): bool => ! $tool instanceof Offerable || $tool->isOfferedTo($thread),
-        );
-
-        return new static(array_map(
-            static fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool,
-            array_values($tools),
-        ));
+        return new static(array_map(static fn (string $tool): Tool => new $tool, $tools))
+            ->filter(static fn (Tool $tool): bool => ! $tool instanceof Offerable || $tool->isOfferedTo($thread))
+            ->map(static fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool)
+            ->values();
     }
 
     public function cards(): static

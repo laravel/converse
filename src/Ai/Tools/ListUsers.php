@@ -9,7 +9,6 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
-use Laravel\Converse\Contracts\Drivers\HostsPrivateThreads;
 use Laravel\Converse\Contracts\Offerable;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
@@ -28,7 +27,7 @@ class ListUsers implements Offerable, Tool
 
     public function isOfferedTo(Thread $thread): bool
     {
-        return ! $thread->driver() instanceof HostsPrivateThreads;
+        return ! $thread->isDirectMessage();
     }
 
     public function handle(Request $request): string

@@ -700,7 +700,7 @@ A `HandlesFallback` handler runs only when the agent does not handle the event.
 
 ### Agent Tools
 
-Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. Converse only offers the tools the thread's connection can run, so an agent on a connection without reactions is not given the reaction tools. You may remove tools with the `withoutTools` method:
+Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. Converse leaves out the tools a thread cannot use: an agent on a connection without reactions is not given the reaction tools, and an agent in a direct message is not given the user, channel, or subscription tools. You may remove tools with the `withoutTools` method:
 
 ```php
 use Laravel\Converse\Ai\Tools\Subscribe;
@@ -728,6 +728,24 @@ The `cards` toolset lets the agent send and edit [cards](#cards). It is not in t
 
 ```php
 return Converse::tools()->cards();
+```
+
+A tool may decide which threads it is offered to by implementing the `Offerable` contract. Converse leaves the tool out wherever `isOfferedTo` returns `false`, whether the tool comes from Converse or from the agent's `tools` method:
+
+```php
+use Laravel\Converse\Contracts\Offerable;
+use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
+
+class PinMessage implements Offerable, Tool
+{
+    public function isOfferedTo(Thread $thread): bool
+    {
+        return $thread->supports(Capability::EditMessage);
+    }
+
+    // ...
+}
 ```
 
 The agent may pass native payloads through the `raw` parameter, a JSON object keyed by platform. When a user clicks a control on an agent's card, the click returns to the agent as a new turn.

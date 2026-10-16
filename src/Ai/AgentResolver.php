@@ -19,6 +19,7 @@ use Laravel\Converse\AgentBot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Contracts\Offerable;
 use Laravel\Converse\Exceptions\AgentException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Thread;
@@ -89,6 +90,13 @@ class AgentResolver
         $name = $bot->name();
 
         $agent->withTools(static function (array $declared) use ($name): array {
+            $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+
+            $declared = array_values(array_filter(
+                $declared,
+                static fn (object $tool): bool => ! $tool instanceof Offerable || ! $thread instanceof Thread || $tool->isOfferedTo($thread),
+            ));
+
             $names = array_map(
                 ToolNameResolver::resolve(...),
                 array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),

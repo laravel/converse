@@ -2,9 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Contracts\JsonSchema\JsonSchema;
-use Laravel\Ai\Contracts\Tool;
-use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\DeleteMessage;
 use Laravel\Converse\Ai\Tools\DownloadAttachment;
@@ -22,17 +19,16 @@ use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
 use Laravel\Converse\Ai\Toolset;
-use Laravel\Converse\Contracts\Offerable;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
-use Laravel\Converse\Tests\Fixtures\PrivateThreadDriver;
 use Laravel\Converse\Tests\Fixtures\ReactingDriver;
+use Laravel\Converse\Tests\Fixtures\UnofferedTool;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
-function toolNamesOn(string $connection, Closure $toolset): array
+function toolNamesOn(string $connection, Closure $toolset, bool $directMessage = false): array
 {
-    $thread = new Thread($connection, 'C1', 'T1');
+    $thread = new Thread($connection, 'C1', 'T1', directMessage: $directMessage);
 
     $tools = app(ThreadContext::class)->for($thread, $toolset);
 
@@ -73,10 +69,13 @@ it('leaves out the write tools a driver cannot run', function (): void {
         );
 });
 
-it('leaves out the tools a private thread has no use for', function (): void {
-    bindConnection(new PrivateThreadDriver(['name' => 'private']), 'private');
+it('leaves out the tools a direct message has no use for', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
 
-    expect(toolNamesOn('private', fn (): Toolset => Toolset::default()))->toBe([GetUser::class]);
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::default(), directMessage: true))->toBe([
+        ListMessages::class,
+        GetUser::class,
+    ]);
 });
 
 it('offers the ephemeral message tool only where the driver can send one', function (): void {
@@ -92,7 +91,7 @@ it('offers the ephemeral message tool only where the driver can send one', funct
 it('leaves out a tool that declares itself unavailable', function (): void {
     bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
 
-    expect(toolNamesOn('bare', fn (): Toolset => Toolset::from([UnavailableTool::class, Subscribe::class])))->toBe([Subscribe::class]);
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::from([UnofferedTool::class, Subscribe::class])))->toBe([Subscribe::class]);
 });
 
 it('keeps a tool that declares itself available', function (): void {
@@ -101,30 +100,7 @@ it('keeps a tool that declares itself available', function (): void {
     expect(toolNamesOn('bare', fn (): Toolset => Toolset::from([AvailableTool::class])))->toBe([AvailableTool::class]);
 });
 
-class UnavailableTool implements Offerable, Tool
-{
-    public function description(): string
-    {
-        return 'Never offered.';
-    }
-
-    public function isOfferedTo(Thread $thread): bool
-    {
-        return false;
-    }
-
-    public function handle(Request $request): string
-    {
-        return '';
-    }
-
-    public function schema(JsonSchema $schema): array
-    {
-        return [];
-    }
-}
-
-class AvailableTool extends UnavailableTool
+class AvailableTool extends UnofferedTool
 {
     public function isOfferedTo(Thread $thread): bool
     {
