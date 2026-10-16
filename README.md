@@ -101,7 +101,7 @@ public function toConverseUser(): ConverseUser
 }
 ```
 
-To build each user their own agent, such as one whose tools depend on the user's role, resolve the agent with a closure that accepts `$participant`. On a web connection, the closure receives the user the chat belongs to: the signed in user who sent the turn. You may pass that user to the agent and its tools. Converse passes the user by name, so the parameter must be named `$participant`:
+To build each user their own agent, such as one whose tools depend on the user's role, resolve the agent with a closure that accepts `$participant`. On a web connection, the closure receives the user the chat belongs to, by default the signed in user who sent the turn. You may pass that user to the agent and its tools. Converse passes the user by name, so the parameter must be named `$participant`:
 
 ```php
 use App\Ai\Agents\Assistant;
