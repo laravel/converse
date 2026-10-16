@@ -56,7 +56,7 @@ class WebTurnFactory
         }
 
         return new AgentTurn(
-            agent: $this->agent($bot, $event, $thread),
+            agent: $this->agent($bot, $event, $thread, $participant),
             input: $input,
             thread: $thread,
             runId: $runId,
@@ -109,9 +109,9 @@ class WebTurnFactory
     /**
      * @return Agent&RemembersConversations
      */
-    protected function agent(AgentBot $bot, Message|Command $event, Thread $thread): Agent
+    protected function agent(AgentBot $bot, Message|Command $event, Thread $thread, ?object $participant): Agent
     {
-        $agent = $this->agents->resolve($bot, $event, $thread);
+        $agent = $this->agents->resolve($bot, $event, $thread, $participant);
 
         AgentResolver::assertRemembersOnWeb($bot->name(), $agent);
 

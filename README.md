@@ -101,6 +101,18 @@ public function toConverseUser(): ConverseUser
 }
 ```
 
+To build each user their own agent, such as one whose tools depend on the user's role, resolve it with a closure that accepts a `$participant`. On a web connection it receives the user who sent the turn, so you may hand that user to the agent and its tools. Converse passes it by name, so the parameter must be called `$participant`:
+
+```php
+use App\Ai\Agents\Assistant;
+use App\Models\User;
+
+Converse::agent('assistant', fn (User $participant) => new Assistant($participant))
+    ->connection('web');
+```
+
+Converse does not sign anyone in while a turn runs, so `auth()->user()` is `null` on a queue worker. Pass the user to whatever needs it instead. The `$participant` is `null` whenever a turn has no user, such as on Slack and Telegram, so accept `?User $participant` unless every turn the bot answers has one.
+
 ## Configuration
 
 Each chat platform is a "connection" in the `connections` array of your `config/converse.php` file. A connection names a driver and its credentials, so one platform may appear several times with different tokens:

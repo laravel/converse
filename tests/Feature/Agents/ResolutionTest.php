@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Exceptions\AgentException;
@@ -33,6 +34,36 @@ it('resolves tenant-specific agents from a closure', function (): void {
 
     SupportAgent::assertPrompted(fn (AgentPrompt $prompt): bool => str_contains($prompt->prompt, "<content>\nhello\n</content>"));
 });
+
+it('hands a webhook agent closure no participant', function (): void {
+    $participants = [];
+
+    Converse::agent('support', function (?Authenticatable $participant) use (&$participants): SupportAgent {
+        $participants[] = $participant;
+
+        return new SupportAgent;
+    })->connection('telegram');
+
+    Converse::incoming('support', Message::make(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+    )->withDirectMessage());
+
+    expect($participants)->toBe([null]);
+});
+
+it('fails loudly when a webhook agent closure requires a participant', function (): void {
+    Converse::agent('support', fn (Authenticatable $participant): SupportAgent => new SupportAgent)->connection('telegram');
+
+    Converse::incoming('support', Message::make(
+        new Thread('telegram', 'C1', 'T1'),
+        'hello',
+        new User('U1'),
+        new DateTimeImmutable,
+    )->withDirectMessage());
+})->throws(TypeError::class, 'must be of type Illuminate\Contracts\Auth\Authenticatable, null given');
 
 it('returns the existing agent bot when it is registered again identically', function (): void {
     $bot = Converse::agent('support', SupportAgent::class)->connection('telegram');
