@@ -4,6 +4,13 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
+use Closure;
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Container\Container;
+use Illuminate\Routing\MiddlewareNameResolver;
+use Illuminate\Routing\Router;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\ConverseException;
@@ -81,7 +88,19 @@ class WebChatOptions
 
     public function hasAuthMiddleware(): bool
     {
-        return collect($this->middleware)->contains(fn (string $middleware): bool => $middleware === 'auth' || str_starts_with($middleware, 'auth:'));
+        $router = Container::getInstance()->make(Router::class);
+
+        $resolved = Arr::flatten(array_map(
+            fn (string $middleware): Closure|string|array => MiddlewareNameResolver::resolve($middleware, $router->getMiddleware(), $router->getMiddlewareGroups()),
+            $this->middleware,
+        ));
+
+        return array_any($resolved, fn (mixed $middleware): bool => is_string($middleware) && $this->authenticates(Str::before($middleware, ':')));
+    }
+
+    protected function authenticates(string $middleware): bool
+    {
+        return $middleware === 'auth' || is_a($middleware, Authenticate::class, true);
     }
 
     public function execution(): WebExecution

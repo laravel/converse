@@ -166,7 +166,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
             return $user->toConverseUser();
         }
 
-        $id = $user instanceof Authenticatable ? $user->getAuthIdentifier() : Conversation::participantKey($user);
+        $id = ($user instanceof Authenticatable ? $user->getAuthIdentifier() : null) ?? Conversation::participantKey($user);
 
         return new User(id: (string) $id, name: $this->userName($user));
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Http\Request;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\BotEvents\Message;
@@ -115,6 +117,7 @@ it('uses the named web connection', function (): void {
 it('requires a signed in user on a connection with auth middleware', function (array $middleware): void {
     config()->set('converse.connections.web.middleware', $middleware);
 
+    $this->app['router']->middlewareGroup('members', ['web', 'auth']);
     $this->app['auth']->forgetGuards();
     $this->app['request']->setLaravelSession($this->app['session.store']);
 
@@ -122,7 +125,18 @@ it('requires a signed in user on a connection with auth middleware', function (a
 })->with([
     'auth' => [['web', 'auth']],
     'auth with a guard' => [['web', 'auth:sanctum']],
+    'authenticate class' => [['web', Authenticate::class]],
+    'authenticate class with a guard' => [['web', Authenticate::using('sanctum')]],
+    'group holding auth' => [['members']],
 ])->throws(AuthenticationException::class);
+
+it('hands a signed in user the resolver leaves unresolved a session chat', function (): void {
+    Converse::resolveUsersUsing(fn (Request $request): null => null);
+
+    $this->app['request']->setLaravelSession($this->app['session.store']);
+
+    expect(Converse::chat('support')->toArray()['threadId'])->toMatch('/^[0-9a-f-]{36}$/');
+});
 
 it('requires the bot to have a web connection', function (): void {
     Converse::agent('slack-only', PersistentMemoryAgent::class)->connection('slack');
