@@ -718,7 +718,7 @@ A `HandlesFallback` handler runs only when the agent does not handle the event.
 
 ### Agent Tools
 
-Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. Converse registers only the tools a thread can use: the reaction tools need a driver that can react, and a direct message gets no `ListUsers`, `GetChannel`, `Subscribe`, or `Unsubscribe` tool. A web agent gets none of the default tools, since a web chat has one user and no channel, and Converse's transcript does not hold the agent's turns.
+Agent-driven bots give the agent thread-aware tools for history, users, channels, attachments, reactions, and subscriptions. Converse registers only the tools a thread can use. A tool that needs a [capability](#capabilities), such as adding a reaction, registers only where the driver supports it, and a direct message gets no `ListUsers`, `GetChannel`, `Subscribe`, or `Unsubscribe` tool. A web agent gets none of the default tools, since a web chat has one user and no channel, and Converse's transcript does not hold the agent's turns.
 
 You may remove more tools with the `withoutTools` method:
 

@@ -47,7 +47,7 @@ class GetUser implements Tool
 
         $user = $thread->user();
 
-        if (! $user instanceof User) {
+        if (! $user instanceof User || $user->isAnonymous()) {
             return 'The active thread has no known sender.';
         }
 

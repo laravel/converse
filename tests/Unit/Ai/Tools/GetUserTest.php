@@ -89,6 +89,14 @@ it('describes the sender by id even before they have spoken in the thread', func
     });
 });
 
+it('reports an anonymous sender as no known sender', function (): void {
+    Converse::fake();
+
+    app(ThreadContext::class)->for(new Thread('fake', 'C1', 'T1', User::anonymous()), function (): void {
+        expect(new GetUser()->handle(new Request))->toBe('The active thread has no known sender.');
+    });
+});
+
 it('describes the known sender by id on a platform without user lookups', function (): void {
     bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
 
