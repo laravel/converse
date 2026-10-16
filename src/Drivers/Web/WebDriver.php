@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Session\Session;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
@@ -27,6 +28,8 @@ use Laravel\Converse\User;
 class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
 {
     public const string ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
+
+    public const string SESSION_KEY = 'converse.session';
 
     /**
      * @internal
@@ -89,7 +92,7 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     }
 
     /** @internal */
-    public function event(Bot $bot, Thread $thread, Chat $input, Authenticatable $user, ?string $messageId = null): Message|Command
+    public function event(Bot $bot, Thread $thread, Chat $input, ?object $user, ?string $messageId = null): Message|Command
     {
         $text = (string) $input->message()?->content;
 
@@ -110,12 +113,37 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     }
 
     /** @internal */
-    public function thread(Authenticatable $user, ?string $conversation, string $bot): Thread
+    public function owner(Request $request, ?object $user): ?string
     {
-        return new Thread($this->connection(), Conversation::participantType($user).':'.Conversation::participantKey($user), $conversation, directMessage: true, bot: $bot);
+        if ($user !== null) {
+            return Conversation::participantType($user).':'.Conversation::participantKey($user);
+        }
+
+        if (! $request->hasSession()) {
+            return null;
+        }
+
+        return 'session:'.$this->sessionKey($request->session());
     }
 
-    protected function message(Thread $thread, string $text, Authenticatable $user, ?string $messageId): Message
+    /** @internal */
+    public function thread(string $owner, ?string $conversation, string $bot): Thread
+    {
+        return new Thread($this->connection(), $owner, $conversation, directMessage: true, bot: $bot);
+    }
+
+    protected function sessionKey(Session $session): string
+    {
+        $key = $session->get(static::SESSION_KEY);
+
+        if (! is_string($key)) {
+            $session->put(static::SESSION_KEY, $key = (string) Str::uuid7());
+        }
+
+        return $key;
+    }
+
+    protected function message(Thread $thread, string $text, ?object $user, ?string $messageId): Message
     {
         return Message::make(
             thread: $thread,
@@ -126,16 +154,20 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
             ->withId($messageId);
     }
 
-    protected function user(Authenticatable $user): User
+    protected function user(?object $user): User
     {
+        if ($user === null) {
+            return User::anonymous();
+        }
+
         if (method_exists($user, 'toConverseUser')) {
             return $user->toConverseUser();
         }
 
-        return new User(id: (string) $user->getAuthIdentifier(), name: $this->userName($user));
+        return new User(id: (string) Conversation::participantKey($user), name: $this->userName($user));
     }
 
-    protected function userName(Authenticatable $user): ?string
+    protected function userName(object $user): ?string
     {
         $name = data_get($user, 'name');
 

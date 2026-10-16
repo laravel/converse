@@ -91,7 +91,7 @@ Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade vi
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
-A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
+A handler bot on a web connection sees the [resolved user](#resolving-users) as `$message->user()`, built from its key and `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
 
 ```php
 use Laravel\Converse\User as ConverseUser;
@@ -313,7 +313,29 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 ],
 ```
 
-Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list, which should authenticate the user the conversation belongs to. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+
+#### Resolving Users
+
+By default, a web chat belongs to the signed in user, who is stored as the participant of the agent's conversation. You may resolve a different model, such as a team member, using the `resolveUsersUsing` method, which receives the request and the name of the web connection, typically in the `boot` method of your application's `AppServiceProvider`:
+
+```php
+use App\Models\TeamMember;
+use Illuminate\Http\Request;
+use Laravel\Converse\Facades\Converse;
+
+Converse::resolveUsersUsing(function (Request $request, string $connection): ?TeamMember {
+    return $request->user()?->currentTeamMember;
+});
+```
+
+When no user is resolved, the chat belongs to the visitor's session instead, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`. To let visitors chat without signing in, remove the `auth` middleware from the connection, keeping the `web` middleware that starts the session, and consider rate limiting the routes:
+
+```php
+'middleware' => ['web', 'throttle:30,1'],
+```
+
+A request without a resolved user or a session is answered with a `401` response.
 
 By default, Converse dispatches each turn to its [queue](#webhooks), so a queue worker must be running, such as `php artisan queue:work`. The queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
 

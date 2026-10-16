@@ -22,6 +22,7 @@ use Laravel\Converse\User;
 /**
  * @method static Bot bot(string $name, class-string|Closure ...$handlers)
  * @method static AgentBot agent(string $name, class-string<Agent>|Closure $agent)
+ * @method static void resolveUsersUsing(Closure $callback)
  * @method static ChatProps chat(string $bot, bool $new = false, ?string $connection = null)
  * @method static bool has(string $name)
  * @method static Bot get(string $name)

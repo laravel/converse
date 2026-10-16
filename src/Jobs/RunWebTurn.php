@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Jobs;
 
 use Illuminate\Container\Container;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\FailOnTimeout;
@@ -39,7 +38,7 @@ class RunWebTurn implements ShouldQueue
         protected Message|Command $event,
         protected string $runId,
         protected array $input,
-        protected Authenticatable $participant,
+        protected ?object $participant,
         int $timeout,
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,

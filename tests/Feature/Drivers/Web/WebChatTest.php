@@ -85,7 +85,7 @@ it('fails loudly when the closure does not resolve an agent', function (): void 
     postWebTurn();
 })->throws(AgentException::class, 'Bot [support] did not resolve a Laravel AI agent.');
 
-it('rejects a guest with a 401 rather than a redirect to login', function (array $headers, array $middleware): void {
+it('rejects a visitor with a 401 rather than a redirect to login', function (array $headers, array $middleware): void {
     $this->app['auth']->forgetGuards();
 
     config()->set('converse.connections.web.middleware', $middleware);
@@ -102,7 +102,7 @@ it('rejects a guest with a 401 rather than a redirect to login', function (array
 })->with([
     'json request' => [['Accept' => 'application/json'], ['web', 'auth']],
     'browser request' => [['Accept' => 'text/event-stream'], ['web', 'auth']],
-    'connection without auth middleware' => [[], ['web']],
+    'connection without a session' => [[], []],
 ]);
 
 it('leaves a request that already expects json alone', function (): void {

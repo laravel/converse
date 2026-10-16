@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Converse\Ai\AgentTurn;
@@ -44,7 +43,7 @@ class WebTurnDispatcher
         Thread $thread,
         Chat $input,
         array $chatInput,
-        Authenticatable $participant,
+        ?object $participant,
         string $runId,
         WebChatOptions $options,
         HeldRunEvents $held = new HeldRunEvents,
