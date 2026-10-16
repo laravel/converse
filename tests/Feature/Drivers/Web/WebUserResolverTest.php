@@ -196,6 +196,49 @@ it("resumes a visitor's thread in the chat props", function (): void {
         ->and(collect($chat['messages'])->pluck('content')->all())->toBe(['first', 'Hello!']);
 });
 
+it('resolves the user from the connection guard on the page and on its requests', function (): void {
+    config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
+    config()->set('converse.connections.web.guests', false);
+    config()->set('converse.connections.web.guard', 'admin');
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->app['auth']->guard('web')->setUser(new GenericUser(['id' => 7]));
+    $this->app['auth']->guard('admin')->setUser(new GenericUser(['id' => 42]));
+
+    postWebTurn()->assertAccepted();
+
+    expect(ThreadModel::query()->sole()->channel)->toBe(GenericUser::class.':42')
+        ->and(Converse::chat('support')->toArray()['threadId'])->toBe('thread-1');
+});
+
+it('resolves the connection guard user on the page before any turn', function (): void {
+    config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
+    config()->set('converse.connections.web.guests', false);
+    config()->set('converse.connections.web.guard', 'admin');
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->app['auth']->guard('admin')->setUser(new GenericUser(['id' => 42]));
+
+    expect(Converse::chat('support')->toArray()['threadId'])->toMatch('/^[0-9a-f-]{36}$/');
+});
+
+it('refuses a user signed in only on another guard than the connection guard', function (): void {
+    config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
+    config()->set('converse.connections.web.guests', false);
+    config()->set('converse.connections.web.guard', 'admin');
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->app['auth']->guard('web')->setUser(new GenericUser(['id' => 7]));
+
+    postWebTurn()->assertUnauthorized();
+
+    expect(ThreadModel::query()->count())->toBe(0)
+        ->and(fn (): array => Converse::chat('support')->toArray())->toThrow(AuthenticationException::class);
+});
+
 it('hands the resolver the name of each web connection', function (): void {
     config()->set('converse.connections.portal', ['driver' => 'web', 'middleware' => ['web']]);
 

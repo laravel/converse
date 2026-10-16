@@ -86,11 +86,11 @@ class BotRegistrar
     }
 
     /** @internal */
-    public function webUser(Request $request, string $connection): ?object
+    public function webUser(Request $request, WebDriver $driver): ?object
     {
         return $this->userResolver instanceof Closure
-            ? ($this->userResolver)($request, $connection)
-            : (Container::getInstance()->make(AuthManager::class)->userResolver())();
+            ? ($this->userResolver)($request, $driver->connection())
+            : (Container::getInstance()->make(AuthManager::class)->userResolver())($driver->options()->guard());
     }
 
     public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps

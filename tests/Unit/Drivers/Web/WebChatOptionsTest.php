@@ -46,6 +46,14 @@ it('allows guests only when the option is true', function (array $config, bool $
     'refused by a number' => [['guests' => 1], false],
 ]);
 
+it('reads the guard users are resolved from', function (array $config, ?string $guard): void {
+    expect(WebChatOptions::fromConfig($config)->guard())->toBe($guard);
+})->with([
+    'the default guard by default' => [[], null],
+    'configured' => [['guard' => 'admin'], 'admin'],
+    'unset' => [['guard' => null], null],
+]);
+
 it('streams unless told to poll', function (array $config, WebTransport $transport): void {
     expect(WebChatOptions::fromConfig($config)->transport())->toBe($transport);
 })->with([
