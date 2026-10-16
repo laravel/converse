@@ -25,7 +25,9 @@ class GetUser implements Tool
 
     public function shouldRegister(Thread $thread): bool
     {
-        return ($thread->user() instanceof User && ! $thread->user()->isAnonymous()) || $thread->supports(Capability::GetUser);
+        return ! $thread->isDirectMessage()
+            || ($thread->user() instanceof User && ! $thread->user()->isAnonymous())
+            || $thread->supports(Capability::GetUser);
     }
 
     public function handle(Request $request): string

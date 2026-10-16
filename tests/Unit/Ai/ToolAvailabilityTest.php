@@ -86,14 +86,28 @@ it('leaves out the tools a direct message has no use for', function (): void {
 it('registers the user lookup only where it can name someone', function (): void {
     bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
 
-    expect(toolNamesOn('bare', fn (): Toolset => Toolset::default()))->not->toContain(GetUser::class)
-        ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), user: User::anonymous()))->not->toContain(GetUser::class)
-        ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), user: new User('U1')))->toContain(GetUser::class);
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::default(), directMessage: true))->not->toContain(GetUser::class)
+        ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), directMessage: true, user: User::anonymous()))->not->toContain(GetUser::class)
+        ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), directMessage: true, user: new User('U1')))->toContain(GetUser::class)
+        ->and(toolNamesOn('bare', fn (): Toolset => Toolset::default(), user: User::anonymous()))->toContain(GetUser::class);
 
     Converse::fake();
 
-    expect(toolNamesOn('fake', fn (): Toolset => Toolset::default()))->toContain(GetUser::class);
+    expect(toolNamesOn('fake', fn (): Toolset => Toolset::default(), directMessage: true))->toContain(GetUser::class);
 });
+
+it('registers the default tools each built-in driver can use', function (string $connection, bool $directMessage, ?User $user, array $expected): void {
+    expect(toolNamesOn($connection, fn (): Toolset => Toolset::default(), $directMessage, $user))->toBe($expected);
+})->with([
+    'slack channel' => ['slack', false, new User('U1'), [ListMessages::class, ListUsers::class, GetUser::class, GetChannel::class, DownloadAttachment::class, AddReaction::class, RemoveReaction::class, Subscribe::class, Unsubscribe::class]],
+    'slack direct message' => ['slack', true, new User('U1'), [ListMessages::class, GetUser::class, DownloadAttachment::class, AddReaction::class, RemoveReaction::class]],
+    'telegram group' => ['telegram', false, new User('U1'), [ListMessages::class, ListUsers::class, GetUser::class, GetChannel::class, DownloadAttachment::class, AddReaction::class, RemoveReaction::class, Subscribe::class, Unsubscribe::class]],
+    'scheduled telegram group' => ['telegram', false, User::anonymous(), [ListMessages::class, ListUsers::class, GetUser::class, GetChannel::class, DownloadAttachment::class, AddReaction::class, RemoveReaction::class, Subscribe::class, Unsubscribe::class]],
+    'telegram private chat' => ['telegram', true, new User('U1'), [ListMessages::class, GetUser::class, DownloadAttachment::class, AddReaction::class, RemoveReaction::class]],
+    'scheduled telegram private chat' => ['telegram', true, User::anonymous(), [ListMessages::class, DownloadAttachment::class, AddReaction::class, RemoveReaction::class]],
+    'terminal' => ['terminal', true, new User('you'), [ListMessages::class, GetUser::class]],
+    'web' => ['web', true, null, []],
+]);
 
 it('leaves out the message history where the driver supplies it to the agent', function (): void {
     expect(toolNamesOn('web', fn (): Toolset => Toolset::default(), directMessage: true))->toBeEmpty()
