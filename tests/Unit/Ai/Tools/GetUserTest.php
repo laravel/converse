@@ -96,6 +96,6 @@ it('refuses to look up a user that has not been seen in the active thread', func
 
     $context->for($thread, function (): void {
         expect(new GetUser()->handle(new Request(['user_id' => 'U7'])))
-            ->toBe('User [U7] has not been seen in the active thread. Use [ListUsers] to see who is here.');
+            ->toBe('User [U7] has not been seen in the active thread.');
     });
 });

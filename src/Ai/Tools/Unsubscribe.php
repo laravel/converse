@@ -11,6 +11,7 @@ use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Thread;
 
 #[Strict]
 class Unsubscribe implements Approvable, Tool
@@ -21,6 +22,11 @@ class Unsubscribe implements Approvable, Tool
     public function description(): string
     {
         return 'Stop receiving non-mention messages in the active thread. Mentions still reach the bot.';
+    }
+
+    public function shouldRegister(Thread $thread): bool
+    {
+        return ! $thread->isDirectMessage();
     }
 
     public function handle(Request $request): string

@@ -94,6 +94,13 @@ class AgentResolver
                 array_filter($declared, static fn (object $tool): bool => $tool instanceof Tool),
             );
 
+            $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+
+            $declared = array_values(array_filter(
+                $declared,
+                static fn (object $tool): bool => ! $thread instanceof Thread || Toolset::registers($tool, $thread),
+            ));
+
             /** @var AgentBot $bot */
             $bot = Container::getInstance()->make(BotRegistrar::class)->get($name);
 

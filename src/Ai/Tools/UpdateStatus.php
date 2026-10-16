@@ -10,6 +10,7 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
 
 #[Strict]
 class UpdateStatus implements Tool
@@ -19,6 +20,11 @@ class UpdateStatus implements Tool
     public function description(): string
     {
         return 'Show a typing indicator in the active thread. Converse already keeps the indicator alive for the whole run, so use this only to describe the current step.';
+    }
+
+    public function shouldRegister(Thread $thread): bool
+    {
+        return $thread->supports(Capability::UpdateStatus);
     }
 
     public function handle(Request $request): string

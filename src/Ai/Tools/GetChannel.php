@@ -9,6 +9,7 @@ use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
+use Laravel\Converse\Thread;
 
 #[Strict]
 class GetChannel implements Tool
@@ -18,6 +19,11 @@ class GetChannel implements Tool
     public function description(): string
     {
         return 'Get metadata for the active channel: the platform it belongs to, its id, its name, its member count, and whether it is a direct message. Name and member count are unavailable on some platforms.';
+    }
+
+    public function shouldRegister(Thread $thread): bool
+    {
+        return ! $thread->isDirectMessage();
     }
 
     public function handle(Request $request): string

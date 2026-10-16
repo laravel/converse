@@ -11,6 +11,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\MessageHandler;
 use Laravel\Converse\Tests\Fixtures\ShadowedListMessages;
 use Laravel\Converse\Tests\Fixtures\ToolAgent;
+use Laravel\Converse\Tests\Fixtures\UnregisteredTool;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -26,7 +27,7 @@ beforeEach(function (): void {
             'hello',
             new User('U1'),
             new DateTimeImmutable,
-        )->withDirectMessage());
+        )->withMention());
     };
 });
 
@@ -55,6 +56,32 @@ it('keeps the tools the agent declares and injects each converse tool once', fun
         'AddReaction',
         'Subscribe', 'Unsubscribe',
     ]);
+});
+
+it('leaves out a declared tool that does not register for the thread', function (): void {
+    ToolAgent::$declared = [UnregisteredTool::class, RemoveReaction::class];
+
+    Converse::agent('support', ToolAgent::class)->connection('telegram');
+
+    ($this->mention)();
+
+    expect(ToolAgent::$resolved)->toBe([
+        'RemoveReaction',
+        'ListMessages', 'ListUsers', 'GetUser', 'GetChannel', 'DownloadAttachment',
+        'AddReaction',
+        'Subscribe', 'Unsubscribe',
+    ]);
+});
+
+it('injects no default in place of a declared tool of the same name that does not register', function (): void {
+    ToolAgent::$declared = [UnregisteredListMessages::class];
+
+    Converse::agent('support', ToolAgent::class)->connection('telegram');
+
+    ($this->mention)();
+
+    expect(ToolAgent::$resolved)->not->toContain('ListMessages')
+        ->and(ToolAgent::$resolved)->toContain('GetUser');
 });
 
 it('drops the injected tools the bot excludes', function (): void {
@@ -96,3 +123,11 @@ it('keeps the agent serializable after injecting the tools', function (): void {
 it('rejects excluding something that is not a laravel AI tool', function (): void {
     Converse::agent('support', ToolAgent::class)->withoutTools(MessageHandler::class);
 })->throws(InvalidBotException::class, 'cannot exclude');
+
+class UnregisteredListMessages extends UnregisteredTool
+{
+    public function name(): string
+    {
+        return 'ListMessages';
+    }
+}

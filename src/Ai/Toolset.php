@@ -23,6 +23,7 @@ use Laravel\Converse\Ai\Tools\SendMessage;
 use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
 /**
@@ -80,15 +81,22 @@ class Toolset extends Collection
      */
     public static function from(array $tools): static
     {
-        if (Container::getInstance()->make(ThreadContext::class)->thread() === null) {
+        $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+
+        if (! $thread instanceof Thread) {
             return new static;
         }
 
-        return new static(array_map(static function (string $tool): Tool {
-            $tool = new $tool;
+        return new static(array_map(static fn (string $tool): Tool => new $tool, $tools))
+            ->filter(static fn (Tool $tool): bool => static::registers($tool, $thread))
+            ->map(static fn (Tool $tool): Tool => $tool instanceof Approvable ? $tool->withoutApproval() : $tool)
+            ->values();
+    }
 
-            return $tool instanceof Approvable ? $tool->withoutApproval() : $tool;
-        }, $tools));
+    /** @internal */
+    public static function registers(object $tool, Thread $thread): bool
+    {
+        return ! method_exists($tool, 'shouldRegister') || (bool) Container::getInstance()->call([$tool, 'shouldRegister'], ['thread' => $thread]);
     }
 
     public function cards(): static

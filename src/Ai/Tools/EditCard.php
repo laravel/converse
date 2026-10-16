@@ -14,6 +14,7 @@ use Laravel\Converse\Ai\Tools\Concerns\BuildsCards;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Capability;
+use Laravel\Converse\Thread;
 
 #[Strict]
 class EditCard implements Approvable, Tool
@@ -25,6 +26,11 @@ class EditCard implements Approvable, Tool
     public function description(): string
     {
         return 'Replace a message this bot posted in the active thread with a structured card. Use it to turn a progress message or an earlier card into its final form, or to disable buttons the user already clicked. Messages from other users cannot be edited.';
+    }
+
+    public function shouldRegister(Thread $thread): bool
+    {
+        return $thread->supports(Capability::EditMessage);
     }
 
     public function handle(Request $request): string

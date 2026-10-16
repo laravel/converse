@@ -11,6 +11,8 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Ai\Tools\Concerns\InteractsWithAgentContext;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\Drivers\SuppliesAgentHistory;
+use Laravel\Converse\Thread;
 
 #[Strict]
 class ListMessages implements Tool
@@ -24,6 +26,11 @@ class ListMessages implements Tool
     public function description(): string
     {
         return 'List the message history of the active thread, newest first. Always call this before answering when the request references earlier messages or context you do not already have — summaries, follow-ups, "what did X say", or any prompt that reads like a reply. Page older messages with next_before_message_id. Pass scope "channel" to read top-level channel messages instead of thread replies. Always scoped to the active thread and channel; another one cannot be targeted.';
+    }
+
+    public function shouldRegister(Thread $thread): bool
+    {
+        return ! $thread->driver() instanceof SuppliesAgentHistory;
     }
 
     public function handle(Request $request): string
