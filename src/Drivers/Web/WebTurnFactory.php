@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
@@ -38,7 +37,7 @@ class WebTurnFactory
         Message|Command $event,
         Thread $thread,
         Chat $input,
-        Authenticatable $participant,
+        ?object $participant,
         string $runId,
         ?string $conversationId = null,
         ?string $userMessageId = null,
@@ -60,7 +59,7 @@ class WebTurnFactory
             input: $input,
             thread: $thread,
             runId: $runId,
-            participant: $participant,
+            participant: $participant ?? $this->conversations->agentParticipant($thread),
             writers: $this->writers,
             context: $this->context,
             conversationId: $conversationId,

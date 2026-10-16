@@ -452,7 +452,7 @@ it('hands approval decisions to the agent even when a handler takes direct messa
     $bot = Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
     $user = new GenericUser(['id' => 7]);
     $driver = app(BotRegistrar::class)->webConnection('support');
-    $thread = $driver->thread($user, 'thread-1', 'support');
+    $thread = webThread();
     $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'runId' => 'run-1', 'messages' => [], 'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]]]);
 
     $turn = app(WebTurnFactory::class)->make($bot, $driver->event($bot, $thread, $input, $user), $thread, $input, $user, 'run-1');

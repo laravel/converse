@@ -13,7 +13,7 @@ return [
     |
     | Web connections serve a chat in your own pages instead. Each one gets a
     | route at "/converse/{bot}/{connection}", wrapped in the middleware you
-    | list, which should authenticate the user the conversation belongs to.
+    | list. Drop "auth" to let visitors chat under their session instead.
     |
     | While a run is live, its stream pings every "stream_heartbeat" seconds,
     | so a closed tab frees its worker quickly. Set it to zero to stop it.
