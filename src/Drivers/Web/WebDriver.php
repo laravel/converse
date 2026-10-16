@@ -114,17 +114,23 @@ class WebDriver extends Driver implements TreatsDirectMessagesAsMentions
     }
 
     /** @internal */
-    public function owner(Request $request, ?object $user): ?string
+    public function owner(Request $request, ?object $user, Bot $bot): ?string
     {
         if ($user !== null) {
             return Conversation::participantType($user).':'.Conversation::participantKey($user);
         }
 
-        if (! $request->hasSession()) {
+        if (! $this->allowsGuests($bot) || ! $request->hasSession()) {
             return null;
         }
 
         return 'session:'.$this->visitorId($request->session());
+    }
+
+    /** @internal */
+    public function allowsGuests(Bot $bot): bool
+    {
+        return $bot->allowsWebGuests() ?? $this->options()->allowsGuests();
     }
 
     /** @internal */

@@ -50,6 +50,8 @@ class Bot
 
     protected ?float $webInterval = null;
 
+    protected ?bool $webGuests = null;
+
     /** @var array<int, class-string|object> */
     protected array $middleware = [];
 
@@ -142,6 +144,13 @@ class Bot
         return $this->useWebTransport(WebTransport::Stream, $interval);
     }
 
+    public function allowGuests(bool $allow = true): static
+    {
+        $this->webGuests = $allow;
+
+        return $this;
+    }
+
     /** @internal */
     public function webTransport(): ?WebTransport
     {
@@ -152,6 +161,12 @@ class Bot
     public function webIntervalSeconds(): ?float
     {
         return $this->webInterval;
+    }
+
+    /** @internal */
+    public function allowsWebGuests(): ?bool
+    {
+        return $this->webGuests;
     }
 
     /**

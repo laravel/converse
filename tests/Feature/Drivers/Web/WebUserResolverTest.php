@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,8 +25,73 @@ beforeEach(function (): void {
     $this->app['auth']->forgetGuards();
 
     config()->set('converse.connections.web.middleware', ['web']);
+    config()->set('converse.connections.web.guests', true);
 
     reregisterWebRoutes();
+});
+
+it('refuses a visitor on a connection that does not allow guests', function (): void {
+    config()->set('converse.connections.web.guests', false);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    postWebTurn()->assertUnauthorized();
+
+    expect(ThreadModel::query()->count())->toBe(0)
+        ->and(fn (): array => Converse::chat('support')->toArray())->toThrow(AuthenticationException::class);
+});
+
+it('refuses a visitor the stream and cancel routes when guests are not allowed', function (string $method, string $uri): void {
+    config()->set('converse.connections.web.guests', false);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->json($method, $uri)->assertUnauthorized();
+})->with([
+    'stream' => ['GET', '/converse/support/web/thread-1/stream?offset=0&follow=0'],
+    'cancel' => ['POST', '/converse/support/web/thread-1/runs/run-1/cancel'],
+]);
+
+it('refuses a visitor on a web connection configured without the guests option', function (): void {
+    config()->set('converse.connections.portal', ['driver' => 'web', 'middleware' => ['web']]);
+
+    reregisterWebRoutes();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('portal');
+
+    $this->postJson('/converse/support/portal', webTurnPayload())->assertUnauthorized();
+});
+
+it('lets a bot allow guests on every web connection it is bound to', function (): void {
+    config()->set('converse.connections.web.guests', false);
+    config()->set('converse.connections.portal', ['driver' => 'web', 'middleware' => ['web']]);
+
+    reregisterWebRoutes();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web', 'portal')->allowGuests();
+
+    postWebTurn()->assertAccepted();
+    $this->postJson('/converse/support/portal', webTurnPayload(messageId: 'm2', threadId: 'thread-2'))->assertAccepted();
+
+    expect(ThreadModel::query()->pluck('connection')->sort()->values()->all())->toBe(['portal', 'web']);
+});
+
+it('lets a bot allow guests on a connection that does not', function (): void {
+    config()->set('converse.connections.web.guests', false);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web')->allowGuests();
+
+    postWebTurn()->assertAccepted();
+
+    expect(ThreadModel::query()->sole()->channel)->toBe('session:'.session(WebDriver::SESSION_KEY));
+});
+
+it('lets a bot refuse guests on a connection that allows them', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web')->allowGuests(false);
+
+    postWebTurn()->assertUnauthorized();
+
+    expect(ThreadModel::query()->count())->toBe(0);
 });
 
 it('stores the resolved user as the conversation participant', function (): void {
