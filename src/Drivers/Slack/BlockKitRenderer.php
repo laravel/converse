@@ -37,7 +37,17 @@ use Laravel\Converse\Routing\CallbackRegistry;
  */
 class BlockKitRenderer implements ActionRenderer, CardRenderer
 {
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/section-block */
     protected const int FIELDS_PER_SECTION = 10;
+
+    /** @see https://docs.slack.dev/reference/block-kit/blocks */
+    protected const int MAX_BLOCKS = 50;
+
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/section-block */
+    protected const int MAX_FIELD_LENGTH = 2000;
+
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/table-block */
+    protected const int MAX_TABLE_LENGTH = 10000;
 
     public const string LINK_ACTION_PREFIX = 'link_';
 
@@ -70,6 +80,10 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
         }
 
         $blocks = [...$blocks, ...new static()->blocks($card->children())];
+
+        if (count($blocks) > static::MAX_BLOCKS) {
+            throw new InvalidCardException('Slack card exceeds the '.static::MAX_BLOCKS.' block limit.');
+        }
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
@@ -115,19 +129,33 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             ->chunk(static::FIELDS_PER_SECTION)
             ->map(fn (Collection $chunk): array => [
                 'type' => 'section',
-                'fields' => $chunk->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())])->values()->all(),
+                'fields' => $chunk->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => static::field($field)])->values()->all(),
             ])
             ->values()
             ->all();
     }
 
+    protected static function field(Field $field): string
+    {
+        $text = '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value());
+
+        if (Str::length($text) > static::MAX_FIELD_LENGTH) {
+            throw new InvalidCardException('Slack card field exceeds the '.static::MAX_FIELD_LENGTH.' character limit.');
+        }
+
+        return $text;
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function renderTable(Table $table): array
     {
-        $rows = $table->rows()
-            ->prepend($table->headers())
-            ->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))
-            ->all();
+        $cells = $table->rows()->prepend($table->headers());
+
+        if ($cells->flatten()->sum(fn (string $value): int => Str::length($value)) > static::MAX_TABLE_LENGTH) {
+            throw new InvalidCardException('Slack table exceeds the '.static::MAX_TABLE_LENGTH.' character limit.');
+        }
+
+        $rows = $cells->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))->all();
 
         return [
             ...($table->caption() === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($table->caption()).'*']]]),

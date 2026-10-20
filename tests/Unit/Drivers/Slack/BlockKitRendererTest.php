@@ -132,6 +132,18 @@ it('rejects card text beyond the Slack section limit', function (): void {
     BlockKitRenderer::render(Card::make()->withFallback('Long')->withChildren(Text::make(str_repeat('a', 3001))));
 })->throws(InvalidCardException::class, 'exceeds the 3000 character limit');
 
+it('rejects a field beyond the Slack field limit', function (): void {
+    BlockKitRenderer::render(Card::make('Approval')->withChildren(Fields::make(Field::make('body', str_repeat('a', 2000)))));
+})->throws(InvalidCardException::class, 'exceeds the 2000 character limit');
+
+it('rejects a table beyond the Slack table limit', function (): void {
+    BlockKitRenderer::render(Card::make('Orders')->withChildren(Table::make()->withHeaders(['Note'])->row([str_repeat('a', 9997)])));
+})->throws(InvalidCardException::class, 'exceeds the 10000 character limit');
+
+it('rejects a card with more blocks than Slack allows', function (): void {
+    BlockKitRenderer::render(Card::make('Approval')->withChildren(...array_fill(0, 50, Divider::make())));
+})->throws(InvalidCardException::class, 'exceeds the 50 block limit');
+
 it('rejects a card without visible content or actions', function (): void {
     BlockKitRenderer::render(Card::make());
 })->throws(InvalidCardException::class, 'must contain visible content or actions');

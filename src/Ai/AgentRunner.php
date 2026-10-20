@@ -23,6 +23,7 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Exceptions\SteeredException;
 use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
@@ -36,6 +37,8 @@ class AgentRunner
     public const string SILENT = '<converse:nothing-to-report/>';
 
     public const string REJECTED = 'That tool request was rejected, so it was not run.';
+
+    public const string TOO_LARGE = 'That tool request is too large to review here, so it was not run.';
 
     protected const float TYPING_INTERVAL = 4.0;
 
@@ -393,7 +396,13 @@ class AgentRunner
 
         $approval = new Approval($token, $tools);
 
-        $card = $thread->requestApproval($approval);
+        try {
+            $card = $thread->requestApproval($approval);
+        } catch (InvalidCardException) {
+            $thread->send(static::TOO_LARGE);
+
+            return false;
+        }
 
         $this->conversations->putApproval($thread, $token, new ApprovalContinuation(
             $message->isScheduled() ? null : $message->user()->id(),

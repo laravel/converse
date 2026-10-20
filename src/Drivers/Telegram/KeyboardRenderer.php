@@ -52,9 +52,9 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
     {
         $html = $this->html($card);
 
-        $visible = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $length = static::length($html);
 
-        if ($visible === '' || Str::length($visible) > 4096) {
+        if ($length === 0 || $length > 4096) {
             throw new InvalidCardException('Telegram card text must contain between 1 and 4096 characters.');
         }
 
@@ -192,6 +192,11 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
                 static::escape($text),
             ) ?? static::escape($text),
         );
+    }
+
+    protected static function length(string $html): int
+    {
+        return Str::length(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
 
     protected static function escape(string $text): string

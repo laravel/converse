@@ -19,6 +19,7 @@ use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Github\CardRenderer;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 it('renders every portable element as GitHub flavored markdown', function (): void {
     $card = Card::make('Release 1.2.0')
@@ -81,6 +82,14 @@ it('falls back to the card text when nothing renders', function (): void {
 
     expect(CardRenderer::render($card))->toBe('Nothing to show');
 });
+
+it('accepts a card up to the GitHub comment byte limit', function (): void {
+    expect(CardRenderer::render(Card::make()->add(Text::make(str_repeat('€', 87381)))))->toBe(str_repeat('€', 87381));
+});
+
+it('rejects a card beyond the GitHub comment byte limit', function (): void {
+    CardRenderer::render(Card::make()->add(Text::make(str_repeat('€', 87382))));
+})->throws(InvalidCardException::class, 'exceeds the 262144 byte limit');
 
 class UnknownElement implements CardElement
 {

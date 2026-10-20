@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\DriverException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -66,6 +69,33 @@ it('posts cards as Block Kit with a fallback text', function (): void {
 
     Http::assertSent(fn ($request): bool => isset($request['blocks']) && $request['text'] === 'Hi');
 });
+
+it('posts approval cards without link previews', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.3'])]);
+
+    $this->driver->requestApproval(new Thread('slack', 'C123', '1700.0'), new Approval('token', [
+        new ApprovalTool('call-1', 'SendCard', ['url' => 'https://laravel.com']),
+    ]));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage')
+        && $request['unfurl_links'] === false
+        && $request['unfurl_media'] === false
+        && $request['thread_ts'] === '1700.0');
+});
+
+it('leaves link previews to Slack for other messages', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.4'])]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), 'See https://laravel.com');
+
+    Http::assertSent(fn ($request): bool => ! isset($request['unfurl_links']) && ! isset($request['unfurl_media']));
+});
+
+it('reports a card Slack rejects as too long as an invalid card', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'msg_blocks_too_long'])]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), Card::make('Approval required'));
+})->throws(InvalidCardException::class, 'rejected the card as too long');
 
 it('does not let raw Slack cards override transport routing', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);

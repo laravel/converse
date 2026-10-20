@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Laravel\Converse\Ai\AgentRunner;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Action;
@@ -12,6 +13,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Events\ApprovalRequested;
 use Laravel\Converse\Events\ApprovalResolved;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Models\Message as MessageModel;
@@ -149,6 +151,18 @@ it('ignores a decision reply from another user', function (): void {
     expect(ApprovalDriver::$resolutions)->toBeEmpty();
 });
 
+it('says so instead of pausing when the approval is too large to present', function (): void {
+    bindConnection(new OversizedApprovalDriver(['name' => 'web']), 'web');
+
+    Converse::incoming('support', Message::make($this->thread, 'clean up', new User('U1'), new DateTimeImmutable)->withDirectMessage());
+
+    expect(ApprovalDriver::$sent)->toBe([AgentRunner::TOO_LARGE]);
+
+    Converse::incoming('support', Message::make($this->thread, 'yes', new User('U1'), new DateTimeImmutable)->withDirectMessage());
+
+    expect(ApprovalDriver::$resolutions)->toBeEmpty();
+});
+
 class ApprovalDriver extends Driver
 {
     /** @var array<int, Card|Markdown|string> */
@@ -191,5 +205,13 @@ class ApprovalDriver extends Driver
         static::$resolutions[] = ['request' => $request->id(), 'decisions' => $decisions];
 
         return $request;
+    }
+}
+
+class OversizedApprovalDriver extends ApprovalDriver
+{
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        throw new InvalidCardException('Slack card field exceeds the 2000 character limit.');
     }
 }

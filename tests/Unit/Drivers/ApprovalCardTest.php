@@ -62,12 +62,31 @@ it('shows every argument of a tool that carries a fallback', function (): void {
         ->toBe("Tool: SendCard\ntitle: Deploy\nfallback: Deploy to prod is ready\nelements: [{\"type\":\"text\",\"text\":\"Ship to prod\"}]");
 });
 
-it('caps a tool at twenty five fields', function (): void {
+it('spreads a tool with many arguments over several field groups', function (): void {
     $card = new CardRenderingDriver([])->render(new Approval('secret', [
         new ApprovalTool('call-1', 'bulk', array_map(strval(...), range(1, 40))),
     ]));
 
-    expect($card->children()[0]->children())->toHaveCount(25);
+    [$first, $second] = $card->children();
+
+    expect($first)->toBeInstanceOf(Fields::class)
+        ->and($first->children())->toHaveCount(25)
+        ->and($second)->toBeInstanceOf(Fields::class)
+        ->and($second->children())->toHaveCount(16)
+        ->and($second->children()->last()->value())->toBe('40');
+});
+
+it('shows long argument values in full', function (): void {
+    $body = str_repeat('Sorry for the delay. ', 50);
+
+    $card = new CardRenderingDriver([])->render(new Approval('secret', [
+        new ApprovalTool('call-1', 'SendEmail', ['body' => $body, 'to' => array_fill(0, 30, 'customer@example.com')]),
+    ]));
+
+    [, $bodyField, $toField] = $card->children()[0]->children()->all();
+
+    expect($bodyField->value())->toBe($body)
+        ->and($toField->value())->toBe(json_encode(array_fill(0, 30, 'customer@example.com')));
 });
 
 it('titles the decision card from the decision map', function (): void {
