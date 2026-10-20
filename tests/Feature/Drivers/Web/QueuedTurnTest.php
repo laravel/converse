@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Queue\SyncQueue;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\DB;
@@ -77,6 +78,33 @@ it('continues the conversation on the worker for the next turn', function (): vo
 
     expect(DB::table('agent_conversations')->count())->toBe(1)
         ->and(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['first', 'Hello!', 'second', 'Again!']);
+});
+
+it('hands each turn on a shared worker its own sender as the participant without signing them in', function (): void {
+    PersistentMemoryAgent::fake(['Hello!', 'Hello!']);
+
+    $participants = [];
+
+    Converse::agent('assistant', function (Authenticatable $participant) use (&$participants): PersistentMemoryAgent {
+        $participants[] = $participant->getAuthIdentifier();
+
+        return new PersistentMemoryAgent;
+    })->connection('web');
+
+    postWebTurn(bot: 'assistant')->assertAccepted();
+
+    $this->actingAs(new GenericUser(['id' => 8]));
+
+    postWebTurn(bot: 'assistant', messageId: 'm2', threadId: 'thread-2')->assertAccepted();
+
+    app('auth')->forgetGuards();
+    $participants = [];
+
+    workQueuedWebTurns();
+
+    expect($participants)->toBe([7, 8])
+        ->and(Run::query()->where('status', RunStatus::Completed)->count())->toBe(2)
+        ->and(auth()->user())->toBeNull();
 });
 
 it('frees the thread when the worker gives up on the turn', function (): void {

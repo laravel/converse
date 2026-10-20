@@ -71,6 +71,26 @@ it('keeps the tools a web agent declares unless a declared tool does not registe
     expect(ToolAgent::$resolved)->toBe(['SendMessage', 'SendCard']);
 });
 
+it('hands the agent closure the sender as the participant when the turn runs in the request process', function (Closure $configure): void {
+    $configure();
+
+    $participants = [];
+
+    Converse::agent('assistant', function (object $participant) use (&$participants): PersistentMemoryAgent {
+        $participants[] = $participant;
+
+        return new PersistentMemoryAgent;
+    })->connection('web');
+
+    postWebTurn(bot: 'assistant')->assertAccepted();
+
+    expect(collect($participants)->map(fn (GenericUser $user): int => $user->getAuthIdentifier())->all())->toBe([7, 7])
+        ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
+})->with([
+    'sync queue connection' => fn (): mixed => config()->set('queue.default', 'sync'),
+    'queue disabled' => fn (): mixed => config()->set('converse.connections.web.queue', false),
+]);
+
 it('streams a web agent inside its thread context and run', function (): void {
     Converse::agent('support', ContextRecordingAgent::class)->connection('web');
 
@@ -432,7 +452,7 @@ it('hands approval decisions to the agent even when a handler takes direct messa
     $bot = Converse::agent('support', PersistentMemoryAgent::class)->handler(DirectMessageHandler::class)->connection('web');
     $user = new GenericUser(['id' => 7]);
     $driver = app(BotRegistrar::class)->webConnection('support');
-    $thread = $driver->thread($user, 'thread-1', 'support');
+    $thread = webThread();
     $input = AgentUserInteraction::chat(['threadId' => 'thread-1', 'runId' => 'run-1', 'messages' => [], 'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]]]);
 
     $turn = app(WebTurnFactory::class)->make($bot, $driver->event($bot, $thread, $input, $user), $thread, $input, $user, 'run-1');

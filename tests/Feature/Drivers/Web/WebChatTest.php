@@ -102,7 +102,7 @@ it('rejects a guest with a 401 rather than a redirect to login', function (array
 })->with([
     'json request' => [['Accept' => 'application/json'], ['web', 'auth']],
     'browser request' => [['Accept' => 'text/event-stream'], ['web', 'auth']],
-    'connection without auth middleware' => [[], ['web']],
+    'connection without a session' => [[], []],
 ]);
 
 it('leaves a request that already expects json alone', function (): void {
@@ -136,7 +136,7 @@ it('rejects a turn without a user message', function (): void {
 });
 
 it('registers a send route for every web connection ahead of the webhook', function (): void {
-    config()->set('converse.connections.admin', ['driver' => 'web', 'middleware' => ['web']]);
+    config()->set('converse.connections.admin', ['driver' => 'web', 'middleware' => ['web', 'auth']]);
 
     reregisterWebRoutes();
 
@@ -146,8 +146,8 @@ it('registers a send route for every web connection ahead of the webhook', funct
         ->and($match('/converse/support/admin'))->toBe(WebChatController::class)
         ->and($match('/converse/support/slack'))->toBe(WebhookController::class)
         ->and($match('/converse/support/webby'))->toBe(WebhookController::class)
-        ->and(Route::getRoutes()->getByName('converse.admin.send')->gatherMiddleware())->toBe([ExpectsJsonOrEventStream::class, 'web'])
-        ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([ExpectsJsonOrEventStream::class, 'web', 'auth']);
+        ->and(Route::getRoutes()->getByName('converse.admin.send')->gatherMiddleware())->toBe([ExpectsJsonOrEventStream::class, 'web', 'auth'])
+        ->and(Route::getRoutes()->getByName('converse.web.send')->gatherMiddleware())->toBe([ExpectsJsonOrEventStream::class, 'web']);
 });
 
 it("remembers the conversation on the signed in user's thread", function (): void {

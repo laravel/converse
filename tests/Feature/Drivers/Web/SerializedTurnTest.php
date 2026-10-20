@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -60,6 +61,20 @@ it('runs an agent message through a serializing queue', function (): void {
     workDatabaseQueue();
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Completed)
+        ->and(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['hi', 'Hello!']);
+});
+
+it('runs an agent message without a resolved user through a serializing queue', function (): void {
+    PersistentMemoryAgent::fake(['Hello!']);
+
+    Converse::resolveUsersUsing(fn (): null => null);
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web')->allowGuests();
+
+    postWebTurn('hi')->assertAccepted();
+    workDatabaseQueue();
+
+    expect(Run::query()->sole()->status)->toBe(RunStatus::Completed)
+        ->and(DB::table('agent_conversations')->sole()->participant_type)->toBe(AgentParticipant::class)
         ->and(DB::table('agent_conversation_messages')->pluck('content')->all())->toBe(['hi', 'Hello!']);
 });
 

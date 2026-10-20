@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Requests\Web\Concerns;
 
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Drivers\Web\WebDriver;
@@ -24,7 +23,7 @@ trait InteractsWithWebChat
 
         abort_unless($registered->hasConnection($this->connectionName()), 404);
 
-        return $this->user() instanceof Authenticatable;
+        return $this->owner() !== null;
     }
 
     public function bot(): Bot
@@ -42,9 +41,9 @@ trait InteractsWithWebChat
         return (string) $this->route('thread');
     }
 
-    public function participant(): Authenticatable
+    public function participant(): ?object
     {
-        return $this->user() ?? throw new ShouldNotHappenException('A web turn reached the controller without a user.');
+        return once(fn (): ?object => $this->container->make(BotRegistrar::class)->webUser($this, $this->driver()));
     }
 
     public function driver(): WebDriver
@@ -54,7 +53,14 @@ trait InteractsWithWebChat
 
     public function thread(): Thread
     {
-        return $this->driver()->thread($this->participant(), $this->threadId(), $this->bot()->name());
+        $owner = $this->owner() ?? throw new ShouldNotHappenException('A web turn reached the controller without an owner.');
+
+        return $this->driver()->thread($owner, $this->threadId(), $this->bot()->name());
+    }
+
+    protected function owner(): ?string
+    {
+        return $this->driver()->owner($this, $this->participant(), $this->bot());
     }
 
     protected function failedAuthorization(): never

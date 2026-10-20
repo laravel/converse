@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Concerns;
 
-use Illuminate\Support\Str;
+use Illuminate\Support\Collection;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Cards\Actions;
@@ -41,7 +41,7 @@ trait RendersApprovalCards
 
     protected function approvalCard(Approval $approval): Card
     {
-        $children = $approval->tools()->map(fn (ApprovalTool $tool): Fields => $this->approvalToolFields($tool))->all();
+        $children = $approval->tools()->flatMap(fn (ApprovalTool $tool): array => $this->approvalToolFields($tool))->all();
 
         $children[] = Actions::make(
             Button::make(Approval::APPROVE_ACTION)->withLabel('Approve')->withValue($approval->token())->primary(),
@@ -51,7 +51,10 @@ trait RendersApprovalCards
         return Card::make($approval->summary())->withChildren(...$children);
     }
 
-    protected function approvalToolFields(ApprovalTool $tool): Fields
+    /**
+     * @return array<int, Fields>
+     */
+    protected function approvalToolFields(ApprovalTool $tool): array
     {
         $fields = [Field::make('Tool', $tool->name())];
 
@@ -63,7 +66,7 @@ trait RendersApprovalCards
             $fields[] = Field::make((string) $name, $this->approvalArgument($value));
         }
 
-        return Fields::make(...array_slice($fields, 0, Fields::MAX_FIELDS));
+        return collect($fields)->chunk(Fields::MAX_FIELDS)->map(fn (Collection $chunk): Fields => Fields::make(...$chunk))->values()->all();
     }
 
     protected function approvalArgument(mixed $value): string
@@ -76,6 +79,6 @@ trait RendersApprovalCards
             default => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };
 
-        return $value === '' ? '—' : Str::limit($value, 300);
+        return $value === '' ? '—' : $value;
     }
 }

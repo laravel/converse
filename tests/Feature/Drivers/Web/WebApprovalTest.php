@@ -14,6 +14,7 @@ use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
+use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
@@ -90,6 +91,44 @@ it('resumes the paused turn with the decision', function (): void {
 
     expect(json_encode(threadEventPayloads()))->toContain('Deployment deleted.')
         ->and(Run::query()->count())->toBe(2);
+});
+
+it('hands the agent closure the sender as the participant when a decision resumes the turn', function (): void {
+    $participants = [];
+
+    Converse::agent('assistant', function (object $participant) use (&$participants): WebApprovalAgent {
+        $participants[] = $participant;
+
+        return new WebApprovalAgent;
+    })->connection('web');
+
+    pausedOn(['tool-1']);
+    postWebTurn('delete it', 'assistant')->assertAccepted();
+
+    $beforeDecision = count($participants);
+
+    decide('tool-1', bot: 'assistant')->assertAccepted();
+
+    expect(count($participants))->toBeGreaterThan($beforeDecision)
+        ->and(collect($participants)->map(fn (GenericUser $user): int => $user->getAuthIdentifier())->unique()->all())->toBe([7])
+        ->and(json_encode(threadEventPayloads()))->toContain('Deployment deleted.');
+});
+
+it("resumes a visitor's paused turn", function (): void {
+    $this->app['auth']->forgetGuards();
+
+    config()->set('converse.connections.web.middleware', ['web']);
+    config()->set('converse.connections.web.guests', true);
+
+    reregisterWebRoutes();
+
+    pausedOn(['tool-1']);
+    postWebTurn('delete it')->assertAccepted();
+
+    decide('tool-1')->assertAccepted();
+
+    expect(json_encode(threadEventPayloads()))->toContain('Deployment deleted.')
+        ->and(DB::table('agent_conversations')->sole()->participant_type)->toBe(AgentParticipant::class);
 });
 
 it('refuses a decision the conversation is not paused on', function (array $pending, string $interruptId): void {

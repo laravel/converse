@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Web;
 
-use Illuminate\Contracts\Auth\Authenticatable;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
@@ -38,7 +37,7 @@ class WebTurnFactory
         Message|Command $event,
         Thread $thread,
         Chat $input,
-        Authenticatable $participant,
+        ?object $participant,
         string $runId,
         ?string $conversationId = null,
         ?string $userMessageId = null,
@@ -56,11 +55,11 @@ class WebTurnFactory
         }
 
         return new AgentTurn(
-            agent: $this->agent($bot, $event, $thread),
+            agent: $this->agent($bot, $event, $thread, $participant),
             input: $input,
             thread: $thread,
             runId: $runId,
-            participant: $participant,
+            participant: $participant ?? $this->conversations->agentParticipant($thread),
             writers: $this->writers,
             context: $this->context,
             conversationId: $conversationId,
@@ -109,9 +108,9 @@ class WebTurnFactory
     /**
      * @return Agent&RemembersConversations
      */
-    protected function agent(AgentBot $bot, Message|Command $event, Thread $thread): Agent
+    protected function agent(AgentBot $bot, Message|Command $event, Thread $thread, ?object $participant): Agent
     {
-        $agent = $this->agents->resolve($bot, $event, $thread);
+        $agent = $this->agents->resolve($bot, $event, $thread, $participant);
 
         AgentResolver::assertRemembersOnWeb($bot->name(), $agent);
 

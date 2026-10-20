@@ -92,7 +92,7 @@ Without Inertia, the props are `Arrayable` and `JsonSerializable`, so a Blade vi
 
 An agent bound to a web connection must use Laravel AI's `RemembersConversations` trait, since the browser transcript is read back from the agent's stored conversation. Converse throws an `InvalidBotException` on the first web turn when the agent does not remember its conversations.
 
-A handler bot on a web connection sees the signed in user as `$message->user()`, built from the auth identifier and the user's `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
+A handler bot on a web connection sees the [resolved user](#resolving-users) as `$message->user()`, built from its auth identifier, or its key when it is not authenticatable, and its `name` attribute. You may hand your handlers something else by adding a `toConverseUser` method to your user model:
 
 ```php
 use Laravel\Converse\User as ConverseUser;
@@ -102,6 +102,18 @@ public function toConverseUser(): ConverseUser
     return new ConverseUser(id: (string) $this->getKey(), name: $this->name, username: $this->email);
 }
 ```
+
+To build each user their own agent, such as one whose tools depend on the user's role, resolve the agent with a closure that accepts `$participant`. On a web connection, the closure receives the user the chat belongs to, by default the signed in user who sent the turn. You may pass that user to the agent and its tools. Converse passes the user by name, so the parameter must be named `$participant`:
+
+```php
+use App\Ai\Agents\Assistant;
+use App\Models\User;
+
+Converse::agent('assistant', fn (User $participant) => new Assistant($participant))
+    ->connection('web');
+```
+
+Converse does not sign anyone in while a turn runs, so `auth()->user()` returns `null` on a queue worker. Pass the user to the agent and its tools instead. The `$participant` argument is `null` when a turn has no user, such as a guest's turn or one on Slack and Telegram. Type it `?User` unless every turn the bot answers has a user.
 
 ## Configuration
 
@@ -303,7 +315,9 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 ```php
 'web' => [
     'driver' => 'web',
-    'middleware' => ['web', 'auth'],
+    'middleware' => ['web'],
+    'guard' => env('CONVERSE_WEB_GUARD'),
+    'guests' => env('CONVERSE_WEB_GUESTS', false),
     'queue' => env('CONVERSE_WEB_QUEUE', true),
     'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
     'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
@@ -314,7 +328,58 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 ],
 ```
 
-Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list, which should authenticate the user the conversation belongs to. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list. Converse refuses any request without a [resolved user](#resolving-users) unless the connection allows guests, so the connection needs only the `web` middleware, which starts the session. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+
+#### Resolving Users
+
+By default, a web chat belongs to the signed in user, who is stored as the participant of the agent's conversation. Converse reads that user from your default guard. To use another guard, such as the one for an admin panel, set the connection's `guard` option:
+
+```php
+'guard' => 'admin',
+```
+
+The page that renders `Converse::chat` and the chat's requests then read the user from that guard. Put the page behind the same guard, such as with the `auth:admin` middleware.
+
+You may resolve a different model, such as a team member, using the `resolveUsersUsing` method, which receives the request and the name of the web connection, typically in the `boot` method of your application's `AppServiceProvider`:
+
+```php
+use App\Models\TeamMember;
+use Illuminate\Http\Request;
+use Laravel\Converse\Facades\Converse;
+
+Converse::resolveUsersUsing(function (Request $request, string $connection): ?TeamMember {
+    return $request->user()?->currentTeamMember;
+});
+```
+
+The resolver decides whose chat a request sees, so return only a user the request may chat as. A custom resolver replaces the `guard` option, so read the guard you need explicitly, such as `$request->user('admin')`.
+
+When no user is resolved, Converse refuses the chat: `Converse::chat` throws an `AuthenticationException`, and the chat's requests are answered with a `401` response. To let guests chat without signing in, set the connection's `guests` option to `true`. Rate limit its routes too, since a guest chat runs your agent for anyone who visits:
+
+```php
+'middleware' => ['web', 'throttle:30,1'],
+'guests' => true,
+```
+
+Guests are refused by any `auth` middleware before Converse sees them, so remove `auth` and `verified` from the connection's `middleware` and from the route of the page that renders `Converse::chat`.
+
+A guest's chat belongs to their session, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`.
+
+To allow guests per bot, call the `allowGuests` method. It takes precedence over the `guests` option of every web connection the bot is bound to:
+
+```php
+Converse::agent('sales', SalesAgent::class)
+    ->connection('web')
+    ->allowGuests();
+```
+
+You may pass `false` to refuse guests on a connection that allows them:
+
+```php
+Converse::agent('billing', BillingAgent::class)
+    ->connection('web')
+    ->allowGuests(false);
+```
 
 By default, Converse dispatches each turn to its [queue](#webhooks), so a queue worker must be running, such as `php artisan queue:work`. The queue connection's `retry_after` must exceed the `run_timeout`, or a slow turn would be picked up twice. Converse throws when it does not.
 
@@ -812,6 +877,8 @@ Converse::agent('support', fn (Message $message) => $message->isDirectMessage()
 )->connection('slack');
 ```
 
+On a web connection, the closure may also accept the user the chat belongs to, as described under [Web Chat](#web-chat).
+
 When the agent uses Laravel AI's `RemembersConversations` trait, each thread continues one agent conversation across turns. If a user sends a message while the agent is still answering, Converse stops the run and starts a new turn with every pending message.
 
 ### Overriding Agent Behavior
@@ -896,7 +963,7 @@ public function tools(): iterable
 > [!NOTE]
 > Tool approvals require an agent with `RemembersConversations`. Pending approvals expire after the `approval_ttl` in your configuration file.
 
-On platforms without buttons, a reply such as `yes`, `approve`, `no`, or `reject` from the requesting user decides the approval. Converse dispatches `ApprovalRequested` and `ApprovalResolved` events, so you may audit every decision:
+On platforms without buttons, a reply such as `yes`, `approve`, `no`, or `reject` from the requesting user decides the approval. The approval shows every argument in full. Converse does not run a tool whose request is too large for the platform to display, and says so in the thread instead. Converse dispatches `ApprovalRequested` and `ApprovalResolved` events, so you may audit every decision:
 
 ```php
 use Laravel\Converse\Events\ApprovalResolved;

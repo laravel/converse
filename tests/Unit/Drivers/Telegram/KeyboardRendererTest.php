@@ -126,6 +126,32 @@ it('rejects card text beyond the Telegram length limit', function (): void {
     KeyboardRenderer::render(Card::make()->withChildren(Text::make(str_repeat('a', 4097))));
 })->throws(InvalidCardException::class, 'between 1 and 4096 characters');
 
+it('renders a rich message beyond the plain text limit', function (): void {
+    $html = RichMessageRenderer::render(Card::make()->withChildren(Text::make(str_repeat('a', 5000))))['rich_message']['html'];
+
+    expect($html)->toBe('<p>'.str_repeat('a', 5000).'</p>');
+});
+
+it('rejects a rich message beyond the Telegram rich text limit', function (): void {
+    RichMessageRenderer::render(Card::make()->withChildren(Text::make(str_repeat('a', 32769))));
+})->throws(InvalidCardException::class, 'exceeds the 32768 character limit');
+
+it('rejects a rich message with more blocks than Telegram allows', function (): void {
+    RichMessageRenderer::render(Card::make('Approval required')->withChildren(...array_fill(0, 500, Divider::make())));
+})->throws(InvalidCardException::class, 'exceeds the 500 block limit');
+
+it('does not count table rows as rich message blocks', function (): void {
+    $table = Table::make()->withHeaders(['Order']);
+
+    foreach (range(1, 100) as $row) {
+        $table = $table->row(["DEMO-{$row}"]);
+    }
+
+    $html = RichMessageRenderer::render(Card::make('Orders')->withChildren(...array_fill(0, 5, $table), ...array_fill(0, 490, Divider::make())))['rich_message']['html'];
+
+    expect(substr_count($html, '<tr>'))->toBe(505);
+});
+
 it('rejects callback data beyond the Telegram byte limit', function (): void {
     KeyboardRenderer::render(Card::make('Priority')->withChildren(Actions::make(
         Select::make(str_repeat('p', 60))->option('High', 'high'),

@@ -25,6 +25,7 @@ use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\PlaceholderTokens;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 /**
  * @implements CardRendererContract<string>
@@ -32,6 +33,9 @@ use Laravel\Converse\Drivers\PlaceholderTokens;
  */
 class CardRenderer implements ActionRenderer, CardRendererContract
 {
+    /** @see https://github.com/orgs/community/discussions/27190 */
+    protected const int MAX_BYTES = 262144;
+
     public static function render(Card $card): string
     {
         $card->validate();
@@ -49,7 +53,13 @@ class CardRenderer implements ActionRenderer, CardRendererContract
             ->concat($card->children()->map(fn (CardElement $element): string => $element->renderWith($renderer)))
             ->filter(fn (string $block): bool => $block !== '');
 
-        return $blocks->isEmpty() ? static::escape($card->fallbackText()) : $blocks->implode("\n\n");
+        $body = $blocks->isEmpty() ? static::escape($card->fallbackText()) : $blocks->implode("\n\n");
+
+        if (strlen($body) > static::MAX_BYTES) {
+            throw new InvalidCardException('GitHub card exceeds the '.static::MAX_BYTES.' byte limit.');
+        }
+
+        return $body;
     }
 
     public function renderText(Text $text): string

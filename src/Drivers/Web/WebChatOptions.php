@@ -15,6 +15,8 @@ class WebChatOptions
      */
     public function __construct(
         protected array $middleware,
+        protected ?string $guard,
+        protected bool $guests,
         protected WebExecution $execution,
         protected int $runTimeoutSeconds,
         protected int $idleTimeoutSeconds,
@@ -30,7 +32,9 @@ class WebChatOptions
     public static function fromConfig(array $config): static
     {
         return new static(
-            middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web', 'auth']))),
+            middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web']))),
+            guard: is_string($config['guard'] ?? null) ? $config['guard'] : null,
+            guests: filter_var($config['guests'] ?? false, FILTER_VALIDATE_BOOL),
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
@@ -47,6 +51,16 @@ class WebChatOptions
     public function middleware(): array
     {
         return $this->middleware;
+    }
+
+    public function guard(): ?string
+    {
+        return $this->guard;
+    }
+
+    public function allowsGuests(): bool
+    {
+        return $this->guests;
     }
 
     public function runTimeoutSeconds(): int

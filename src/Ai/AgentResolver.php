@@ -31,12 +31,12 @@ class AgentResolver
         protected ThreadContext $context,
     ) {}
 
-    public function resolve(AgentBot $bot, Message|Command $event, Thread $thread): Agent
+    public function resolve(AgentBot $bot, Message|Command $event, Thread $thread, ?object $participant = null): Agent
     {
         $resolver = $bot->agentResolver();
 
         $agent = $this->context->for($thread, fn (): mixed => $resolver instanceof Closure
-            ? $this->container->call($resolver, ['message' => $event, 'thread' => $thread])
+            ? $this->container->call($resolver, ['message' => $event, 'thread' => $thread, 'participant' => $participant])
             : $this->container->make($resolver));
 
         if (! $agent instanceof Agent) {

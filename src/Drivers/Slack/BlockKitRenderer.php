@@ -37,11 +37,24 @@ use Laravel\Converse\Routing\CallbackRegistry;
  */
 class BlockKitRenderer implements ActionRenderer, CardRenderer
 {
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/section-block */
     protected const int FIELDS_PER_SECTION = 10;
+
+    /** @see https://docs.slack.dev/reference/block-kit/blocks */
+    protected const int MAX_BLOCKS = 50;
+
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/section-block */
+    protected const int MAX_FIELD_LENGTH = 2000;
+
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/table-block */
+    protected const int MAX_TABLE_LENGTH = 10000;
 
     public const string LINK_ACTION_PREFIX = 'link_';
 
     protected const string MENTION = '/<[@#][A-Z0-9]+(?:\|[^<>|]*)?>/';
+
+    /** @see https://github.github.com/gfm/#extended-email-autolink */
+    protected const string EMAIL = '/(?<![\w.+\-\/:@])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?<![-_])(?![\w-])/';
 
     /** @return array<string, mixed> */
     public static function render(Card $card): array
@@ -70,6 +83,10 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
         }
 
         $blocks = [...$blocks, ...new static()->blocks($card->children())];
+
+        if (count($blocks) > static::MAX_BLOCKS) {
+            throw new InvalidCardException('Slack card exceeds the '.static::MAX_BLOCKS.' block limit.');
+        }
 
         if ($blocks === [] && $card->fallbackText() === '') {
             throw new InvalidCardException('A Slack card must contain visible content or actions.');
@@ -115,19 +132,33 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             ->chunk(static::FIELDS_PER_SECTION)
             ->map(fn (Collection $chunk): array => [
                 'type' => 'section',
-                'fields' => $chunk->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value())])->values()->all(),
+                'fields' => $chunk->map(fn (Field $field): array => ['type' => 'mrkdwn', 'text' => static::field($field)])->values()->all(),
             ])
             ->values()
             ->all();
     }
 
+    protected static function field(Field $field): string
+    {
+        $text = '*'.static::mrkdwn($field->label())."*\n".static::mrkdwn($field->value());
+
+        if (Str::length($text) > static::MAX_FIELD_LENGTH) {
+            throw new InvalidCardException('Slack card field exceeds the '.static::MAX_FIELD_LENGTH.' character limit.');
+        }
+
+        return $text;
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function renderTable(Table $table): array
     {
-        $rows = $table->rows()
-            ->prepend($table->headers())
-            ->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))
-            ->all();
+        $cells = $table->rows()->prepend($table->headers());
+
+        if ($cells->flatten()->sum(fn (string $value): int => Str::length($value)) > static::MAX_TABLE_LENGTH) {
+            throw new InvalidCardException('Slack card table exceeds the '.static::MAX_TABLE_LENGTH.' character limit.');
+        }
+
+        $rows = $cells->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))->all();
 
         return [
             ...($table->caption() === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($table->caption()).'*']]]),
@@ -213,6 +244,29 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             [static::MENTION => fn (array $match): string => $match[0]],
             fn (string $text): string => strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']),
         );
+    }
+
+    /** @see https://docs.slack.dev/messaging/formatting-message-text */
+    public static function markdown(string $markdown): string
+    {
+        $verbatim = fn (array $match): string => $match[0];
+
+        return PlaceholderTokens::protect(
+            PlaceholderTokens::strip($markdown),
+            [
+                '/```.*?(?:```|$)/s' => $verbatim,
+                '/`[^`\n]*`/' => $verbatim,
+                '/\[[^\]]*\]\([^)]*\)/' => $verbatim,
+                '/<(?:mailto:)?([^<>|\s:\/@]+@[^<>|\s:\/@]+)>/' => fn (array $match): string => static::emailLink($match[1]),
+                '/<[^<>]*>/' => $verbatim,
+            ],
+            fn (string $text): string => preg_replace_callback(static::EMAIL, fn (array $match): string => static::emailLink($match[0]), $text) ?? $text,
+        );
+    }
+
+    protected static function emailLink(string $email): string
+    {
+        return "[{$email}](mailto:{$email})";
     }
 
     protected static function mrkdwn(string $text, bool $raw = false): string

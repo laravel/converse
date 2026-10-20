@@ -1,32 +1,41 @@
 # Laravel Converse
 
-This is `laravel/converse`, a Laravel 13 package for Slack, Telegram, and GitHub bots. It has optional `laravel/ai` agent support.
+This repository is `laravel/converse`, a first-party Laravel package for building chat bots on Slack, Telegram, GitHub, and the web, with Socialite-style extensible drivers and `laravel/ai` agent support. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
 
-## Architecture
+## Package Conventions
 
-- `ConverseServiceProvider` merges `config/converse.php`, loads application bot declarations from `routes/bot.php`, registers `GET|POST /converse/{bot}/{connection}`, and publishes both files under `converse-config` and `converse-bots`.
-- Webhooks verify and acknowledge before dispatching `HandleInboundEvent`; messages are deduplicated and serialized per bot and thread by `ConcurrencyManager`. Pending messages are collected into a turn opened through `ProcessPendingMessages`, which routes the newest message, passes the ones it superseded to the handler as `$message->skipped`, and steers agent runs by flagging the thread so `AgentRunner` throws `SteeredException` and the batch is re-routed. Before opening a turn, `ProcessPendingMessages` compares the thread's `arrival` marker against its `scheduled` marker and re-queues itself for `SETTLE_SECONDS` while a burst is still landing, bounded by `SETTLE_LIMIT`; this yields the worker so inbound events are not starved behind the turn. Do not move handler work into the HTTP request path.
-- Durable state — threads, the full message transcript, subscriptions, thread meta, and the agent-only `agent_conversation_id` and `pending_approvals` columns on the thread row — lives in the database through the `ConversationStore` contract and the `Laravel\Converse\Models` Eloquent models, with migrations the user publishes via the `converse-migrations` tag (the package never loads or runs them itself). The cache holds coordination and expiring values: locks, deduplication markers, scheduling flags, the steer flag, action callbacks, the Telegram listener offset, and the GitHub installation ids, installation access tokens, and app login.
-- Platform features are capability contracts under `src/Contracts/Drivers`; preserve capability checks rather than branching on platform names.
-- `laravel/ai` is optional for consumers despite being installed in development.
+- Use Laravel-native package APIs and the existing service provider shape before adding abstractions.
+- Package name is `laravel/converse`, namespace `Laravel\Converse`, config file `config/converse.php`, publish tags `converse-*`, env prefix per platform (`SLACK_*`, `TELEGRAM_*`, `GITHUB_*`, `CONVERSE_*`).
+- Every class under `Laravel\Converse` declares `declare(strict_types=1)` and carries native parameter, return, and property types. Type coverage is gated at 100%.
+- No class under `src/` declares a public property. State is always `protected` and reached through methods: plain noun readers (`$message->text()`), `is`/`has` prefixes for booleans (`$button->isOnce()`), and `with*` for fluent derivations whose name a reader already owns (`$card->withSubtitle('...')`). Values and builders are immutable: anything that reads as a setter (`with*`, `add`, `row`, `option`, `once`, `primary`) returns a new instance and leaves the receiver untouched, so a derivation must be assigned or chained to be seen. The bot registry is the exception — `Bot`, `Schedule`, and `ConverseFake` are registered instances configured in place. The only exceptions to the property rule are properties a framework reads by name — a queued job's `$timeout` and `AgentParticipant::$id`, which Laravel AI resolves a conversation participant through — plus whatever Laravel base classes and traits declare. Test fixtures under `tests/` and the workbench app are exempt; their public static spies stay as they are.
+- Nothing is `final` or `readonly` — not classes, methods, properties, or promoted constructor parameters — and `new self` is never used. Instantiate with `new static` so consumers can extend and override; PHPStan's `new.static` identifier is ignored in `phpstan.neon.dist`.
+- `self` never appears where `static` can: constant and method access (`static::PREFIX`, `static::escape(...)`), return types (`: static`, `: ?static`), `instanceof static`, and docblock types (`array<int, static>`). `self` remains only where `static` is illegal or the tooling rejects it — constant expressions such as parameter defaults, parameter and property types (`static` is return-only in PHP), calls to `private static` methods (Rector's `ConvertStaticToSelfRector`), and enums, which are implicitly final (Pint's `self_static_accessor`).
+- No unnecessary comments. Code is self-documenting; a comment states only a non-obvious constraint the code cannot show, and never spans more than one line. Docblocks carry type annotations (`@param`, `@return`, `@var`, `@method`) only — no prose descriptions. Laravel's cascading section banners in `config/` are the one exception.
+- Never call `env()` outside `config/`. Read configuration through `config('converse.*')` after `mergeConfigFrom`.
+- Durable state (threads, the full message transcript, subscriptions, thread meta, the agent-only `agent_conversation_id` and `pending_approvals` columns on the thread row, web runs and their events) lives in the database via migrations the user publishes with the `converse-migrations` tag; the package never loads or runs them itself. The cache holds coordination and expiring values: locks, dedupe markers, scheduling flags, the steer flag, action callbacks, the Telegram listener offset, and the GitHub installation ids, installation access tokens, and app login.
+- An agent conversation is linked to its Converse thread through `agent_conversation_id`. Webhook turns (start, continuation, approval resume) run as `AgentParticipant` keyed by the thread row id, so each stored conversation and message carries the thread as its participant; web turns run as the user `Converse::resolveUsersUsing` resolves (by default the signed-in user on the connection's `guard`), who owns the web thread, or as `AgentParticipant` when none is resolved and guests are allowed (the bot's `allowGuests()`, otherwise the connection's `guests` option), leaving the thread to the visitor's session.
+- Webhooks acknowledge fast; work happens in the queued `HandleInboundEvent` job, and web turns run in `RunWebTurn`. Nothing a webhook driver receives is discarded (the web driver answers a busy thread with a 409 the browser rejoins): a message arriving for a busy bot and thread is collected into the next turn, the newest message drives it, the rest reach the handler through `$message->others()` (or the whole turn via `$message->batch()`), and in-flight agent runs are steered.
+- Add only the files and dependencies needed for the behavior being implemented.
+- Keep tests focused on observable behavior through public APIs, service provider wiring, commands, routes, and published resources.
 
-## Constraints
+## Support Matrix
 
-- Support PHP `^8.4`, Laravel `^13.0`, and Testbench `^11.0`; the test matrix covers PHP 8.4/8.5 with `prefer-lowest` and `prefer-stable` dependencies.
-- Every class under `Laravel\Converse` must declare strict types. Type coverage is gated at 100%.
-- Do not mark classes `final`.
-- Never call `env()` outside `config/`; package code reads `config('converse.*')` after configuration is merged.
-- Keep code self-documenting. Comments state only non-obvious constraints and stay one line; docblocks contain type annotations only. Laravel's cascading banners in `config/` are the exception.
-- Test observable behavior through public APIs, provider wiring, commands, routes, and published resources.
+PHP `^8.4`, Laravel `^13.0`, Testbench `^11.0`. CI additionally runs PHP 8.5 and both `prefer-lowest` and `prefer-stable` dependency lanes.
 
-## Verification
+## Quick Commands
 
-- Full validation is `composer test`; it runs `test:lint`, `test:types`, `test:type-coverage`, then `test:unit` in that order.
-- Run one file with `vendor/bin/pest tests/Feature/WebhookTest.php`; filter while iterating with `composer test:unit -- --filter Webhook`.
-- Fix code style with `composer lint` (Rector then Pint); check it without changes using `composer test:lint`.
-- The Pest suite randomizes execution and fails on warnings, risky tests, or unexpected output.
-- Build the Testbench workbench with `composer build`; `composer serve` builds it first. The demo bot is registered in `workbench/routes/bot.php` and receives platform webhooks through a tunnel.
+- Full validation: `composer test`
+- Lint check: `composer test:lint` (fix with `composer lint`)
+- Static analysis: `composer test:types`
+- Type coverage: `composer test:type-coverage`
+- Pest tests: `composer test:unit`
+- Workbench build: `composer build`
+- Workbench server: `composer serve` (the demo bot is registered in `workbench/routes/bot.php`; expose it through a tunnel to receive Telegram webhooks)
+- JS packages (`packages/converse`, `packages/vue`, `packages/react`, a pnpm workspace): `pnpm test`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm format`. The toolchain is oxlint and oxfmt, never ESLint or Prettier.
 
-## API Inspiration
+## Local Skills
 
-- When exploring a feature or API idea, first compare the [Chat SDK docs](https://chat-sdk.dev/docs) and [source](https://github.com/vercel/chat) with the [Channels SDK docs](https://docs.copilotkit.ai/channels) and [source](https://github.com/CopilotKit/channels-sdk). Use them as inspiration for normalized events, threads, adapters, capabilities, cards, streaming, state, and agent integration; adapt ideas to Laravel conventions and this package's existing API rather than copying their TypeScript runtime architecture.
+- `package-testing`: writing or changing tests with Pest 5 and Orchestra Testbench.
+
+
+MOST IMPORTANT THING - no need of unnecessary comments. Write self-documenting code; comment only to state a non-obvious constraint the code can't show. Never multi-linet. Docblocks carry type annotations (`@return`, `@param`, `@var`) only,

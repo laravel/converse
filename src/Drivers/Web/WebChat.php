@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Contracts\Auth\Factory as Auth;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\ProvidesInertiaProperty;
 use Laravel\Converse\AgentBot;
@@ -24,16 +23,16 @@ class WebChat
         protected RunStore $runs,
         protected WebThreadSnapshot $snapshots,
         protected WebTranscript $transcript,
-        protected Auth $auth,
+        protected Request $request,
     ) {}
 
     public function for(Bot $bot, bool $new = false, ?string $connection = null): ChatProps
     {
-        $user = $this->auth->guard()->user() ?? throw new AuthenticationException;
-
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        $thread = $driver->thread($user, $this->threadId($bot, $driver, $user, $new), $bot->name());
+        $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
+
+        $thread = $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name());
 
         if (! $this->rendersWithInertia()) {
             return new ChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
@@ -47,18 +46,18 @@ class WebChat
         return interface_exists(ProvidesInertiaProperty::class);
     }
 
-    protected function threadId(Bot $bot, WebDriver $driver, Authenticatable $user, bool $new): string
+    protected function threadId(Bot $bot, WebDriver $driver, string $owner, bool $new): string
     {
         if ($new) {
             return (string) Str::uuid7();
         }
 
-        return $this->currentThreadId($bot, $driver, $user) ?? (string) Str::uuid7();
+        return $this->currentThreadId($bot, $driver, $owner) ?? (string) Str::uuid7();
     }
 
-    protected function currentThreadId(Bot $bot, WebDriver $driver, Authenticatable $user): ?string
+    protected function currentThreadId(Bot $bot, WebDriver $driver, string $owner): ?string
     {
-        $channel = $driver->thread($user, null, $bot->name());
+        $channel = $driver->thread($owner, null, $bot->name());
 
         if (! $bot instanceof AgentBot) {
             return $this->currentHandlerThreadId($channel);

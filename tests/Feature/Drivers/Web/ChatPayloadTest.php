@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Http\Request;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\BotEvents\Message;
@@ -112,11 +113,31 @@ it('uses the named web connection', function (): void {
     expect(Converse::chat('support', connection: 'admin')->toArray()['endpoint'])->toBe('/converse/support/admin');
 });
 
-it('requires a signed in user', function (): void {
+it('requires a signed in user unless guests are allowed', function (): void {
     $this->app['auth']->forgetGuards();
+    $this->app['request']->setLaravelSession($this->app['session.store']);
 
     Converse::chat('support')->toArray();
 })->throws(AuthenticationException::class);
+
+it('hands a guest a session chat when the connection allows guests', function (): void {
+    config()->set('converse.connections.web.guests', true);
+
+    $this->app['auth']->forgetGuards();
+    $this->app['request']->setLaravelSession($this->app['session.store']);
+
+    expect(Converse::chat('support')->toArray()['threadId'])->toMatch('/^[0-9a-f-]{36}$/');
+});
+
+it('hands a signed in user the resolver leaves unresolved a session chat when guests are allowed', function (): void {
+    config()->set('converse.connections.web.guests', true);
+
+    Converse::resolveUsersUsing(fn (Request $request): null => null);
+
+    $this->app['request']->setLaravelSession($this->app['session.store']);
+
+    expect(Converse::chat('support')->toArray()['threadId'])->toMatch('/^[0-9a-f-]{36}$/');
+});
 
 it('requires the bot to have a web connection', function (): void {
     Converse::agent('slack-only', PersistentMemoryAgent::class)->connection('slack');

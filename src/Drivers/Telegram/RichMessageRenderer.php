@@ -11,13 +11,30 @@ use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
+use Laravel\Converse\Exceptions\InvalidCardException;
 
 class RichMessageRenderer extends KeyboardRenderer
 {
+    /** @see https://core.telegram.org/bots/api#rich-message-limits */
+    protected const int MAX_LENGTH = 32768;
+
+    /** @see https://core.telegram.org/bots/api#rich-message-limits */
+    protected const int MAX_BLOCKS = 500;
+
     /** @return array<string, mixed> */
     protected function payload(Card $card): array
     {
-        return ['rich_message' => ['html' => $this->html($card)], ...$this->keyboard()];
+        $html = $this->html($card);
+
+        if (static::length($html) > static::MAX_LENGTH) {
+            throw new InvalidCardException('Telegram card text exceeds the '.static::MAX_LENGTH.' character limit.');
+        }
+
+        if (preg_match_all('/<(?:p|pre|h1|footer|hr|figure|table)\b/', $html) > static::MAX_BLOCKS) {
+            throw new InvalidCardException('Telegram card exceeds the '.static::MAX_BLOCKS.' block limit.');
+        }
+
+        return ['rich_message' => ['html' => $html], ...$this->keyboard()];
     }
 
     protected function separator(): string

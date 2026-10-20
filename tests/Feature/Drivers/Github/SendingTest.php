@@ -8,6 +8,7 @@ use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
@@ -155,6 +156,26 @@ it('reports rejected GitHub API calls', function (): void {
 
     expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
         ->toThrow(DriverRequestException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] failed with status [404] and error [Not Found].');
+});
+
+it('reports a comment GitHub rejects as too long as an invalid card', function (): void {
+    githubFake(['api.github.com/*' => Http::response([
+        'message' => 'Validation Failed',
+        'errors' => [['resource' => 'IssueComment', 'code' => 'unprocessable', 'field' => 'data', 'message' => 'Body is too long (maximum is 65536 characters)']],
+    ], 422)]);
+
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), Card::make('Approval required')))
+        ->toThrow(InvalidCardException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] rejected the message as too long.');
+});
+
+it('reports other GitHub validation errors as rejected calls', function (): void {
+    githubFake(['api.github.com/*' => Http::response([
+        'message' => 'Validation Failed',
+        'errors' => [['resource' => 'IssueComment', 'code' => 'missing_field', 'field' => 'body']],
+    ], 422)]);
+
+    expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), 'Hello'))
+        ->toThrow(DriverRequestException::class, 'failed with status [422]');
 });
 
 it('posts plain text literally and markdown as written', function (): void {

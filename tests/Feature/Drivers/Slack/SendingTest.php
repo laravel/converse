@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Converse\Approval;
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\DriverException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -66,6 +69,33 @@ it('posts cards as Block Kit with a fallback text', function (): void {
 
     Http::assertSent(fn ($request): bool => isset($request['blocks']) && $request['text'] === 'Hi');
 });
+
+it('posts approval cards without link previews', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.3'])]);
+
+    $this->driver->requestApproval(new Thread('slack', 'C123', '1700.0'), new Approval('token', [
+        new ApprovalTool('call-1', 'SendCard', ['url' => 'https://laravel.com']),
+    ]));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'chat.postMessage')
+        && $request['unfurl_links'] === false
+        && $request['unfurl_media'] === false
+        && $request['thread_ts'] === '1700.0');
+});
+
+it('leaves link previews to Slack for other messages', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.4'])]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), 'See https://laravel.com');
+
+    Http::assertSent(fn ($request): bool => ! isset($request['unfurl_links']) && ! isset($request['unfurl_media']));
+});
+
+it('reports a card Slack rejects as too long as an invalid card', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'msg_blocks_too_long'])]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), Card::make('Approval required'));
+})->throws(InvalidCardException::class, 'rejected the message as too long');
 
 it('does not let raw Slack cards override transport routing', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);
@@ -168,6 +198,36 @@ it('keeps user mentions in plain text messages while escaping markup', function 
     $this->driver->sendMessage(new Thread('slack', 'C123', '1700.0'), 'Reviewed by <@U123> <!here>');
 
     Http::assertSent(fn ($request): bool => $request['text'] === 'Reviewed by <@U123> &lt;!here&gt;');
+});
+
+it('labels email addresses in Markdown so Slack does not show the mailto link', function (string $markdown, string $expected): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), Markdown::make($markdown));
+
+    Http::assertSent(fn ($request): bool => $request['markdown_text'] === $expected);
+})->with([
+    'bare' => ['Mail alice@example.com.', 'Mail [alice@example.com](mailto:alice@example.com).'],
+    'bold' => ['Mail **alice@example.com**', 'Mail **[alice@example.com](mailto:alice@example.com)**'],
+    'trailing dash' => ['Mail bob@example.co- today', 'Mail bob@example.co- today'],
+    'autolink' => ['Mail <alice@example.com>', 'Mail [alice@example.com](mailto:alice@example.com)'],
+    'labelled link' => ['[Alice](mailto:alice@example.com)', '[Alice](mailto:alice@example.com)'],
+    'inline code' => ['Run `git config user.email alice@example.com`', 'Run `git config user.email alice@example.com`'],
+    'fenced code' => ["```\nalice@example.com\n```", "```\nalice@example.com\n```"],
+    'url with credentials' => ['https://alice@example.com/repo', 'https://alice@example.com/repo'],
+    'slack url link with credentials' => ['<https://alice@example.com/repo>', '<https://alice@example.com/repo>'],
+    'mention' => ['Thanks <@U123>', 'Thanks <@U123>'],
+    'labelled slack link' => ['Contact **<mailto:support@example.com|support@example.com>**', 'Contact **<mailto:support@example.com|support@example.com>**'],
+    'unlabelled slack mailto link' => ['Contact <mailto:ops@example.com>', 'Contact [ops@example.com](mailto:ops@example.com)'],
+    'slack url link' => ['See <https://laravel.com|the docs> or <https://laravel.com>', 'See <https://laravel.com|the docs> or <https://laravel.com>'],
+]);
+
+it('labels email addresses when editing a message into Markdown', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $this->driver->editMessage(new Thread('slack', 'C123', '1700.0'), '1700.1', Markdown::make('Sent to **bob@example.com**'));
+
+    Http::assertSent(fn ($request): bool => $request['blocks'] === [['type' => 'markdown', 'text' => 'Sent to **[bob@example.com](mailto:bob@example.com)**']]);
 });
 
 it('replaces existing blocks when editing a message into Markdown', function (): void {

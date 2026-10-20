@@ -13,7 +13,8 @@ return [
     |
     | Web connections serve a chat in your own pages instead. Each one gets a
     | route at "/converse/{bot}/{connection}", wrapped in the middleware you
-    | list, which should authenticate the user the conversation belongs to.
+    | list, and reads the signed in user from its "guard", or from your
+    | default guard when "guard" is null. Set "guests" to let visitors chat.
     |
     | While a run is live, its stream pings every "stream_heartbeat" seconds,
     | so a closed tab frees its worker quickly. Set it to zero to stop it.
@@ -48,7 +49,9 @@ return [
 
         'web' => [
             'driver' => 'web',
-            'middleware' => ['web', 'auth'],
+            'middleware' => ['web'],
+            'guard' => env('CONVERSE_WEB_GUARD'),
+            'guests' => env('CONVERSE_WEB_GUESTS', false),
             'queue' => env('CONVERSE_WEB_QUEUE', true),
             'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
             'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),

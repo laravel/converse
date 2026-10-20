@@ -14,6 +14,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
+use Laravel\Converse\Approval;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Command;
@@ -48,6 +49,7 @@ use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\DriverException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -497,9 +499,23 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
 
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
+        return $this->postMessage($thread, $content);
+    }
+
+    /** @see https://docs.slack.dev/messaging/unfurling-links-in-messages */
+    public function requestApproval(Thread $thread, Approval $approval): SentMessage
+    {
+        return $this->postMessage($thread, $this->approvalCard($approval), ['unfurl_links' => false, 'unfurl_media' => false]);
+    }
+
+    /**
+     * @param  array<string, bool>  $options
+     */
+    protected function postMessage(Thread $thread, Card|Markdown|string $content, array $options = []): SentMessage
+    {
         $result = $this->api('chat.postMessage', array_replace($this->payload($thread, $content), Arr::whereNotNull([
             'thread_ts' => $thread->id(),
-        ])));
+        ]), $options));
 
         return new SentMessage($thread, (string) ($result['ts'] ?? ''), $result);
     }
@@ -534,7 +550,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
             $payload = [
                 'channel' => $payload['channel'],
                 'text' => BlockKitRenderer::escape($content->content()),
-                'blocks' => [['type' => 'markdown', 'text' => $content->content()]],
+                'blocks' => [['type' => 'markdown', 'text' => BlockKitRenderer::markdown($content->content())]],
             ];
         }
 
@@ -827,7 +843,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
     {
         $payload = match (true) {
             $content instanceof Card => $this->forThread($thread, fn (): array => BlockKitRenderer::render($content)),
-            $content instanceof Markdown => ['markdown_text' => $content->content()],
+            $content instanceof Markdown => ['markdown_text' => BlockKitRenderer::markdown($content->content())],
             default => ['text' => BlockKitRenderer::escape($content)],
         };
         unset($payload['channel'], $payload['thread_ts'], $payload['user'], $payload['ts']);
@@ -872,6 +888,10 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
             ->throw()
             ->json();
 
+        if (is_array($response) && static::isTooLong($response)) {
+            throw new InvalidCardException("Slack API call [{$method}] rejected the message as too long.");
+        }
+
         if (! is_array($response) || ($response['ok'] ?? false) !== true) {
             throw new DriverException(sprintf(
                 'Slack API call [%s] failed with error [%s].',
@@ -881,5 +901,15 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         }
 
         return $response;
+    }
+
+    /**
+     * @param  array<mixed>  $response
+     *
+     * @see https://docs.slack.dev/reference/methods/chat.postMessage
+     */
+    protected static function isTooLong(array $response): bool
+    {
+        return ($response['error'] ?? null) === 'msg_blocks_too_long';
     }
 }
