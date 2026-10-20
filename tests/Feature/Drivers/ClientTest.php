@@ -71,3 +71,9 @@ it('throws when the connection has no client', function (): void {
 
     $thread->client();
 })->throws(UnsupportedCapabilityException::class);
+
+it('throws when the fake connection has no client', function (): void {
+    Converse::fake();
+
+    Converse::client('slack');
+})->throws(UnsupportedCapabilityException::class, 'The [fake] connection does not provide a platform API client.');
