@@ -112,7 +112,7 @@ Converse::agent('assistant', fn (User $participant) => new Assistant($participan
     ->connection('web');
 ```
 
-Converse does not sign anyone in while a turn runs, so `auth()->user()` returns `null` on a queue worker. Pass the user to the agent and its tools instead. The `$participant` argument is `null` when a turn has no user, such as on Slack and Telegram. Type it `?User` unless every turn the bot answers has a user.
+Converse does not sign anyone in while a turn runs, so `auth()->user()` returns `null` on a queue worker. Pass the user to the agent and its tools instead. The `$participant` argument is `null` when a turn has no user, such as a guest's turn or one on Slack and Telegram. Type it `?User` unless every turn the bot answers has a user.
 
 ## Configuration
 
