@@ -31,7 +31,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
 {
     public const string ID_PATTERN = '[A-Za-z0-9_-]{1,64}';
 
-    public const string SESSION_KEY = 'converse.session';
+    protected const string SESSION_KEY = 'converse.session';
 
     /**
      * @internal
@@ -128,8 +128,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         return 'session:'.$this->visitorId($request->session());
     }
 
-    /** @internal */
-    public function allowsGuests(Bot $bot): bool
+    protected function allowsGuests(Bot $bot): bool
     {
         return $bot->allowsWebGuests() ?? $this->options()->allowsGuests();
     }

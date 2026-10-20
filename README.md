@@ -327,7 +327,7 @@ A `web` connection serves a chat in your own pages instead of a chat platform. T
 ],
 ```
 
-Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list. Converse refuses any request without a [resolved user](#resolving-users), so the connection needs only the `web` middleware, which starts the session. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
+Each bot bound to the connection receives routes under `/converse/{bot}/{connection}`, wrapped in the `middleware` you list. Converse refuses any request without a [resolved user](#resolving-users) unless the connection allows guests, so the connection needs only the `web` middleware, which starts the session. Your bot [middleware](#middleware) runs for web turns too, so a middleware that drops the event keeps it from reaching the bot.
 
 #### Resolving Users
 
@@ -359,6 +359,8 @@ When no user is resolved, Converse refuses the chat: `Converse::chat` throws an 
 'middleware' => ['web', 'throttle:30,1'],
 'guests' => true,
 ```
+
+Guests are refused by any `auth` middleware before Converse sees them, so remove `auth` and `verified` from the connection's `middleware` and from the route of the page that renders `Converse::chat`.
 
 A guest's chat belongs to their session, and the agent's conversation belongs to the thread, just as it does on Slack and Telegram. Handlers then see an anonymous `$message->user()`.
 

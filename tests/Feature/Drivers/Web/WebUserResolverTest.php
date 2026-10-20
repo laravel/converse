@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Converse\Ai\AgentParticipant;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
-use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Thread as ThreadModel;
 use Laravel\Converse\SentMessage;
@@ -83,7 +82,7 @@ it('lets a bot allow guests on a connection that does not', function (): void {
 
     postWebTurn()->assertAccepted();
 
-    expect(ThreadModel::query()->sole()->channel)->toBe('session:'.session(WebDriver::SESSION_KEY));
+    expect(ThreadModel::query()->sole()->channel)->toBe('session:'.session('converse.session'));
 });
 
 it('lets a bot refuse guests on a connection that allows them', function (): void {
@@ -127,6 +126,35 @@ it("defaults to the user the application's auth resolver returns", function (): 
         ->and(Converse::chat('support')->toArray()['threadId'])->toBe('thread-1');
 });
 
+it('accepts a signed in user on a connection that keeps the auth middleware', function (): void {
+    config()->set('converse.connections.web.middleware', ['web', 'auth']);
+    config()->set('converse.connections.web.guests', false);
+
+    reregisterWebRoutes();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->actingAs(new GenericUser(['id' => 7]));
+
+    postWebTurn()->assertAccepted();
+
+    expect(ThreadModel::query()->sole()->channel)->toBe(GenericUser::class.':7');
+});
+
+it('prefers the resolver over the connection guard', function (): void {
+    config()->set('auth.guards.admin', ['driver' => 'session', 'provider' => 'users']);
+    config()->set('converse.connections.web.guard', 'admin');
+
+    Converse::resolveUsersUsing(fn (Request $request): GenericUser => new GenericUser(['id' => 9]));
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->app['auth']->guard('admin')->setUser(new GenericUser(['id' => 42]));
+
+    postWebTurn()->assertAccepted();
+
+    expect(ThreadModel::query()->sole()->channel)->toBe(GenericUser::class.':9');
+});
+
 it('runs a turn without a resolved user as the thread', function (): void {
     Converse::resolveUsersUsing(fn (Request $request): null => null);
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
@@ -138,7 +166,7 @@ it('runs a turn without a resolved user as the thread', function (): void {
     $thread = ThreadModel::query()->sole();
     $conversation = DB::table('agent_conversations')->sole();
 
-    expect($thread->channel)->toBe('session:'.session(WebDriver::SESSION_KEY))
+    expect($thread->channel)->toBe('session:'.session('converse.session'))
         ->and($conversation->participant_type)->toBe(AgentParticipant::class)
         ->and($conversation->participant_id)->toBe($thread->getKey());
 
@@ -161,7 +189,7 @@ it('keeps two visitors on the same thread id apart', function (): void {
 
     postWebTurn('secret')->assertAccepted();
 
-    session()->forget(WebDriver::SESSION_KEY);
+    session()->forget('converse.session');
 
     postWebTurn('show me', messageId: 'm2')->assertAccepted();
 
@@ -264,15 +292,15 @@ it('hands the resolver the name of each web connection', function (): void {
 it('streams a thread only to the visitor who owns it', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->withSession([WebDriver::SESSION_KEY => 'visitor-a']);
+    $this->withSession(['converse.session' => 'visitor-a']);
 
     postWebTurn('secret')->assertAccepted();
 
-    $this->withSession([WebDriver::SESSION_KEY => 'visitor-b']);
+    $this->withSession(['converse.session' => 'visitor-b']);
 
     $theirs = $this->get('/converse/support/web/thread-1/stream?offset=0&follow=0')->streamedContent();
 
-    $this->withSession([WebDriver::SESSION_KEY => 'visitor-a']);
+    $this->withSession(['converse.session' => 'visitor-a']);
 
     $own = $this->get('/converse/support/web/thread-1/stream?offset=0&follow=0')->streamedContent();
 
@@ -285,11 +313,11 @@ it('cancels a run only for the visitor who owns it', function (): void {
 
     app(RunStore::class)->claim(new Thread('web', 'session:visitor-a', 'thread-1', directMessage: true, bot: 'support'), 'run-1', 630);
 
-    $this->withSession([WebDriver::SESSION_KEY => 'visitor-b']);
+    $this->withSession(['converse.session' => 'visitor-b']);
 
     $this->postJson('/converse/support/web/thread-1/runs/run-1/cancel')->assertOk()->assertExactJson(['status' => 'no_active_run']);
 
-    $this->withSession([WebDriver::SESSION_KEY => 'visitor-a']);
+    $this->withSession(['converse.session' => 'visitor-a']);
 
     $this->postJson('/converse/support/web/thread-1/runs/run-1/cancel')->assertStatus(202);
 });

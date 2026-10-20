@@ -113,17 +113,12 @@ it('uses the named web connection', function (): void {
     expect(Converse::chat('support', connection: 'admin')->toArray()['endpoint'])->toBe('/converse/support/admin');
 });
 
-it('requires a signed in user unless guests are allowed', function (array $middleware): void {
-    config()->set('converse.connections.web.middleware', $middleware);
-
+it('requires a signed in user unless guests are allowed', function (): void {
     $this->app['auth']->forgetGuards();
     $this->app['request']->setLaravelSession($this->app['session.store']);
 
     Converse::chat('support')->toArray();
-})->with([
-    'connection with auth middleware' => [['web', 'auth']],
-    'connection without auth middleware' => [['web']],
-])->throws(AuthenticationException::class);
+})->throws(AuthenticationException::class);
 
 it('hands a guest a session chat when the connection allows guests', function (): void {
     config()->set('converse.connections.web.guests', true);

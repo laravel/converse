@@ -36,14 +36,17 @@ it('never reads a followed thread again without pausing', function (array $confi
     'negative' => [['stream_interval' => -5], 1],
 ]);
 
-it('allows guests only when the option is true', function (array $config, bool $allowed): void {
+it('allows guests only when the option is truthy', function (array $config, bool $allowed): void {
     expect(WebChatOptions::fromConfig($config)->allowsGuests())->toBe($allowed);
 })->with([
     'refused by default' => [[], false],
     'allowed' => [['guests' => true], true],
     'refused' => [['guests' => false], false],
-    'refused by a string' => [['guests' => 'true'], false],
-    'refused by a number' => [['guests' => 1], false],
+    'allowed by a string' => [['guests' => 'true'], true],
+    'allowed by a number' => [['guests' => 1], true],
+    'allowed by a numeric string' => [['guests' => '1'], true],
+    'refused by a numeric string' => [['guests' => '0'], false],
+    'refused by an unknown string' => [['guests' => 'maybe'], false],
 ]);
 
 it('reads the guard users are resolved from', function (array $config, ?string $guard): void {

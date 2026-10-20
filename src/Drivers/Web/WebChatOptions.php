@@ -34,7 +34,7 @@ class WebChatOptions
         return new static(
             middleware: array_values(array_map(strval(...), (array) ($config['middleware'] ?? ['web']))),
             guard: is_string($config['guard'] ?? null) ? $config['guard'] : null,
-            guests: ($config['guests'] ?? false) === true,
+            guests: filter_var($config['guests'] ?? false, FILTER_VALIDATE_BOOL),
             execution: WebExecution::fromConfig($config),
             runTimeoutSeconds: (int) ($config['run_timeout'] ?? 60),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
