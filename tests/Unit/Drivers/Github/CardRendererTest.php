@@ -83,6 +83,12 @@ it('falls back to the card text when nothing renders', function (): void {
     expect(CardRenderer::render($card))->toBe('Nothing to show');
 });
 
+it('keeps a longer fence and the backticks inside it verbatim', function (): void {
+    $card = Card::make()->add(Text::make("````json\n[\"Run ```a && <b>``` @team\"]\n````"));
+
+    expect(CardRenderer::render($card))->toBe("````json\n[\"Run ```a && <b>``` @team\"]\n````");
+});
+
 it('accepts a card up to the GitHub comment byte limit', function (): void {
     expect(CardRenderer::render(Card::make()->add(Text::make(str_repeat('€', 87381)))))->toBe(str_repeat('€', 87381));
 });

@@ -167,7 +167,7 @@ class CardRenderer implements ActionRenderer, CardRendererContract
 
         return PlaceholderTokens::protect(
             PlaceholderTokens::strip($text),
-            ['/```.*?(?:```|$)/s' => $verbatim, '/`[^`\n]*`/' => $verbatim],
+            [PlaceholderTokens::FENCE => $verbatim, '/```.*?(?:```|$)/s' => $verbatim, '/`[^`\n]*`/' => $verbatim],
             fn (string $text): string => strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;', '@' => '@&#8203;']),
         );
     }

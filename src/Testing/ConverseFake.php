@@ -260,11 +260,11 @@ class ConverseFake implements ReceivesWebhooks, SupportsAddReactions, SupportsDe
     /**
      * @param  array<string, bool>  $decisions
      */
-    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
+    public function resolveApproval(Thread $thread, Approval $approval, SentMessage $request, array $decisions): SentMessage
     {
         $this->decisions->push(['thread' => $thread, 'message_id' => $request->id(), 'decisions' => $decisions]);
 
-        return $this->renderDecisionCard($thread, $request, $decisions);
+        return $this->renderDecisionCard($thread, $approval, $request, $decisions);
     }
 
     public function mention(User|string $user): Markdown

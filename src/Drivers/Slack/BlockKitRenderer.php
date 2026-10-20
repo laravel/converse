@@ -46,6 +46,9 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
     /** @see https://docs.slack.dev/reference/block-kit/blocks/section-block */
     protected const int MAX_FIELD_LENGTH = 2000;
 
+    /** @see https://docs.slack.dev/reference/block-kit/blocks/section-block */
+    protected const int MAX_TEXT_LENGTH = 3000;
+
     /** @see https://docs.slack.dev/reference/block-kit/blocks/table-block */
     protected const int MAX_TABLE_LENGTH = 10000;
 
@@ -98,13 +101,43 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
     /** @return array<int, array<string, mixed>> */
     public function renderText(Text $text): array
     {
-        $mrkdwn = static::mrkdwn($text->text(), $text->isRaw());
+        return array_map(
+            fn (string $section): array => ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $section]],
+            static::sections(static::mrkdwn($text->text(), $text->isRaw())),
+        );
+    }
 
-        if (Str::length($mrkdwn) > 3000) {
-            throw new InvalidCardException('Slack card text exceeds the 3000 character limit.');
+    /** @return array<int, string> */
+    protected static function sections(string $mrkdwn): array
+    {
+        $sections = [];
+        $section = null;
+        $fenced = false;
+
+        foreach (explode("\n", $mrkdwn) as $line) {
+            $reopen = $fenced ? "```\n" : '';
+            $closeBefore = $fenced ? "\n```" : '';
+
+            if (substr_count($line, '```') % 2 === 1) {
+                $fenced = ! $fenced;
+            }
+
+            $closeAfter = $fenced ? "\n```" : '';
+            $candidate = $section === null ? $line : $section."\n".$line;
+
+            if ($section !== null && Str::length($candidate.$closeAfter) > static::MAX_TEXT_LENGTH) {
+                $sections[] = $section.$closeBefore;
+                $candidate = $reopen.$line;
+            }
+
+            if (Str::length($candidate.$closeAfter) > static::MAX_TEXT_LENGTH) {
+                throw new InvalidCardException('Slack card text exceeds the '.static::MAX_TEXT_LENGTH.' character limit.');
+            }
+
+            $section = $candidate;
         }
 
-        return [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $mrkdwn]]];
+        return [...$sections, $section];
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -275,7 +308,11 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
 
         return PlaceholderTokens::protect(
             PlaceholderTokens::strip($raw ? $text : static::escape($text)),
-            ['/```.*?(?:```|$)/s' => $verbatim, '/`[^`\n]*`/' => $verbatim],
+            [
+                PlaceholderTokens::FENCE => fn (array $match): string => "```\n".preg_replace('/`(?=`)/', "`\u{200B}", $match[3])."\n```",
+                '/```.*?(?:```|$)/s' => $verbatim,
+                '/`[^`\n]*`/' => $verbatim,
+            ],
             fn (string $text): string => preg_replace([PlaceholderTokens::BOLD, PlaceholderTokens::STRIKE], ['*$1*', '~$1~'], $text) ?? $text,
         );
     }

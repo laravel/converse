@@ -69,6 +69,25 @@ it('wraps an action row after eight buttons', function (): void {
     expect(array_map(count(...), KeyboardRenderer::render($card)['reply_markup']['inline_keyboard']))->toBe([8, 2]);
 });
 
+it('renders fenced code as a preformatted block', function (): void {
+    $card = Card::make()->withChildren(Text::make("**items**\n```json\n[\"<b>\"]\n```"));
+
+    expect(KeyboardRenderer::render($card)['text'])->toBe("<b>items</b>\n<pre><code class=\"language-json\">[&quot;&lt;b&gt;&quot;]</code></pre>")
+        ->and(RichMessageRenderer::render($card)['rich_message']['html'])->toBe('<p><b>items</b></p><pre><code class="language-json">[&quot;&lt;b&gt;&quot;]</code></pre>');
+});
+
+it('recognizes fenced code with Windows line endings', function (): void {
+    $card = Card::make()->withChildren(Text::make("Before\r\n```json\r\n{}\r\n```\r\nAfter"));
+
+    expect(RichMessageRenderer::render($card)['rich_message']['html'])->toBe('<p>Before</p><pre><code class="language-json">{}</code></pre><p>After</p>');
+});
+
+it('keeps prose around fenced code in rich message paragraphs', function (): void {
+    $card = Card::make()->withChildren(Text::make("Before\n```\nx = 1\n```\nAfter"));
+
+    expect(RichMessageRenderer::render($card)['rich_message']['html'])->toBe('<p>Before</p><pre><code>x = 1</code></pre><p>After</p>');
+});
+
 it('renders tables as HTML in rich messages', function (): void {
     $card = Card::make('Payments')->withChildren(Table::make()
         ->withHeaders(['Name', 'Status', 'Amount'])

@@ -226,7 +226,10 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
     {
         return PlaceholderTokens::protect(
             PlaceholderTokens::strip($text),
-            ['/`([^`\n]*)`/' => fn (array $match): string => '<code>'.static::escape($match[1]).'</code>'],
+            [
+                PlaceholderTokens::FENCE => fn (array $match): string => static::pre($match[3], $match[2]),
+                '/`([^`\n]*)`/' => fn (array $match): string => '<code>'.static::escape($match[1]).'</code>',
+            ],
             fn (string $text): string => preg_replace(
                 [PlaceholderTokens::BOLD, PlaceholderTokens::STRIKE, '/(?<!\w)_(?!\s)(.+?)(?<!\s)_(?!\w)/s'],
                 ['<b>$1</b>', '<s>$1</s>', '<i>$1</i>'],
@@ -238,6 +241,11 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
     protected static function length(string $html): int
     {
         return Str::length(html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+
+    protected static function pre(string $code, string $language): string
+    {
+        return '<pre><code'.($language === '' ? '' : ' class="language-'.static::escape($language).'"').'>'.static::escape($code).'</code></pre>';
     }
 
     protected static function escape(string $text): string
