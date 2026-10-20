@@ -43,6 +43,9 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
 
     protected const string MENTION = '/<[@#][A-Z0-9]+(?:\|[^<>|]*)?>/';
 
+    /** @see https://github.github.com/gfm/#extended-email-autolink */
+    protected const string EMAIL = '/(?<![\w.+\-\/:@])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?<![-_])(?![\w-])/';
+
     /** @return array<string, mixed> */
     public static function render(Card $card): array
     {
@@ -213,6 +216,29 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             [static::MENTION => fn (array $match): string => $match[0]],
             fn (string $text): string => strtr($text, ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']),
         );
+    }
+
+    /** @see https://docs.slack.dev/messaging/formatting-message-text */
+    public static function markdown(string $markdown): string
+    {
+        $verbatim = fn (array $match): string => $match[0];
+
+        return PlaceholderTokens::protect(
+            PlaceholderTokens::strip($markdown),
+            [
+                '/```.*?(?:```|$)/s' => $verbatim,
+                '/`[^`\n]*`/' => $verbatim,
+                '/\[[^\]]*\]\([^)]*\)/' => $verbatim,
+                '/<(?:mailto:)?([^<>|\s:\/@]+@[^<>|\s:\/@]+)>/' => fn (array $match): string => static::emailLink($match[1]),
+                '/<[^<>]*>/' => $verbatim,
+            ],
+            fn (string $text): string => preg_replace_callback(static::EMAIL, fn (array $match): string => static::emailLink($match[0]), $text) ?? $text,
+        );
+    }
+
+    protected static function emailLink(string $email): string
+    {
+        return "[{$email}](mailto:{$email})";
     }
 
     protected static function mrkdwn(string $text, bool $raw = false): string

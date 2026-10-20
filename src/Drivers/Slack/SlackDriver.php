@@ -530,7 +530,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
             $payload = [
                 'channel' => $payload['channel'],
                 'text' => BlockKitRenderer::escape($content->content()),
-                'blocks' => [['type' => 'markdown', 'text' => $content->content()]],
+                'blocks' => [['type' => 'markdown', 'text' => BlockKitRenderer::markdown($content->content())]],
             ];
         }
 
@@ -823,7 +823,7 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
     {
         $payload = match (true) {
             $content instanceof Card => $this->forThread($thread, fn (): array => BlockKitRenderer::render($content)),
-            $content instanceof Markdown => ['markdown_text' => $content->content()],
+            $content instanceof Markdown => ['markdown_text' => BlockKitRenderer::markdown($content->content())],
             default => ['text' => BlockKitRenderer::escape($content)],
         };
         unset($payload['channel'], $payload['thread_ts'], $payload['user'], $payload['ts']);

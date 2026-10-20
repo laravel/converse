@@ -170,6 +170,36 @@ it('keeps user mentions in plain text messages while escaping markup', function 
     Http::assertSent(fn ($request): bool => $request['text'] === 'Reviewed by <@U123> &lt;!here&gt;');
 });
 
+it('labels email addresses in Markdown so Slack does not show the mailto link', function (string $markdown, string $expected): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), Markdown::make($markdown));
+
+    Http::assertSent(fn ($request): bool => $request['markdown_text'] === $expected);
+})->with([
+    'bare' => ['Mail alice@example.com.', 'Mail [alice@example.com](mailto:alice@example.com).'],
+    'bold' => ['Mail **alice@example.com**', 'Mail **[alice@example.com](mailto:alice@example.com)**'],
+    'trailing dash' => ['Mail bob@example.co- today', 'Mail bob@example.co- today'],
+    'autolink' => ['Mail <alice@example.com>', 'Mail [alice@example.com](mailto:alice@example.com)'],
+    'labelled link' => ['[Alice](mailto:alice@example.com)', '[Alice](mailto:alice@example.com)'],
+    'inline code' => ['Run `git config user.email alice@example.com`', 'Run `git config user.email alice@example.com`'],
+    'fenced code' => ["```\nalice@example.com\n```", "```\nalice@example.com\n```"],
+    'url with credentials' => ['https://alice@example.com/repo', 'https://alice@example.com/repo'],
+    'slack url link with credentials' => ['<https://alice@example.com/repo>', '<https://alice@example.com/repo>'],
+    'mention' => ['Thanks <@U123>', 'Thanks <@U123>'],
+    'labelled slack link' => ['Contact **<mailto:support@example.com|support@example.com>**', 'Contact **<mailto:support@example.com|support@example.com>**'],
+    'unlabelled slack mailto link' => ['Contact <mailto:ops@example.com>', 'Contact [ops@example.com](mailto:ops@example.com)'],
+    'slack url link' => ['See <https://laravel.com|the docs> or <https://laravel.com>', 'See <https://laravel.com|the docs> or <https://laravel.com>'],
+]);
+
+it('labels email addresses when editing a message into Markdown', function (): void {
+    Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
+
+    $this->driver->editMessage(new Thread('slack', 'C123', '1700.0'), '1700.1', Markdown::make('Sent to **bob@example.com**'));
+
+    Http::assertSent(fn ($request): bool => $request['blocks'] === [['type' => 'markdown', 'text' => 'Sent to **[bob@example.com](mailto:bob@example.com)**']]);
+});
+
 it('replaces existing blocks when editing a message into Markdown', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.1'])]);
 
