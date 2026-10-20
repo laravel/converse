@@ -585,7 +585,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
                 ->throw();
         } catch (RequestException $requestException) {
             if (static::isTooLong($requestException->response)) {
-                throw new InvalidCardException("GitHub API call [{$method} {$path}] rejected the body as too long.", $requestException->getCode(), $requestException);
+                throw new InvalidCardException("GitHub API call [{$method} {$path}] rejected the message as too long.", $requestException->getCode(), $requestException);
             }
 
             throw $this->rejected($method, $path, $requestException);
@@ -596,7 +596,7 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     protected static function isTooLong(Response $response): bool
     {
         return $response->status() === 422 && collect((array) $response->json('errors', []))
-            ->contains(fn (mixed $error): bool => is_array($error) && str_starts_with((string) ($error['message'] ?? ''), 'Body is too long'));
+            ->contains(fn (mixed $error): bool => is_array($error) && Str::startsWith((string) ($error['message'] ?? ''), 'Body is too long'));
     }
 
     protected function accessToken(string $path, bool $retry = true): string

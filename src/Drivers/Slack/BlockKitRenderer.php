@@ -152,7 +152,7 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
         $cells = $table->rows()->prepend($table->headers());
 
         if ($cells->flatten()->sum(fn (string $value): int => Str::length($value)) > static::MAX_TABLE_LENGTH) {
-            throw new InvalidCardException('Slack table exceeds the '.static::MAX_TABLE_LENGTH.' character limit.');
+            throw new InvalidCardException('Slack card table exceeds the '.static::MAX_TABLE_LENGTH.' character limit.');
         }
 
         $rows = $cells->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))->all();

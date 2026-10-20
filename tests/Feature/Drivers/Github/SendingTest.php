@@ -165,7 +165,7 @@ it('reports a comment GitHub rejects as too long as an invalid card', function (
     ], 422)]);
 
     expect(fn () => $this->driver->sendMessage(new Thread('github', 'laravel/converse', '42'), Card::make('Approval required')))
-        ->toThrow(InvalidCardException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] rejected the body as too long.');
+        ->toThrow(InvalidCardException::class, 'GitHub API call [POST repos/laravel/converse/issues/42/comments] rejected the message as too long.');
 });
 
 it('reports other GitHub validation errors as rejected calls', function (): void {

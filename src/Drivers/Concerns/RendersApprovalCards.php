@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Drivers\Concerns;
 
+use Illuminate\Support\Collection;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Cards\Actions;
@@ -65,7 +66,7 @@ trait RendersApprovalCards
             $fields[] = Field::make((string) $name, $this->approvalArgument($value));
         }
 
-        return array_map(fn (array $chunk): Fields => Fields::make(...$chunk), array_chunk($fields, Fields::MAX_FIELDS));
+        return collect($fields)->chunk(Fields::MAX_FIELDS)->map(fn (Collection $chunk): Fields => Fields::make(...$chunk))->values()->all();
     }
 
     protected function approvalArgument(mixed $value): string

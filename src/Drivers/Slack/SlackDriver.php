@@ -862,9 +862,8 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
             ->throw()
             ->json();
 
-        // @see https://docs.slack.dev/reference/methods/chat.postMessage
-        if (is_array($response) && ($response['error'] ?? null) === 'msg_blocks_too_long') {
-            throw new InvalidCardException("Slack API call [{$method}] rejected the card as too long.");
+        if (is_array($response) && static::isTooLong($response)) {
+            throw new InvalidCardException("Slack API call [{$method}] rejected the message as too long.");
         }
 
         if (! is_array($response) || ($response['ok'] ?? false) !== true) {
@@ -876,5 +875,15 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         }
 
         return $response;
+    }
+
+    /**
+     * @param  array<mixed>  $response
+     *
+     * @see https://docs.slack.dev/reference/methods/chat.postMessage
+     */
+    protected static function isTooLong(array $response): bool
+    {
+        return ($response['error'] ?? null) === 'msg_blocks_too_long';
     }
 }

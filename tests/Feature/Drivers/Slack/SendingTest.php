@@ -95,7 +95,7 @@ it('reports a card Slack rejects as too long as an invalid card', function (): v
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'msg_blocks_too_long'])]);
 
     $this->driver->sendMessage(new Thread('slack', 'C123'), Card::make('Approval required'));
-})->throws(InvalidCardException::class, 'rejected the card as too long');
+})->throws(InvalidCardException::class, 'rejected the message as too long');
 
 it('does not let raw Slack cards override transport routing', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'ts' => '1700.2'])]);

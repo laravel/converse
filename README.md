@@ -853,7 +853,7 @@ public function tools(): iterable
 > [!NOTE]
 > Tool approvals require an agent with `RemembersConversations`. Pending approvals expire after the `approval_ttl` in your configuration file.
 
-On platforms without buttons, a reply such as `yes`, `approve`, `no`, or `reject` from the requesting user decides the approval. The approval shows every argument in full; when a request is too large for the platform to display, Converse says so in the thread and does not run the tool. Converse dispatches `ApprovalRequested` and `ApprovalResolved` events, so you may audit every decision:
+On platforms without buttons, a reply such as `yes`, `approve`, `no`, or `reject` from the requesting user decides the approval. The approval shows every argument in full. Converse does not run a tool whose request is too large for the platform to display, and says so in the thread instead. Converse dispatches `ApprovalRequested` and `ApprovalResolved` events, so you may audit every decision:
 
 ```php
 use Laravel\Converse\Events\ApprovalResolved;

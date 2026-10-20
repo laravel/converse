@@ -27,11 +27,11 @@ class RichMessageRenderer extends KeyboardRenderer
         $html = $this->html($card);
 
         if (static::length($html) > static::MAX_LENGTH) {
-            throw new InvalidCardException('Telegram rich message exceeds the '.static::MAX_LENGTH.' character limit.');
+            throw new InvalidCardException('Telegram card text exceeds the '.static::MAX_LENGTH.' character limit.');
         }
 
         if (preg_match_all('/<(?:p|pre|h1|footer|hr|figure|table)\b/', $html) > static::MAX_BLOCKS) {
-            throw new InvalidCardException('Telegram rich message exceeds the '.static::MAX_BLOCKS.' block limit.');
+            throw new InvalidCardException('Telegram card exceeds the '.static::MAX_BLOCKS.' block limit.');
         }
 
         return ['rich_message' => ['html' => $html], ...$this->keyboard()];
