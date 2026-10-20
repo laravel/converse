@@ -38,6 +38,7 @@ use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
+use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -583,8 +584,19 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
                 ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
                 ->throw();
         } catch (RequestException $requestException) {
+            if (static::isTooLong($requestException->response)) {
+                throw new InvalidCardException("GitHub API call [{$method} {$path}] rejected the body as too long.", $requestException->getCode(), $requestException);
+            }
+
             throw $this->rejected($method, $path, $requestException);
         }
+    }
+
+    /** @see https://docs.github.com/en/rest/issues/comments#create-an-issue-comment */
+    protected static function isTooLong(Response $response): bool
+    {
+        return $response->status() === 422 && collect((array) $response->json('errors', []))
+            ->contains(fn (mixed $error): bool => is_array($error) && str_starts_with((string) ($error['message'] ?? ''), 'Body is too long'));
     }
 
     protected function accessToken(string $path, bool $retry = true): string
