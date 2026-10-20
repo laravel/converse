@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Testing;
 
 use Closure;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -30,6 +31,7 @@ use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentTooLargeException;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -120,6 +122,11 @@ class ConverseFake implements ReceivesWebhooks, SupportsAddReactions, SupportsDe
     public function platform(): string
     {
         return 'fake';
+    }
+
+    public function client(?string $channel = null): PendingRequest
+    {
+        throw new UnsupportedCapabilityException('The [fake] connection does not provide a platform API client.');
     }
 
     public function verify(Request $request): bool

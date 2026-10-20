@@ -13,7 +13,7 @@ beforeEach(function (): void {
     Converse::fake();
     Converse::bot('demo')->connection('fake');
 
-    $this->skipped = ['attachments', 'clearStatus', 'driver', 'isSubscribed', 'messages', 'meta', 'platform', 'wasStartedByBot', 'subscribe', 'unsubscribe', 'updateStatus', 'users'];
+    $this->skipped = ['attachments', 'clearStatus', 'client', 'driver', 'isSubscribed', 'messages', 'meta', 'platform', 'wasStartedByBot', 'subscribe', 'unsubscribe', 'updateStatus', 'users'];
 });
 
 function storedThread(Thread $thread, bool $directMessage = false, string $bot = 'demo'): ThreadModel

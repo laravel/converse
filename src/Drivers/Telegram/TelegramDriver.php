@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -657,6 +658,14 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
         }
 
         return (array) $response->json('result', []);
+    }
+
+    public function client(?string $channel = null): PendingRequest
+    {
+        return Http::baseUrl('https://api.telegram.org/bot'.$this->token('bot_token'))
+            ->timeout(static::API_TIMEOUT)
+            ->setHandler($this->handler())
+            ->asJson();
     }
 
     protected function rejected(string $method, RequestException $requestException): DriverRequestException

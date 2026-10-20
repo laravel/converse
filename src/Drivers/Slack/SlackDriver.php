@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Slack;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -51,10 +52,13 @@ use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
+use Psr\Http\Message\ResponseInterface;
 use Symfony\Component\HttpFoundation\Response;
 
 class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
+    protected const string API_URL = 'https://slack.com/api';
+
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
         'message_replied',
@@ -831,18 +835,40 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         return array_replace($payload, ['channel' => $thread->channel()->id()]);
     }
 
+    public function client(?string $channel = null): PendingRequest
+    {
+        return $this->request()
+            ->baseUrl(static::API_URL)
+            ->asJson()
+            ->withResponseMiddleware(function (ResponseInterface $response): ResponseInterface {
+                $payload = json_decode((string) $response->getBody(), true);
+                $response->getBody()->rewind();
+
+                if (is_array($payload) && ($payload['ok'] ?? null) === false) {
+                    throw new DriverException(sprintf('Slack API call failed with error [%s].', $payload['error'] ?? 'unknown error'));
+                }
+
+                return $response;
+            });
+    }
+
+    protected function request(): PendingRequest
+    {
+        return Http::withToken($this->token('bot_token'))
+            ->timeout(static::API_TIMEOUT)
+            ->setHandler($this->handler());
+    }
+
     /**
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
     protected function api(string $method, array $params, bool $asForm = false): array
     {
-        $request = Http::withToken($this->token('bot_token'))
-            ->timeout(static::API_TIMEOUT)
-            ->setHandler($this->handler());
+        $request = $this->request();
 
         $response = ($asForm ? $request->asForm() : $request->asJson())
-            ->post("https://slack.com/api/{$method}", $params)
+            ->post(static::API_URL."/{$method}", $params)
             ->throw()
             ->json();
 

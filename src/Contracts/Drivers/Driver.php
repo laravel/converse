@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Laravel\Converse\Contracts\Drivers;
 
+use Illuminate\Http\Client\PendingRequest;
 use Laravel\Converse\Approval;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\BotEvent;
@@ -34,4 +35,6 @@ interface Driver
     public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage;
 
     public function mention(User|string $user): Markdown;
+
+    public function client(?string $channel = null): PendingRequest;
 }

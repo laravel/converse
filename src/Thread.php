@@ -6,6 +6,7 @@ namespace Laravel\Converse;
 
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use JsonSerializable;
@@ -162,6 +163,11 @@ class Thread implements Arrayable, JsonSerializable, Stringable
     public function driver(): Driver
     {
         return Container::getInstance()->make(BotRegistrar::class)->connection($this->connection, $this->bot);
+    }
+
+    public function client(): PendingRequest
+    {
+        return $this->driver()->client($this->channel()->id());
     }
 
     public function platform(): string

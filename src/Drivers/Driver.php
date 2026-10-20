@@ -7,8 +7,10 @@ namespace Laravel\Converse\Drivers;
 use Closure;
 use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Container\Container;
+use Illuminate\Http\Client\PendingRequest;
 use Laravel\Converse\Contracts\Drivers\Driver as DriverContract;
 use Laravel\Converse\Drivers\Concerns\RendersApprovalCards;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Support\AttachmentDownloader;
 use Laravel\Converse\Thread;
@@ -41,6 +43,11 @@ abstract class Driver implements DriverContract
     public function mention(User|string $user): Markdown
     {
         return Markdown::make($this->userId($user));
+    }
+
+    public function client(?string $channel = null): PendingRequest
+    {
+        throw new UnsupportedCapabilityException("The [{$this->connection()}] connection does not provide a platform API client.");
     }
 
     /**

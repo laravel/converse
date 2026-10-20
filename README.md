@@ -26,6 +26,7 @@
     - [Message History](#message-history)
     - [Channels and Direct Messages](#channels-and-direct-messages)
     - [Capabilities](#capabilities)
+    - [Platform Clients](#platform-clients)
 - [Cards](#cards)
     - [Buttons](#buttons)
     - [Raw Platform Payloads](#raw-platform-payloads)
@@ -641,6 +642,28 @@ if ($thread->supports(Capability::EditMessage)) {
     $sent->edit('Updated.');
 }
 ```
+
+### Platform Clients
+
+When Converse does not wrap a platform feature, such as opening a Slack modal, you may call the platform's API directly. The `client` method returns an `Illuminate\Http\Client\PendingRequest` with the connection's credentials, base URL, and timeout already applied:
+
+```php
+$thread->client()->post('views.open', [
+    'trigger_id' => $triggerId,
+    'view' => $view,
+]);
+```
+
+You may also create a client without a thread through the `Converse` facade. GitHub installation tokens are issued per repository, so pass the repository as the second argument; without it, Converse uses the app's first installation:
+
+```php
+use Laravel\Converse\Facades\Converse;
+
+Converse::client('slack')->post('conversations.join', ['channel' => 'C123']);
+Converse::client('github', 'laravel/converse')->get('repos/laravel/converse/labels');
+```
+
+Slack and GitHub requests are made against `https://slack.com/api` and the GitHub API, and a Slack response with `ok: false` throws a `DriverException`. Telegram requests are made against the bot endpoint, so you may pass only the method name. Because the client is a standard Laravel HTTP client, `Http::fake()` and `Http::assertSent()` work as usual. Connections without a platform API, such as `web` and `terminal`, throw an `UnsupportedCapabilityException`.
 
 ## Cards
 

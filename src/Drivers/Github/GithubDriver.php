@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Github;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
@@ -573,18 +574,30 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     protected function request(string $method, string $path, array $payload, string $token): Response
     {
         try {
-            return Http::withToken($token)
-                ->withHeaders([
-                    'Accept' => 'application/vnd.github+json',
-                    'X-GitHub-Api-Version' => static::API_VERSION,
-                ])
-                ->timeout(static::API_TIMEOUT)
-                ->setHandler($this->handler())
+            return $this->authenticated($token)
                 ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
                 ->throw();
         } catch (RequestException $requestException) {
             throw $this->rejected($method, $path, $requestException);
         }
+    }
+
+    public function client(?string $channel = null): PendingRequest
+    {
+        return $this->authenticated($this->accessToken($channel === null ? '' : $this->repositoryPath($channel)))
+            ->baseUrl($this->url(''))
+            ->asJson();
+    }
+
+    protected function authenticated(string $token): PendingRequest
+    {
+        return Http::withToken($token)
+            ->withHeaders([
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => static::API_VERSION,
+            ])
+            ->timeout(static::API_TIMEOUT)
+            ->setHandler($this->handler());
     }
 
     protected function accessToken(string $path, bool $retry = true): string

@@ -6,6 +6,7 @@ namespace Laravel\Converse;
 
 use Closure;
 use Illuminate\Container\Container;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Ai\Toolset;
@@ -127,6 +128,11 @@ class BotRegistrar
         }
 
         return $this->fake ?? $this->manager->instance($name);
+    }
+
+    public function client(string $connection, ?string $channel = null, ?string $bot = null): PendingRequest
+    {
+        return $this->connection($connection, $bot)->client($channel);
     }
 
     public function extend(string $driver, Closure $callback): void

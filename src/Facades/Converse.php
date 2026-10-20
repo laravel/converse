@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Facades;
 
 use Closure;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Facade;
 use Laravel\Ai\Contracts\Agent;
@@ -28,6 +29,7 @@ use Laravel\Converse\User;
  * @method static Collection<string, Bot> bots()
  * @method static Toolset tools()
  * @method static Driver connection(string $name, ?string $bot = null)
+ * @method static PendingRequest client(string $connection, ?string $channel = null, ?string $bot = null)
  * @method static void extend(string $driver, Closure $callback)
  * @method static Thread directMessage(string $connection, User|string $recipient, ?string $bot = null)
  * @method static ConverseFake fake()
