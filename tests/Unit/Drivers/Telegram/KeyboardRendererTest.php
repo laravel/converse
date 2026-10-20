@@ -32,6 +32,43 @@ it('falls selects back to normalized callbacks', function (): void {
     ]);
 });
 
+it('sends button styles', function (): void {
+    $card = Card::make('Approval required')->withChildren(Actions::make(
+        Button::make('approve')->withLabel('Approve')->primary(),
+        Button::make('reject')->withLabel('Reject')->danger(),
+        Button::make('later')->withLabel('Later'),
+    ));
+
+    expect(KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'][0])->toBe([
+        ['text' => 'Approve', 'callback_data' => 'approve', 'style' => 'success'],
+        ['text' => 'Reject', 'callback_data' => 'reject', 'style' => 'danger'],
+        ['text' => 'Later', 'callback_data' => 'later'],
+    ]);
+});
+
+it('puts the buttons of an action row side by side', function (): void {
+    $card = Card::make('Approval required')->withChildren(Actions::make(
+        Button::make('approve')->withLabel('Approve'),
+        LinkButton::make('Docs', 'https://laravel.com/docs'),
+        Select::make('priority')->option('High', 'high'),
+        Button::make('later')->withLabel('Later'),
+    ));
+
+    expect(KeyboardRenderer::render($card)['reply_markup']['inline_keyboard'])->toBe([
+        [['text' => 'Approve', 'callback_data' => 'approve'], ['text' => 'Docs', 'url' => 'https://laravel.com/docs']],
+        [['text' => 'High', 'callback_data' => 'priority|high']],
+        [['text' => 'Later', 'callback_data' => 'later']],
+    ]);
+});
+
+it('wraps an action row after eight buttons', function (): void {
+    $card = Card::make('Pick')->withChildren(Actions::make(
+        ...array_map(fn (int $i): Button => Button::make("b{$i}")->withLabel("B{$i}"), range(1, 10)),
+    ));
+
+    expect(array_map(count(...), KeyboardRenderer::render($card)['reply_markup']['inline_keyboard']))->toBe([8, 2]);
+});
+
 it('renders tables as HTML in rich messages', function (): void {
     $card = Card::make('Payments')->withChildren(Table::make()
         ->withHeaders(['Name', 'Status', 'Amount'])

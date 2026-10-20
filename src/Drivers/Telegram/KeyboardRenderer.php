@@ -7,7 +7,6 @@ namespace Laravel\Converse\Drivers\Telegram;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
-use Laravel\Converse\Cards\ActionElement;
 use Laravel\Converse\Cards\ActionRenderer;
 use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
@@ -27,6 +26,7 @@ use Laravel\Converse\Cards\Select;
 use Laravel\Converse\Cards\Table;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\PlaceholderTokens;
+use Laravel\Converse\Enums\ButtonStyle;
 use Laravel\Converse\Exceptions\InvalidCardException;
 use Laravel\Converse\Routing\CallbackRegistry;
 
@@ -36,6 +36,9 @@ use Laravel\Converse\Routing\CallbackRegistry;
  */
 class KeyboardRenderer implements ActionRenderer, CardRenderer
 {
+    /** @see https://core.telegram.org/bots/api#inputrichblockbuttons */
+    protected const int BUTTONS_PER_ROW = 8;
+
     /** @var array<int, array<int, array<string, string>>> */
     protected array $buttons = [];
 
@@ -137,15 +140,53 @@ class KeyboardRenderer implements ActionRenderer, CardRenderer
 
     public function renderActions(Actions $actions): string
     {
-        array_push($this->buttons, ...$actions->children()->flatMap(fn (ActionElement $action): array => $action->renderWith($this)));
+        $row = [];
+
+        foreach ($actions->children() as $action) {
+            $rows = $action->renderWith($this);
+
+            if ($action instanceof Button || $action instanceof LinkButton) {
+                $row[] = $rows[0][0];
+
+                continue;
+            }
+
+            array_push($this->buttons, ...static::rows($row), ...$rows);
+
+            $row = [];
+        }
+
+        array_push($this->buttons, ...static::rows($row));
 
         return '';
     }
 
-    /** @return array<int, array<int, array<string, string>>> */
+    /**
+     * @param  array<int, array<string, string>>  $buttons
+     * @return array<int, array<int, array<string, string>>>
+     */
+    protected static function rows(array $buttons): array
+    {
+        return collect($buttons)->chunk(static::BUTTONS_PER_ROW)->map(fn (Collection $row): array => $row->values()->all())->values()->all();
+    }
+
+    /**
+     * @return array<int, array<int, array<string, string>>>
+     *
+     * @see https://core.telegram.org/bots/api#inlinekeyboardbutton
+     * @see https://docs.slack.dev/reference/block-kit/block-elements/button-element
+     */
     public function renderButton(Button $button): array
     {
-        return [[['text' => $button->label(), 'callback_data' => static::callback($button->id(), $button->value())]]];
+        return [[[
+            'text' => $button->label(),
+            'callback_data' => static::callback($button->id(), $button->value()),
+            ...match ($button->style()) {
+                ButtonStyle::Primary => ['style' => 'success'],
+                ButtonStyle::Danger => ['style' => 'danger'],
+                ButtonStyle::Default => [],
+            },
+        ]]];
     }
 
     /** @return array<int, array<int, array<string, string>>> */
