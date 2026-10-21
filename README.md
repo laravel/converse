@@ -1355,7 +1355,7 @@ Each request contains a JSON body with the `type`, `actionId`, `value`, `user`, 
 
 Converse stores each callback button in your cache for 30 days. After the first click on a `once` button, or after the button expires, a click will reach your bot as an ordinary `Action` event. Therefore, your `handleAction` method should ignore the actions it does not recognize.
 
-Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. Without this secret, sending a card with a callback button will throw an `InvalidActionCallbackException`. If the receiving application also uses Converse, you may verify each request by attaching the `converse.signed` middleware to the route. The middleware responds with a `403` status code when the signature is invalid or the request is older than five minutes:
+Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. Without this secret, sending a card with a callback button will throw an `InvalidActionCallbackException`. If the receiving application also uses Converse, you may verify each request by attaching the `converse.signed` middleware to the route. The middleware responds with a `403` status code when the signature is invalid, the request timestamp is more than five minutes from the current time, or the request repeats a nonce it has already accepted. You should define the route in your `routes/api.php` file, or exempt it from CSRF verification, because Converse does not send a CSRF token:
 
 ```php
 use Illuminate\Support\Facades\Route;

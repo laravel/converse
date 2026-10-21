@@ -66,7 +66,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
 
-        $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class])
+        $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class, VerifyCallbackSignature::class])
             ->needs(Repository::class)
             ->give(fn (Application $app): Repository => $app->make('cache')->store(config('converse.cache.store')));
     }

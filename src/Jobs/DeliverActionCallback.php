@@ -88,7 +88,7 @@ class DeliverActionCallback implements ShouldQueue
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();
         $nonce = Str::random(32);
-        $signature = new CallbackSigner()->sign($timestamp, $nonce, $body);
+        $signature = app(CallbackSigner::class)->sign($timestamp, $nonce, $body);
 
         Http::withBody($body, 'application/json')
             ->withHeaders([
