@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Channel;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
@@ -112,6 +114,35 @@ it('opens channels and threads from a bot bound to the connection', function ():
         ->and($thread->id())->toBe('1700000000.000100')
         ->and($thread->connection())->toBe('slack');
 });
+
+it('resolves a channel name to its identifier when opening a thread', function (): void {
+    Converse::fake()->withChannels(new Channel('C0123ABC', '#general'));
+
+    $thread = Converse::bot('support')->connection('slack')->thread('slack', '#general', '1700000000.000100');
+
+    expect($thread->forChannel()->channel()->id())->toBe('C0123ABC')
+        ->and($thread->id())->toBe('1700000000.000100');
+});
+
+it('opens a thread on a channel identifier without looking it up', function (): void {
+    Converse::fake();
+
+    $thread = Converse::bot('support')->connection('slack')->thread('slack', 'C0123ABC');
+
+    expect($thread->forChannel()->channel()->id())->toBe('C0123ABC');
+});
+
+it('refuses to open a thread on a channel name it cannot resolve', function (): void {
+    Converse::fake();
+
+    Converse::bot('support')->connection('slack')->thread('slack', '#nowhere');
+})->throws(InvalidBotException::class, 'Unable to resolve [#nowhere] on the [slack] connection.');
+
+it('refuses to open a thread on a channel name when the driver cannot find channels', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+
+    Converse::bot('support')->connection('bare')->thread('bare', '#general');
+})->throws(InvalidBotException::class, 'Unable to resolve [#general] on the [bare] connection.');
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack')->thread('telegram', 'C123');

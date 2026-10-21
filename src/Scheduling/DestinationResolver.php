@@ -33,7 +33,7 @@ class DestinationResolver
             return $this->directMessage($bot, $destination->connection(), $destination->target());
         }
 
-        return $bot->thread($destination->connection(), $this->channel($bot, $destination));
+        return $bot->thread($destination->connection(), $destination->target());
     }
 
     protected function directMessage(Bot $bot, string $connection, string $username): Thread
@@ -53,7 +53,7 @@ class DestinationResolver
         return $thread;
     }
 
-    protected function channel(Bot $bot, Destination $destination): string
+    public function channel(Bot $bot, Destination $destination): string
     {
         [$connection, $channel] = [$destination->connection(), $destination->target()];
 
