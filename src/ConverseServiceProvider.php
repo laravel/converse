@@ -35,6 +35,7 @@ use Laravel\Converse\Http\Controllers\Web\WebChatController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
+use Laravel\Converse\Http\Middleware\VerifyCallbackSignature;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Runs\RunWriters;
@@ -73,6 +74,7 @@ class ConverseServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerRateLimiters();
+        $this->registerMiddleware();
         $this->registerRoutes();
         $this->registerBots();
         $this->registerSchedules();
@@ -111,6 +113,11 @@ class ConverseServiceProvider extends ServiceProvider
             && $this->app->make(BotRegistrar::class)->has((string) $request->route('bot'))
             && $request->bot()->hasConnection($request->connectionName())
             && $request->options()->transport() === WebTransport::Stream;
+    }
+
+    protected function registerMiddleware(): void
+    {
+        Route::aliasMiddleware('converse.signed', VerifyCallbackSignature::class);
     }
 
     protected function registerRoutes(): void
