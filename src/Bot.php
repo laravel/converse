@@ -221,6 +221,10 @@ class Bot
 
     public function directMessage(string $connection, User|string $recipient): Thread
     {
+        if (is_string($recipient) && new Destination($connection, $recipient)->isUsername()) {
+            return Container::getInstance()->make(DestinationResolver::class)->directMessage($this, $connection, $recipient);
+        }
+
         return $this->registrar()->directMessage($connection, $recipient, $this->name);
     }
 

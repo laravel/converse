@@ -8,6 +8,7 @@ use Laravel\Converse\Channel;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Exceptions\BotNotRegisteredException;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Exceptions\UnsupportedCapabilityException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
@@ -143,6 +144,37 @@ it('refuses to open a thread on a channel name when the driver cannot find chann
 
     Converse::bot('support')->connection('bare')->thread('bare', '#general');
 })->throws(InvalidBotException::class, 'Unable to resolve [#general] on the [bare] connection.');
+
+it('resolves a username to a direct message thread', function (): void {
+    $fake = Converse::fake()->withUsers(new User('U1', 'Nuno', 'nunomaduro'));
+
+    $thread = Converse::bot('support')->connection('slack')->directMessage('slack', '@nunomaduro');
+
+    expect($thread->isDirectMessage())->toBeTrue()
+        ->and($thread->forChannel()->channel()->id())->toBe($fake->openDirectMessage('U1')->channel()->id())
+        ->and($thread->user()->id())->toBe('U1');
+});
+
+it('opens a direct message for a user identifier without looking it up', function (): void {
+    $fake = Converse::fake();
+
+    $thread = Converse::bot('support')->connection('slack')->directMessage('slack', 'U1');
+
+    expect($thread->forChannel()->channel()->id())->toBe($fake->openDirectMessage('U1')->channel()->id())
+        ->and($thread->user()->id())->toBe('U1');
+});
+
+it('refuses to open a direct message for a username it cannot resolve', function (): void {
+    Converse::fake();
+
+    Converse::bot('support')->connection('slack')->directMessage('slack', '@stranger');
+})->throws(InvalidBotException::class, 'Unable to resolve [@stranger] on the [slack] connection.');
+
+it('refuses to open a direct message for a username when the driver cannot find users', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+
+    Converse::bot('support')->connection('bare')->directMessage('bare', '@nunomaduro');
+})->throws(UnsupportedCapabilityException::class);
 
 it('refuses to open a channel on a connection the bot is not bound to', function (): void {
     Converse::bot('slack-only')->connection('slack')->thread('telegram', 'C123');

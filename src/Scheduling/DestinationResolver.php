@@ -29,14 +29,12 @@ class DestinationResolver
 
     public function thread(Bot $bot, Destination $destination): Thread
     {
-        if ($destination->isUsername()) {
-            return $this->directMessage($bot, $destination->connection(), $destination->target());
-        }
-
-        return $bot->thread($destination->connection(), $destination->target());
+        return $destination->isUsername()
+            ? $bot->directMessage($destination->connection(), $destination->target())
+            : $bot->thread($destination->connection(), $destination->target());
     }
 
-    protected function directMessage(Bot $bot, string $connection, string $username): Thread
+    public function directMessage(Bot $bot, string $connection, string $username): Thread
     {
         $user = new User($this->user($bot, $connection, $username));
         $key = $this->cacheKey('schedule-conversation', null, $connection, $user->id());
