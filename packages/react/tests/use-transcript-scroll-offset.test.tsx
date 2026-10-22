@@ -24,7 +24,9 @@ afterEach(cleanup)
 it("leaves an absent offset to core's default", () => {
   render(<Harness />)
 
-  expect(vi.mocked(converse.createTranscriptScroll).mock.calls[0][0].offset).toBeUndefined()
+  const offset = vi.mocked(converse.createTranscriptScroll).mock.calls[0][0].offset as () => number | undefined
+
+  expect(offset()).toBeUndefined()
 })
 
 it('passes a given offset through', () => {
@@ -32,5 +34,7 @@ it('passes a given offset through', () => {
 
   const calls = vi.mocked(converse.createTranscriptScroll).mock.calls
 
-  expect(calls[calls.length - 1][0].offset).toBe(40)
+  const offset = calls[calls.length - 1][0].offset as () => number | undefined
+
+  expect(offset()).toBe(40)
 })

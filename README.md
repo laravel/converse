@@ -1608,7 +1608,29 @@ import { promptAttribute } from "@laravel/converse-vue";
 </template>
 ```
 
-The prompt is anchored 24 pixels below the top of the scrollable element, so you should space your messages at least that far apart, as the `gap-6` class does above. Otherwise, the end of the previous message will remain visible above the prompt. Within a layout that has its own header, such as a starter kit's app layout, the column should fill the space below the header instead of the whole screen.
+Within a layout that has its own header, such as a starter kit's app layout, the column should fill the space below the header instead of the whole screen.
+
+By default, the `Chat` component anchors each new prompt 24 pixels below the top of the scrollable element. You may change this distance using the scrollable element's `scroll-padding-top` CSS property. The component reads the property for every new prompt, so the distance may also vary by breakpoint:
+
+```tsx tab=React
+<div ref={composer.container} className="overflow-y-auto scroll-pt-6 md:scroll-pt-12">
+```
+
+```vue tab=Vue
+<div :ref="composer.container" class="overflow-y-auto scroll-pt-6 md:scroll-pt-12">
+```
+
+Alternatively, you may pass a number of pixels to the `anchorOffset` prop of the `Chat` component. The prop takes precedence over the CSS property:
+
+```tsx tab=React
+<Chat chat={chat} anchorOffset={48}>
+```
+
+```vue tab=Vue
+<Chat :chat :anchor-offset="48">
+```
+
+Either way, you should space your messages at least this distance apart to keep the previous message out of view. The `gap-6` class above matches the default distance.
 
 To leave the scroll position alone, such as for a chat in a sidebar, you may pass `false` to the `anchorPrompts` prop of the `Chat` component.
 

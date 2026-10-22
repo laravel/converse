@@ -209,6 +209,27 @@ describe('anchoring prompts', () => {
 
     wrapper.unmount()
   })
+
+  it('leaves the given offset above the anchored prompt, even when it changes after mounting', async () => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+
+    const anchored = async (props: Partial<Props>): Promise<number> => {
+      const { wrapper, slot } = mountChat({ chat: { endpoint: '/chat' }, connection: holding().connection })
+
+      await wrapper.setProps(props)
+      sized(wrapper)
+      await submit(wrapper, slot)
+
+      const height = parseFloat(spacerHeight(wrapper))
+
+      wrapper.unmount()
+
+      return height
+    }
+
+    expect((await anchored({})) - (await anchored({ anchorOffset: 64 }))).toBe(40)
+  })
 })
 
 describe('the composer', () => {

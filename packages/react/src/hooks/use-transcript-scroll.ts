@@ -1,5 +1,5 @@
 import { createTranscriptScroll } from '@laravel/converse'
-import { useCallback, useMemo, useState, type CSSProperties, type RefCallback } from 'react'
+import { useCallback, useInsertionEffect, useMemo, useRef, useState, type CSSProperties, type RefCallback } from 'react'
 
 /**
  * The bindings a `useTranscriptScroll` call holds.
@@ -22,16 +22,19 @@ export type TranscriptScroll = {
 /**
  * Anchor the newest prompt near the top of the transcript and hold it there.
  */
-export function useTranscriptScroll({ offset }: { offset?: number } = {}): TranscriptScroll {
+export function useTranscriptScroll({ offset }: { offset?: number | null } = {}): TranscriptScroll {
   const [spacer, setSpacer] = useState(0)
+  const latest = useRef(offset)
 
-  const scroll = useMemo(
-    () =>
-      createTranscriptScroll({
-        offset,
-        onReserve: setSpacer,
-      }),
-    [offset],
+  useInsertionEffect(() => {
+    latest.current = offset
+  })
+
+  const [scroll] = useState(() =>
+    createTranscriptScroll({
+      offset: () => latest.current,
+      onReserve: setSpacer,
+    }),
   )
 
   const container = useCallback<RefCallback<HTMLElement>>(

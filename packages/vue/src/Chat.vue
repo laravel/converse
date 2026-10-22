@@ -46,6 +46,10 @@ const props = withDefaults(
      * Anchor each new prompt near the top of the transcript, on by default.
      */
     anchorPrompts?: boolean
+    /**
+     * The distance between an anchored prompt and the top of the transcript, in pixels, in place of the container's `scroll-padding-top`.
+     */
+    anchorOffset?: number
   }>(),
   { anchorPrompts: true },
 )
@@ -62,7 +66,7 @@ const thread = useChat(() => props.chat, {
   onError: (error) => props.onError?.(error),
 })
 
-const scroll = useTranscriptScroll()
+const scroll = useTranscriptScroll({ offset: () => props.anchorOffset })
 
 const composer = useChatComposer(thread.store, {
   beginTurn: () => {

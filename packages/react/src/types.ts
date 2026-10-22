@@ -112,6 +112,10 @@ export type ChatProps = {
    * Anchor each new prompt near the top of the transcript, on by default.
    */
   anchorPrompts?: boolean
+  /**
+   * The distance between an anchored prompt and the top of the transcript, in pixels, in place of the container's `scroll-padding-top`.
+   */
+  anchorOffset?: number
   children: (props: ChatRenderProps) => ReactNode
   /**
    * Receives the same values as the render prop, for code outside it.

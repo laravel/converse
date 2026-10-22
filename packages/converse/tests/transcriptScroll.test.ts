@@ -57,6 +57,72 @@ describe('turn anchoring', () => {
     expect(box.element.scrollTop).toBe(276)
   })
 
+  it.each([
+    [undefined, 276],
+    [null, 276],
+    [40, 260],
+    [0, 300],
+    [-40, 300],
+  ])('leaves an offset of %s above the prompt', async (offset, scrollTop) => {
+    const box = createScrollBox()
+    const controller = createTranscriptScroll({
+      offset: offset as number | undefined,
+      onReserve: (height) => box.reserve(height),
+    })
+
+    box.prompt(300)
+    controller.attach(box.element)
+    await controller.beginTurn(afterRender)
+    raf.finish()
+
+    expect(box.element.scrollTop).toBe(scrollTop)
+  })
+
+  it('reads an offset getter each time it anchors a prompt', async () => {
+    const box = createScrollBox()
+    let offset = 40
+    const controller = createTranscriptScroll({ offset: () => offset, onReserve: (height) => box.reserve(height) })
+
+    box.prompt(300)
+    controller.attach(box.element)
+    await controller.beginTurn(afterRender)
+    raf.finish()
+
+    expect(box.element.scrollTop).toBe(260)
+
+    offset = 60
+    await controller.beginTurn(afterRender)
+    raf.finish()
+
+    expect(box.element.scrollTop).toBe(240)
+  })
+
+  it.each([
+    ['40px', undefined, 260],
+    ['10%', undefined, 260],
+    ['calc(12px + 5%)', undefined, 268],
+    ['auto', undefined, 276],
+    ['40px', 0, 300],
+  ])('leaves a scroll-padding-top of %s above the prompt, unless given %s', async (padding, offset, scrollTop) => {
+    vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingTop: padding }))
+
+    // jsdom lays nothing out, so the probe reports what a browser resolves against the 400px box.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { height: { '10%': 40, 'calc(5% + 12px)': 32 }[this.style.height] ?? 0 } as DOMRect
+    })
+
+    const box = createScrollBox()
+    const controller = createTranscriptScroll({ offset, onReserve: (height) => box.reserve(height) })
+
+    box.prompt(300)
+    controller.attach(box.element)
+    await controller.beginTurn(afterRender)
+    raf.finish()
+
+    expect(box.element.scrollTop).toBe(scrollTop)
+    expect(document.body.children).toHaveLength(1)
+  })
+
   it('reserves nothing while the whole thread fits the box', async () => {
     const box = createScrollBox({ contentHeight: 300 })
     const reserves: number[] = []

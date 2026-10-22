@@ -22,7 +22,7 @@ const DEFAULT_OFFSET = 24
  * The offset to anchor at, and the callback that renders the spacer.
  */
 export type TranscriptScrollOptions = {
-  offset?: number
+  offset?: number | null | (() => number | null | undefined)
   onReserve: (height: number) => void
 }
 
@@ -37,7 +37,44 @@ export type TranscriptScrollController = {
 /**
  * What the transcript is doing with the scroll position.
  */
-type ScrollMode = { kind: 'idle' } | { kind: 'bottom' } | { kind: 'anchored'; anchor: number; held: number | null }
+type ScrollMode =
+  | { kind: 'idle' }
+  | { kind: 'bottom' }
+  | { kind: 'anchored'; anchor: number; offset: number; held: number | null }
+
+/**
+ * Get the element's `scroll-padding-top` in pixels, or null while it is `auto`.
+ */
+function scrollPaddingTop(element: HTMLElement): number | null {
+  const padding = getComputedStyle(element).scrollPaddingTop
+
+  if (padding === '' || padding === 'auto') {
+    return null
+  }
+
+  return /^-?[\d.]+px$/.test(padding) ? parseFloat(padding) : resolveHeight(padding, element.clientHeight)
+}
+
+/**
+ * Let the browser resolve a CSS length, such as a `calc()` mixing units, against a percentage base.
+ */
+function resolveHeight(value: string, base: number): number | null {
+  const frame = document.createElement('div')
+  const probe = document.createElement('div')
+
+  // `all: initial` keeps the page's own styles, such as padding on every `div`, out of the measurement.
+  frame.style.cssText = `all: initial; display: block; position: absolute; visibility: hidden; top: 0; left: 0; width: 0; height: ${base}px`
+  probe.style.cssText = 'all: initial; display: block'
+  probe.style.height = value
+  frame.append(probe)
+  document.body.append(frame)
+
+  const height = probe.style.height === '' ? null : probe.getBoundingClientRect().height
+
+  frame.remove()
+
+  return height
+}
 
 /**
  * Get a child's offset from the top of the element that scrolls it.
@@ -51,9 +88,9 @@ function offsetWithin(element: HTMLElement, child: HTMLElement): number {
  */
 export class TranscriptScroll implements TranscriptScrollController {
   /**
-   * The room left above the anchored prompt, in pixels.
+   * The offset given in place of the element's `scroll-padding-top`.
    */
-  protected offset: number
+  protected offset: TranscriptScrollOptions['offset']
 
   /**
    * The callback that renders the spacer.
@@ -88,7 +125,7 @@ export class TranscriptScroll implements TranscriptScrollController {
   /**
    * Create a new transcript scroll controller.
    */
-  constructor({ offset = DEFAULT_OFFSET, onReserve }: TranscriptScrollOptions) {
+  constructor({ offset, onReserve }: TranscriptScrollOptions) {
     this.offset = offset
     this.onReserve = onReserve
 
@@ -163,8 +200,9 @@ export class TranscriptScroll implements TranscriptScrollController {
     }
 
     const anchor = offsetWithin(element, prompt)
+    const offset = this.resolveOffset(element)
 
-    this.mode = { kind: 'anchored', anchor, held: null }
+    this.mode = { kind: 'anchored', anchor, offset, held: null }
 
     // Reserve first: the target is only reachable once the room exists.
     this.reserveSpacer(element.clientHeight)
@@ -176,7 +214,16 @@ export class TranscriptScroll implements TranscriptScrollController {
     }
 
     this.reserve(element)
-    this.glideTo(element, anchor - this.offset)
+    this.glideTo(element, anchor - offset)
+  }
+
+  /**
+   * Get the room to leave above the prompt: the given offset, the element's `scroll-padding-top`, or the default.
+   */
+  protected resolveOffset(element: HTMLElement): number {
+    const offset = typeof this.offset === 'function' ? this.offset() : this.offset
+
+    return Math.max(0, offset ?? scrollPaddingTop(element) ?? DEFAULT_OFFSET)
   }
 
   /**
@@ -207,7 +254,7 @@ export class TranscriptScroll implements TranscriptScrollController {
     const content = this.content(element)
 
     // A thread that fits the box is wholly on screen, so there is nothing to anchor and nothing to reserve.
-    const room = content <= element.clientHeight ? 0 : element.clientHeight - (content - mode.anchor) - this.offset
+    const room = content <= element.clientHeight ? 0 : element.clientHeight - (content - mode.anchor) - mode.offset
 
     this.reserveSpacer(Math.max(0, room))
 

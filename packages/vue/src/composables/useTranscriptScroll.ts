@@ -4,9 +4,11 @@ import {
   nextTick,
   onScopeDispose,
   shallowRef,
+  toValue,
   watch,
   type ComputedRef,
   type CSSProperties,
+  type MaybeRefOrGetter,
   type Ref,
 } from 'vue'
 
@@ -31,13 +33,14 @@ export type TranscriptScroll = {
 /**
  * Anchor the newest prompt near the top of the transcript and hold it there.
  */
-export function useTranscriptScroll({ offset }: { offset?: number } = {}): TranscriptScroll {
+export function useTranscriptScroll({
+  offset,
+}: { offset?: MaybeRefOrGetter<number | null | undefined> } = {}): TranscriptScroll {
   const container = shallowRef<HTMLElement | null>(null)
   const spacer = shallowRef(0)
 
-  // The offset is passed through as given, so an absent one takes the core's default.
   const scroll = createTranscriptScroll({
-    offset,
+    offset: () => toValue(offset),
     onReserve: (height) => {
       spacer.value = height
     },

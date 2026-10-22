@@ -27,6 +27,7 @@ export function Chat({
   hasPrevious = false,
   loadPrevious = loadNothing,
   anchorPrompts = true,
+  anchorOffset,
   children,
   ref,
 }: ChatProps): ReactNode {
@@ -42,7 +43,7 @@ export function Chat({
     onError,
   })
 
-  const scroll = useTranscriptScroll()
+  const scroll = useTranscriptScroll({ offset: anchorOffset })
   const composer = useChatComposer(thread.store, {
     beginTurn: anchorPrompts
       ? () => {

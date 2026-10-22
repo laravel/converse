@@ -13,6 +13,7 @@ import { Chat } from '../src/Chat'
 import type { ChatRef, ChatRenderProps } from '../src/types'
 
 const beginTurn = vi.hoisted(() => vi.fn())
+const created = vi.hoisted(() => vi.fn<(options: ChatCore.TranscriptScrollOptions) => void>())
 
 // jsdom lays nothing out, so the anchor reserves no room and glides nowhere: the call is the observable.
 vi.mock('@laravel/converse', async (importOriginal) => {
@@ -21,6 +22,8 @@ vi.mock('@laravel/converse', async (importOriginal) => {
   return {
     ...core,
     createTranscriptScroll: (options: ChatCore.TranscriptScrollOptions): ChatCore.TranscriptScrollController => {
+      created(options)
+
       const scroll = core.createTranscriptScroll(options)
 
       return {
@@ -126,6 +129,33 @@ describe('prompt anchoring', () => {
     })
 
     expect(beginTurn).not.toHaveBeenCalled()
+  })
+
+  it('anchors at the given offset, and at the latest one after it changes', () => {
+    const offset = () => created.mock.lastCall?.[0].offset as () => number | null | undefined
+
+    renderChat()
+
+    expect(offset()()).toBeUndefined()
+
+    cleanup()
+
+    const chat = (anchorOffset: number) => (
+      <Chat chat={{ endpoint: '/chat' }} connection={holds} anchorOffset={anchorOffset}>
+        {() => null}
+      </Chat>
+    )
+
+    const { rerender } = render(chat(64))
+    const given = offset()
+
+    expect(given()).toBe(64)
+
+    created.mockClear()
+    rerender(chat(80))
+
+    expect(created).not.toHaveBeenCalled()
+    expect(given()).toBe(80)
   })
 })
 

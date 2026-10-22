@@ -199,7 +199,7 @@ return (
 
 Give `container` to the scrollable element as its `ref` and render `spacerStyle` on an empty element placed last inside it, then call `beginTurn` right after sending. The anchor is released once the user scrolls. The `<Chat>` component does this for you unless you pass `anchorPrompts={false}`.
 
-You may pass an `offset` to change the distance from the top of the container:
+The hook anchors the prompt at the distance set by the container's `scroll-padding-top` CSS property. Without the property, the hook anchors the prompt 24 pixels below the top of the container. You may pass an `offset` in pixels to override the property:
 
 ```ts
 useTranscriptScroll({ offset: 48 });
@@ -244,6 +244,7 @@ type ChatProps = {
 
     // The component's own
     anchorPrompts?: boolean;
+    anchorOffset?: number;
     hasPrevious?: boolean;
     loadPrevious?: () => void;
     ref?: Ref<ChatRef>;
@@ -252,7 +253,7 @@ type ChatProps = {
 };
 ```
 
-The `hasPrevious` and `loadPrevious` props are passed straight through to the render prop, for a page driving pagination itself rather than nesting `<InfiniteScroll>`. The `anchorPrompts` prop is covered in the [Laravel Converse documentation](https://github.com/laravel/converse#scrolling-the-transcript).
+The `hasPrevious` and `loadPrevious` props are passed straight through to the render prop, for a page driving pagination itself rather than nesting `<InfiniteScroll>`. The `anchorPrompts` and `anchorOffset` props are covered in the [Laravel Converse documentation](https://github.com/laravel/converse#scrolling-the-transcript).
 
 A `ref` receives the same values as the render prop, so you may use them outside of it, such as from an effect.
 
