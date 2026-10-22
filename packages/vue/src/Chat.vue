@@ -90,7 +90,7 @@ const composerBindings = {
 
 defineSlots<{ default(props: ChatSlotProps): unknown }>()
 
-defineExpose({ ...thread, reset: composer.reset, composer: composerBindings })
+defineExpose({ ...thread, composer: composerBindings })
 </script>
 
 <template>
@@ -119,7 +119,6 @@ defineExpose({ ...thread, reset: composer.reset, composer: composerBindings })
     :cancel="thread.cancel"
     :clear-error="thread.clearError"
     :composer="composerBindings"
-    :reset="composer.reset"
     :is-awaiting-content="isAwaitingContent"
   />
 </template>

@@ -148,13 +148,15 @@ describe('cancel', () => {
     await running
   })
 
-  it('keeps reset on the local path, since dropping a thread is not stopping its run', async () => {
+  it('keeps a thread switch on the local path, since dropping a thread is not stopping its run', async () => {
     const { connection, requests, stopped, held } = stoppable()
-    const chat = chatWith(sourceRef(), { connection })
+    const source = sourceRef()
+    const chat = chatWith(source, { connection })
     const running = chat.send('Hello')
 
     await settle()
-    chat.reset()
+    source.current = { endpoint: '/chat', threadId: 'conv-2' }
+    chat.syncSource()
 
     expect(stopped).toEqual([])
     expect(requests[0].signal.aborted).toBe(true)

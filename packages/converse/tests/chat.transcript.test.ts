@@ -371,18 +371,6 @@ describe('the transcript', () => {
     expect(chat.messages).toEqual([])
     expect(chat.threadId).toBe('conv-2')
   })
-
-  it('stops reading server history after a reset', async () => {
-    const { connection } = transport()
-    const chat = chatWith(sourceRef({ threadId: 'conv-1', messages: [payloadMessage()] }), { connection })
-
-    expect(chat.messages).toHaveLength(1)
-
-    chat.reset()
-
-    expect(chat.messages).toEqual([])
-    expect(chat.threadId).toBeNull()
-  })
 })
 
 describe('syncSource', () => {
@@ -523,28 +511,6 @@ describe('syncSource', () => {
     expect(heard()).toBe(0)
     expect(chat.threadId).toBe('conv-9')
     expect(chat.messages).toHaveLength(2)
-  })
-
-  // `reset` cannot delete server rows, so it stops reading them. A real switch
-  // is a different transcript, which is worth reading again.
-  it('reads server history again after a reset', () => {
-    const { connection } = transport()
-    const payload = sourceRef({
-      threadId: 'conv-1',
-      messages: [payloadMessage()],
-    })
-    const chat = chatWith(payload, { connection })
-
-    expect(chat.messages).toHaveLength(1)
-
-    chat.reset()
-
-    expect(chat.messages).toEqual([])
-
-    name(payload, 'conv-2')
-    chat.syncSource()
-
-    expect(chat.messages).toHaveLength(1)
   })
 })
 

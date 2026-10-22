@@ -11,7 +11,7 @@ export type UseChatComposerOptions = {
 /**
  * The draft a `useChatComposer` call holds.
  */
-export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'reset'> & {
+export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear'> & {
   /**
    * Two-way bindable: `v-model="draft"`.
    */
@@ -44,6 +44,5 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
     draft,
     submit: composer.submit,
     clear: composer.clear,
-    reset: composer.reset,
   }
 }

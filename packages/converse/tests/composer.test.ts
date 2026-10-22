@@ -9,8 +9,6 @@ import { createChatComposer } from '../src/composer'
 function chatStore(overrides: Partial<ChatState> = {}) {
   const sent: string[] = []
   const state = { streaming: false, busy: false, ...overrides } as ChatState
-  const reset = vi.fn()
-
   const chat = {
     getState: () => state,
     send: async (message: string) => {
@@ -20,10 +18,9 @@ function chatStore(overrides: Partial<ChatState> = {}) {
 
       return true
     },
-    reset,
   } as unknown as ChatStore
 
-  return { chat, sent, state, reset }
+  return { chat, sent, state }
 }
 
 describe('submit', () => {
@@ -142,17 +139,6 @@ describe('the draft', () => {
     composer.setDraft('Typing')
     expect(listener).toHaveBeenCalledOnce()
   })
-
-  it('is emptied when the thread is reset', () => {
-    const { chat, reset } = chatStore()
-    const composer = createChatComposer({ chat })
-
-    composer.setDraft('Half a question')
-    composer.reset()
-
-    expect(reset).toHaveBeenCalledOnce()
-    expect(composer.getDraft()).toBe('')
-  })
 })
 
 describe('a draft the store did not keep', () => {
@@ -160,7 +146,6 @@ describe('a draft the store did not keep', () => {
     const chat = {
       getState: () => ({ busy: true }) as ChatState,
       send: async () => false,
-      reset: () => {},
     } as unknown as ChatStore
 
     const composer = createChatComposer({ chat })
@@ -179,7 +164,6 @@ describe('a draft the store did not keep', () => {
     const chat = {
       getState: () => ({ busy: true }) as ChatState,
       send: async () => false,
-      reset: () => {},
     } as unknown as ChatStore
 
     const composer = createChatComposer({ chat })
@@ -197,7 +181,6 @@ describe('a draft the store did not keep', () => {
     const chat = {
       getState: () => ({ busy: true }) as ChatState,
       send: async () => false,
-      reset: () => {},
     } as unknown as ChatStore
 
     const composer = createChatComposer({ chat })

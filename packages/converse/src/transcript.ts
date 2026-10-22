@@ -59,8 +59,6 @@ export class Transcript {
   // Keyed by the stored message itself, so a payload that carries its updated copy ends the continuation.
   protected continuations = new WeakMap<ChatMessage, ChatMessage>()
 
-  protected dropped = false
-
   protected renderedSource: RenderedSource | null = null
 
   constructor(protected config: TranscriptConfig) {}
@@ -114,10 +112,6 @@ export class Transcript {
    * Get the transcript, as the server last described it.
    */
   public stored(history: ChatMessage[] | undefined = this.config.history?.()): ChatMessage[] {
-    if (this.dropped) {
-      return []
-    }
-
     // A history getter that answers nothing leaves the payload's transcript in charge.
     const source = history ?? this.renderSource()
 
@@ -306,20 +300,6 @@ export class Transcript {
     if (paused !== undefined && !this.overrides.has(paused.id)) {
       this.answered.add(paused.id)
     }
-  }
-
-  /**
-   * Stop rendering the server's account of the thread.
-   */
-  public dropHistory(): void {
-    this.dropped = true
-  }
-
-  /**
-   * Render the server's account of the thread again.
-   */
-  public keepHistory(): void {
-    this.dropped = false
   }
 
   /**

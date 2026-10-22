@@ -88,7 +88,6 @@ export function Chat({
     cancel: thread.cancel,
     clearError: thread.clearError,
     composer: composerBindings,
-    reset: composer.reset,
     isAwaitingContent,
   }
 

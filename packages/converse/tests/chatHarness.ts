@@ -200,7 +200,6 @@ export function chatWith(source: Payload | ChatSource, options: Options = { conn
     retry: store.retry,
     cancel: store.cancel,
     clearError: store.clearError,
-    reset: store.reset,
     syncSource: store.syncSource,
   }
 }

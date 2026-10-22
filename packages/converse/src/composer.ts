@@ -16,7 +16,6 @@ export type ChatComposer = {
   setDraft: (value: string) => void
   submit: (message?: string) => void
   clear: () => void
-  reset: () => void
   subscribe: (listener: () => void) => () => void
 }
 
@@ -43,7 +42,6 @@ export class Composer implements ChatComposer {
     this.setDraft = this.setDraft.bind(this)
     this.submit = this.submit.bind(this)
     this.clear = this.clear.bind(this)
-    this.reset = this.reset.bind(this)
     this.subscribe = this.subscribe.bind(this)
   }
 
@@ -106,14 +104,6 @@ export class Composer implements ChatComposer {
    */
   public clear(): void {
     this.setDraft('')
-  }
-
-  /**
-   * Empty the draft and the thread it was being written to.
-   */
-  public reset(): void {
-    this.config.chat.reset()
-    this.clear()
   }
 
   /**

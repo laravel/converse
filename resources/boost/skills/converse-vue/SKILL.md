@@ -18,7 +18,7 @@ This step is complete when every component prop, slot value, composable, and typ
 
 ### 2. Render with `<Chat>` by default
 
-Pass the `Converse::chat()` payload, typed `ChatPayload`, to the renderless `<Chat :chat>` and render everything from its default slot: `messages`, `status`, `streaming`, `error`, `errorCode`, `validationErrors`, `pendingApprovals`, `queued`, `can`, `send`, `respond`, `approve`, `reject`, `retry`, `cancel`, `sync`, `clearError`, `reset`, `composer`, `isAwaitingContent`, and `infiniteScrollProps`. Pass options as props: `queue` (read each time a message arrives busy, so it can change at runtime), `history`, `headers`, `csrf-token`, `credentials`, `connection`, `:on-event`, `:on-finish`, `:on-error`, and `:anchor-prompts="false"` to stop anchoring each prompt.
+Pass the `Converse::chat()` payload, typed `ChatPayload`, to the renderless `<Chat :chat>` and render everything from its default slot: `messages`, `status`, `streaming`, `error`, `errorCode`, `validationErrors`, `pendingApprovals`, `queued`, `can`, `send`, `respond`, `approve`, `reject`, `retry`, `cancel`, `sync`, `clearError`, `composer`, `isAwaitingContent`, and `infiniteScrollProps`. Pass options as props: `queue` (read each time a message arrives busy, so it can change at runtime), `history`, `headers`, `csrf-token`, `credentials`, `connection`, `:on-event`, `:on-finish`, `:on-error`, and `:anchor-prompts="false"` to stop anchoring each prompt.
 
 The slot's `composer` holds the input: `v-model="composer.draft"`, `@submit.prevent="composer.submit()"`, `:ref="composer.container"` on the scrollable transcript, and an empty last child with `:style="composer.spacerStyle"`. Mark each user prompt element with `v-bind="{ [promptAttribute]: '' }"` so the anchor can find it.
 

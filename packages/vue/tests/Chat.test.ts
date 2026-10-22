@@ -94,7 +94,6 @@ describe('the default slot', () => {
         'cancel',
         'clearError',
         'composer',
-        'reset',
         'isAwaitingContent',
       ]),
     )
@@ -228,21 +227,6 @@ describe('the composer', () => {
 
     wrapper.unmount()
   })
-
-  it('empties the draft and the thread through the slot reset', async () => {
-    const { wrapper, slot } = mountChat({ chat: { endpoint: '/chat' }, connection: answering() })
-
-    await slot().send('Hello')
-    await wrapper.find('input').setValue('Half a thought')
-
-    slot().reset()
-    await nextTick()
-
-    expect(slot().messages).toEqual([])
-    expect(slot().composer.draft).toBe('')
-
-    wrapper.unmount()
-  })
 })
 
 describe('the exposed instance', () => {
@@ -264,22 +248,6 @@ describe('the exposed instance', () => {
     await nextTick()
 
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('From the parent')
-
-    wrapper.unmount()
-  })
-
-  // The same `reset` the slot receives, so a parent clearing the chat does not leave a stale draft behind.
-  it('empties the draft as well as the thread on reset', async () => {
-    const { wrapper } = mountChat({ chat: { endpoint: '/chat' }, connection: answering() })
-
-    await wrapper.vm.send('Hello')
-    await wrapper.find('input').setValue('Half a thought')
-
-    wrapper.vm.reset()
-    await nextTick()
-
-    expect(wrapper.vm.messages).toEqual([])
-    expect(wrapper.vm.composer.draft).toBe('')
 
     wrapper.unmount()
   })

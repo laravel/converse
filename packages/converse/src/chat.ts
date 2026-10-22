@@ -79,7 +79,6 @@ export type ChatStore = {
   cancel: () => Promise<void>
   detach: () => void
   clearError: () => void
-  reset: () => void
 }
 
 /**
@@ -285,7 +284,6 @@ export class ChatEngine implements ChatStore {
     this.cancel = this.cancel.bind(this)
     this.detach = this.detach.bind(this)
     this.clearError = this.clearError.bind(this)
-    this.reset = this.reset.bind(this)
   }
 
   /**
@@ -365,7 +363,6 @@ export class ChatEngine implements ChatStore {
 
     this.detach()
     this.forgetLocalState()
-    this.transcript.keepHistory()
     this.threadId = id
     this.notify()
 
@@ -620,17 +617,6 @@ export class ChatEngine implements ChatStore {
       void this.drain()
     }
 
-    this.notify()
-  }
-
-  /**
-   * Drop the thread, along with everything rendered from it.
-   */
-  public reset(): void {
-    this.detach()
-    this.forgetLocalState()
-    this.transcript.dropHistory()
-    this.threadId = null
     this.notify()
   }
 

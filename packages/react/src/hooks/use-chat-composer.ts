@@ -11,7 +11,7 @@ export type UseChatComposerOptions = {
 /**
  * The draft a `useChatComposer` call holds.
  */
-export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'reset'> & {
+export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear'> & {
   draft: string
   setDraft: (value: string) => void
   composer: ChatComposer
@@ -44,7 +44,6 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
       setDraft: composer.setDraft,
       submit: composer.submit,
       clear: composer.clear,
-      reset: composer.reset,
       composer,
     }),
     [composer, draft],

@@ -371,13 +371,13 @@ describe('the queue', () => {
   })
 
   /*
-   * `reset()` aborts the run and hands the store back in the same breath, so the next send takes the wire
+   * Switching threads aborts the run and hands the store back in the same breath, so the next send takes the wire
    * while the run it replaced is still unwinding — an abort is not delivered until the read resumes. The
    * abandoned run still owns the answer it was writing, but the status is the live run's: a run reporting
    * `ready` from there leaves the store looking idle while a stream is arriving, and the next send walks
    * straight past `isBusy()` and opens a request over a run nothing ever aborted.
    */
-  it('lets a run abandoned by reset() speak for its own message and not for the store', async () => {
+  it('lets a run abandoned by a thread switch speak for its own message and not for the store', async () => {
     const { connection, next, requests } = transport()
     const abandoned = deferred()
     const live = deferred()
@@ -406,12 +406,14 @@ describe('the queue', () => {
       request.signal.throwIfAborted()
     })
 
-    const chat = chatWith(sourceRef(), { connection })
+    const source = sourceRef()
+    const chat = chatWith(source, { connection })
 
     void chat.send('First')
     await settle()
 
-    chat.reset()
+    source.current = { endpoint: '/chat', threadId: 'conv-2' }
+    chat.syncSource()
     void chat.send('Second')
     await settle()
 
@@ -446,7 +448,7 @@ describe('the queue', () => {
    * thread nobody is looking at and holds the queue back — `drain()` refuses to run while the store
    * says `error`.
    */
-  it('keeps the error of a run abandoned by reset() off the store', async () => {
+  it('keeps the error of a run abandoned by a thread switch off the store', async () => {
     const { connection, next, requests } = transport()
     const abandoned = deferred()
     const live = deferred()
@@ -469,12 +471,14 @@ describe('the queue', () => {
       request.signal.throwIfAborted()
     })
 
-    const chat = chatWith(sourceRef(), { connection })
+    const source = sourceRef()
+    const chat = chatWith(source, { connection })
 
     void chat.send('First')
     await settle()
 
-    chat.reset()
+    source.current = { endpoint: '/chat', threadId: 'conv-2' }
+    chat.syncSource()
     void chat.send('Second')
     await settle()
 
@@ -499,11 +503,11 @@ describe('the queue', () => {
   })
 
   /*
-   * The same window, reached by the other exit: a run whose answer had already arrived when `reset()` aborted
+   * The same window, reached by the other exit: a run whose answer had already arrived when the switch aborted
    * it resolves rather than throwing, so it walks the success path instead of the failure one. `ready`,
    * `onFinish` and the drain all belong to whoever holds the wire now.
    */
-  it('lets a run that finished after reset() speak for its own message and not for the store', async () => {
+  it('lets a run that finished after a thread switch speak for its own message and not for the store', async () => {
     const { connection, next, requests } = transport()
     const finished: ChatMessage[] = []
     const abandoned = deferred()
@@ -531,7 +535,8 @@ describe('the queue', () => {
       request.signal.throwIfAborted()
     })
 
-    const chat = chatWith(sourceRef(), {
+    const source = sourceRef()
+    const chat = chatWith(source, {
       connection,
       onFinish: (message) => finished.push(message),
     })
@@ -539,7 +544,8 @@ describe('the queue', () => {
     void chat.send('First')
     await settle()
 
-    chat.reset()
+    source.current = { endpoint: '/chat', threadId: 'conv-2' }
+    chat.syncSource()
     void chat.send('Second')
     await settle()
 

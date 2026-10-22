@@ -53,7 +53,6 @@ export type UseChatReturn = {
   sync: () => Promise<void>
   cancel: () => Promise<void>
   clearError: () => void
-  reset: () => void
   /**
    * The framework-free store underneath, for anything this does not surface.
    */
@@ -139,6 +138,5 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     sync: store.sync,
     cancel: store.cancel,
     clearError: store.clearError,
-    reset: store.reset,
   }
 }

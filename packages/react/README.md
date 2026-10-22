@@ -173,7 +173,7 @@ const thread = useRef<ChatRef>(null);
     )}
 </Chat>
 
-<button onClick={() => thread.current?.reset()}>Start over</button>
+<button onClick={() => thread.current?.sync()}>Check for new messages</button>
 ```
 
 ## The `useChat` Hook
@@ -461,7 +461,7 @@ return (
 );
 ```
 
-Submitting clears the draft automatically. The hook also returns the `clear` and `reset` methods.
+Submitting clears the draft automatically. The hook also returns the `clear` method, which empties the draft without sending it.
 
 ## Anchoring The Transcript
 

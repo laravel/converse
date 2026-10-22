@@ -161,7 +161,7 @@ const thread = useTemplateRef("thread");
         <!-- ... -->
     </Chat>
 
-    <button @click="thread?.reset()">Start over</button>
+    <button @click="thread?.sync()">Check for new messages</button>
 </template>
 ```
 
@@ -408,7 +408,7 @@ const { draft, submit } = useChatComposer(chat.store);
 </template>
 ```
 
-Submitting clears the draft automatically. The composable also returns the `clear` and `reset` methods.
+Submitting clears the draft automatically. The composable also returns the `clear` method, which empties the draft without sending it.
 
 ## Anchoring The Transcript
 
