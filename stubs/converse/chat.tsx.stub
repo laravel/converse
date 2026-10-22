@@ -18,31 +18,34 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                 approve,
                 reject,
                 cancel,
+                retry,
                 clearError,
                 composer,
                 isAwaitingContent,
                 infiniteScrollProps,
             }) => (
-                <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-1 flex-col px-4">
-                    <header className="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800">
-                        <span>{status}</span>
-                        <Form
-                            action="/chat/new"
-                            method="post"
-                            options={{ reset: ['chat.messages'] }}
-                            className="ml-auto"
-                        >
-                            <button type="submit" className="underline">
-                                New conversation
-                            </button>
-                        </Form>
-                    </header>
+                <div className="flex min-h-0 grow basis-0 flex-col">
+                    <div className="mx-auto w-full max-w-3xl px-4">
+                        <header className="flex items-center gap-3 border-b border-neutral-200 py-3 text-xs text-neutral-500 dark:border-neutral-800">
+                            <span>{status}</span>
+                            <Form
+                                action="/chat/new"
+                                method="post"
+                                options={{ reset: ['chat.messages'] }}
+                                className="ml-auto"
+                            >
+                                <button type="submit" className="underline">
+                                    New conversation
+                                </button>
+                            </Form>
+                        </header>
+                    </div>
 
                     <div
                         ref={composer.container}
-                        className="min-h-0 flex-1 overflow-y-auto"
+                        className="min-h-0 flex-1 scroll-pt-6 overflow-y-auto"
                     >
-                        <div className="flex min-h-full flex-col gap-6 py-6">
+                        <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-6">
                             {messages.length === 0 && (
                                 <p className="my-auto text-center text-sm text-neutral-400">
                                     Send a message to get started.
@@ -217,52 +220,63 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                         </div>
                     </div>
 
-                    {error && (
-                        <p className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
-                            {error}
-                            <button
-                                type="button"
-                                className="ml-2 underline"
-                                onClick={clearError}
-                            >
-                                Dismiss
-                            </button>
-                        </p>
-                    )}
-
-                    <form
-                        className="flex gap-2 border-t border-neutral-200 py-3 dark:border-neutral-800"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            composer.submit();
-                        }}
-                    >
-                        <input
-                            value={composer.draft}
-                            onChange={(event) =>
-                                composer.setDraft(event.target.value)
-                            }
-                            className="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
-                            placeholder="Message"
-                        />
-
-                        {streaming ? (
-                            <button
-                                type="button"
-                                className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-                                onClick={() => cancel()}
-                            >
-                                Stop
-                            </button>
-                        ) : (
-                            <button
-                                type="submit"
-                                className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-                            >
-                                Send
-                            </button>
+                    <footer className="mx-auto w-full max-w-3xl px-4">
+                        {error && (
+                            <p className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
+                                {error}
+                                {can.retry && (
+                                    <button
+                                        type="button"
+                                        className="ml-2 underline"
+                                        onClick={() => retry()}
+                                    >
+                                        Retry
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="ml-2 underline"
+                                    onClick={() => clearError()}
+                                >
+                                    Dismiss
+                                </button>
+                            </p>
                         )}
-                    </form>
+
+                        <form
+                            className="flex gap-2 border-t border-neutral-200 py-3 dark:border-neutral-800"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                composer.submit();
+                            }}
+                        >
+                            <input
+                                value={composer.draft}
+                                onChange={(event) =>
+                                    composer.setDraft(event.target.value)
+                                }
+                                className="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
+                                placeholder="Message"
+                            />
+
+                            {streaming ? (
+                                <button
+                                    type="button"
+                                    className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                    onClick={() => cancel()}
+                                >
+                                    Stop
+                                </button>
+                            ) : (
+                                <button
+                                    type="submit"
+                                    className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                >
+                                    Send
+                                </button>
+                            )}
+                        </form>
+                    </footer>
                 </div>
             )}
         </Chat>
