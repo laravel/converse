@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Sleep;
 use Illuminate\Testing\TestResponse;
 use Laravel\Converse\Contracts\RunStore;
@@ -388,6 +390,62 @@ it('rejects a guest', function (): void {
     $this->app['auth']->forgetGuards();
 
     $this->get('/converse/support/web/thread-1/stream')->assertUnauthorized();
+});
+
+it('throttles a user following one stream too often', function (): void {
+    foreach (range(1, 10) as $attempt) {
+        $this->get('/converse/support/web/thread-1/stream')->assertOk();
+    }
+
+    $this->get('/converse/support/web/thread-1/stream')->assertTooManyRequests();
+});
+
+it('throttles each user and stream on its own', function (): void {
+    foreach (range(1, 10) as $attempt) {
+        $this->get('/converse/support/web/thread-1/stream')->assertOk();
+    }
+
+    $this->get('/converse/support/web/thread-2/stream')->assertOk();
+
+    $this->actingAs(new GenericUser(['id' => 8]));
+
+    $this->get('/converse/support/web/thread-1/stream')->assertOk();
+});
+
+it('throttles the user the connection resolves', function (): void {
+    $id = 1;
+
+    Converse::resolveUsersUsing(function () use (&$id): GenericUser {
+        return new GenericUser(['id' => $id]);
+    });
+
+    foreach (range(1, 10) as $attempt) {
+        $this->get('/converse/support/web/thread-1/stream')->assertOk();
+    }
+
+    $this->get('/converse/support/web/thread-1/stream')->assertTooManyRequests();
+
+    $id = 2;
+
+    $this->get('/converse/support/web/thread-1/stream')->assertOk();
+});
+
+it('does not throttle reads that do not hold a stream open', function (string $transport, string $query): void {
+    config()->set('converse.connections.web.transport', $transport);
+
+    foreach (range(1, 15) as $attempt) {
+        $this->get('/converse/support/web/thread-1/stream'.$query)->assertOk();
+    }
+})->with([
+    'catch up' => ['stream', '?follow=0'],
+    'poll' => ['poll', ''],
+]);
+
+it('throttles the stream with the limiter the application defines', function (): void {
+    RateLimiter::for('converse-stream', fn (): Limit => Limit::perMinute(1));
+
+    $this->get('/converse/support/web/thread-1/stream')->assertOk();
+    $this->get('/converse/support/web/thread-1/stream')->assertTooManyRequests();
 });
 
 it('hands a reloaded page the offset to follow on from', function (): void {

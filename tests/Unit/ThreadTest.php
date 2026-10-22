@@ -252,6 +252,34 @@ it('reports whether the bot sent a message in the thread', function (): void {
         ->and($fake->sent())->toHaveCount(1);
 });
 
+it('reports only bot messages that are live in the active thread or are its root', function (): void {
+    Converse::fake();
+    Converse::bot('demo')->connection('fake');
+
+    $root = new Thread('fake', 'C1', bot: 'demo')->send('I opened this thread.');
+    $thread = new Thread('fake', 'C1', $root->id(), bot: 'demo');
+    $sibling = new Thread('fake', 'C1', 'T2', bot: 'demo')->send('Elsewhere.');
+    $deleted = $thread->send('Gone soon.');
+    $thread->delete($deleted->id());
+
+    expect($thread->hasSent($root->id()))->toBeTrue()
+        ->and($thread->hasSent($sibling->id()))->toBeFalse()
+        ->and($thread->hasSent($deleted->id()))->toBeFalse()
+        ->and(new Thread('fake', 'C1', bot: 'demo')->hasSent($sibling->id()))->toBeFalse();
+});
+
+it('forgets a root message the bot deletes from inside its thread', function (): void {
+    Converse::fake();
+    Converse::bot('demo')->connection('fake');
+
+    $root = new Thread('fake', 'C1', bot: 'demo')->send('I opened this thread.');
+    $thread = new Thread('fake', 'C1', $root->id(), bot: 'demo');
+
+    $thread->delete($root->id());
+
+    expect($thread->hasSent($root->id()))->toBeFalse();
+});
+
 it('reports whether the bot started the thread', function (): void {
     Converse::fake();
     Converse::bot('demo')->connection('fake');

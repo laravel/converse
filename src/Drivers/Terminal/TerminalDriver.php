@@ -13,6 +13,7 @@ use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Markdown;
@@ -21,7 +22,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class TerminalDriver extends Driver implements SupportsUpdateStatuses
+class TerminalDriver extends Driver implements SupportsUpdateStatuses, TreatsDirectMessagesAsMentions
 {
     public const string CONNECTION = 'terminal';
 

@@ -34,3 +34,16 @@ it('refuses to edit a message this bot did not post', function (): void {
 
     expect($fake->edited())->toBeEmpty();
 });
+
+it('refuses to edit a message this bot posted in a sibling thread', function (): void {
+    $fake = Converse::fake();
+    $sibling = new Thread('fake', 'channel-1', 'thread-2')->send('Hello');
+    $thread = new Thread('fake', 'channel-1', 'thread-1');
+
+    app(ThreadContext::class)->for($thread, function () use ($sibling): void {
+        expect(new EditMessage()->handle(new Request(['message_id' => $sibling->id(), 'text' => 'Hijacked'])))
+            ->toBe('That message was not posted by this bot, so it cannot be edited.');
+    });
+
+    expect($fake->edited())->toBeEmpty();
+});

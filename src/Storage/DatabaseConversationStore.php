@@ -303,9 +303,7 @@ class DatabaseConversationStore implements ConversationStore
     public function updateBotMessage(Thread $thread, string $messageId, string $text): void
     {
         try {
-            $threadRow = $this->threadRow($thread);
-
-            $this->messageRow($threadRow, $messageId)?->forceFill([
+            $this->threadMessageRow($thread, $messageId)?->forceFill([
                 'text' => $text,
                 'external_edited_at' => Date::now(),
             ])->save();
@@ -317,7 +315,7 @@ class DatabaseConversationStore implements ConversationStore
     public function deleteBotMessage(Thread $thread, string $messageId): void
     {
         try {
-            $row = $this->messageRow($this->threadRow($thread), $messageId);
+            $row = $this->threadMessageRow($thread, $messageId);
 
             if ($row instanceof MessageModel && ! $row->trashed()) {
                 $row->delete();
@@ -329,18 +327,9 @@ class DatabaseConversationStore implements ConversationStore
 
     public function hasSent(Thread $thread, string $messageId): bool
     {
-        $threadRows = $this->threadRows($thread->forChannel());
+        $row = $this->threadMessageRow($thread, $messageId);
 
-        if ($threadRows->isEmpty()) {
-            return false;
-        }
-
-        return ConverseManager::messageModel()::query()
-            ->withTrashed()
-            ->whereIn('thread_id', $threadRows->keys()->all())
-            ->where('external_id', $messageId)
-            ->where('role', MessageRole::Bot)
-            ->exists();
+        return $row instanceof MessageModel && $row->role === MessageRole::Bot && ! $row->trashed();
     }
 
     public function updateUserMessage(MessageUpdated $event): bool
@@ -525,6 +514,17 @@ class DatabaseConversationStore implements ConversationStore
             )
             ->get()
             ->keyBy(fn (ThreadModel $threadRow): int => (int) $threadRow->getKey());
+    }
+
+    protected function threadMessageRow(Thread $thread, string $messageId): ?MessageModel
+    {
+        $row = $this->messageRow($this->threadRow($thread), $messageId);
+
+        if (! $row instanceof MessageModel && $thread->id() === $messageId) {
+            return $this->messageRow($this->threadRow($thread->forChannel()), $messageId);
+        }
+
+        return $row;
     }
 
     protected function messageRow(?ThreadModel $threadRow, ?string $externalId): ?MessageModel

@@ -54,3 +54,17 @@ it('reports an invalid card instead of editing', function (): void {
     expect($result)->toBe('The card is invalid: A portable card image URL must be an absolute HTTP URL.')
         ->and($fake->edited())->toBeEmpty();
 });
+
+it('refuses to edit a message this bot posted in a sibling thread', function (): void {
+    $fake = Converse::fake();
+    $sibling = new Thread('fake', 'channel-1', 'thread-2')->send('Hello');
+    $thread = new Thread('fake', 'channel-1', 'thread-1');
+
+    $result = app(ThreadContext::class)->for($thread, fn (): string => new EditCard()->handle(new Request([
+        'message_id' => $sibling->id(),
+        'elements' => [['type' => 'text', 'text' => 'Hijacked.']],
+    ])));
+
+    expect($result)->toBe('That message was not posted by this bot, so it cannot be edited.')
+        ->and($fake->edited())->toBeEmpty();
+});

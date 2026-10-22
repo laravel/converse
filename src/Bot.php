@@ -29,6 +29,8 @@ use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Enums\RoutingSlot;
 use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\InvalidBotException;
+use Laravel\Converse\Scheduling\Destination;
+use Laravel\Converse\Scheduling\DestinationResolver;
 use Laravel\Converse\Scheduling\Schedule;
 
 class Bot
@@ -219,6 +221,10 @@ class Bot
 
     public function directMessage(string $connection, User|string $recipient): Thread
     {
+        if (is_string($recipient) && new Destination($connection, $recipient)->isUsername()) {
+            return Container::getInstance()->make(DestinationResolver::class)->directMessage($this, $connection, $recipient);
+        }
+
         return $this->registrar()->directMessage($connection, $recipient, $this->name);
     }
 
@@ -233,6 +239,8 @@ class Bot
     public function thread(string $connection, string $channel, ?string $thread = null): Thread
     {
         $this->ensureHasConnection($connection);
+
+        $channel = Container::getInstance()->make(DestinationResolver::class)->channel($this, new Destination($connection, $channel));
 
         return new Thread($connection, $channel, $thread, bot: $this->name);
     }

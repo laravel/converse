@@ -179,6 +179,27 @@ it('does not warn when the queue outlasts a web turn', function (): void {
         ->assertSuccessful();
 });
 
+it('says how to configure the default AI provider when it has no API key', function (): void {
+    config()->set('ai.default', 'openai');
+    config()->set('ai.providers.openai.key');
+
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
+        ->expectsOutputToContain('Converse is installed. Next, configure an AI provider so the [assistant] bot can reply. Your default provider is [openai], but you may use any provider the AI SDK supports: https://laravel.com/docs/ai-sdk#configuration')
+        ->assertSuccessful();
+});
+
+it('does not mention the AI provider when it has an API key', function (string $provider, string $key): void {
+    config()->set('ai.default', $provider);
+    config()->set("ai.providers.{$provider}.key", $key);
+
+    $this->artisan('converse:install', ['--without-web' => true, '--without-migration-prompt' => true])
+        ->doesntExpectOutputToContain('configure an AI provider')
+        ->assertSuccessful();
+})->with([
+    'anthropic' => ['anthropic', 'sk-ant-test'],
+    'ollama' => ['ollama', ''],
+]);
+
 it('leaves an assistant bot registered elsewhere alone and says how to bind it to the web', function (): void {
     File::put(base_path('routes/bot.php'), "<?php\n\nConverse::bot('assistant', SupportBot::class)->connection('slack');\n");
 
