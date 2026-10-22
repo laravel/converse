@@ -47,6 +47,20 @@ it('queues the turn on the converse queue and leaves the run queued', function (
         ->and(threadEventTypes())->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END']);
 });
 
+it('queues only the newest message of a turn that carries its history', function (): void {
+    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [
+        ['id' => 'm0', 'role' => 'user', 'content' => 'Earlier question'],
+        ['id' => 'a0', 'role' => 'assistant', 'content' => 'Earlier answer'],
+        ['id' => 'm1', 'role' => 'user', 'content' => 'Hi there'],
+    ]]))->assertAccepted();
+
+    $job = serialize(Queue::pushed(RunWebTurn::class)->sole());
+
+    expect($job)->toContain('Hi there')
+        ->not->toContain('Earlier question')
+        ->not->toContain('Earlier answer');
+});
+
 it('shows every tab the prompt of a queued turn and keeps them following', function (): void {
     postWebTurn()->assertAccepted();
 
