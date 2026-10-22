@@ -1577,6 +1577,22 @@ Converse::agent('assistant', Assistant::class)
     ->poll(5);
 ```
 
+Converse limits each user to following a thread's stream 10 times per minute, so one visitor may not occupy your workers by opening the same stream many times. Polling and catching up on a thread are not limited. You may change this limit by defining the `converse-stream` [rate limiter](/docs/{{version}}/routing#rate-limiting) within the `boot` method of your application's `AppServiceProvider`:
+
+```php
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
+
+RateLimiter::for('converse-stream', function (Request $request) {
+    return $request->boolean('follow', true)
+        ? Limit::perMinute(5)->by(($request->user()?->id ?: $request->ip()).'|'.$request->route('thread'))
+        : Limit::none();
+});
+```
+
+Your limiter receives every request for a thread's stream, so you should return `Limit::none()` for requests that only catch up on the thread.
+
 <a name="paginating-messages"></a>
 ### Paginating Messages
 
