@@ -762,7 +762,7 @@ public function boot(): void
 }
 ```
 
-On the `web` connection, the browser displays and answers approval requests instead, as described in the [web chat documentation](#approving-tools-in-the-browser).
+On the `web` connection, the browser displays and answers approval requests instead, and Converse dispatches the `WebApprovalRequested` and `WebApprovalResolved` events, as described in the [web chat documentation](#approving-tools-in-the-browser).
 
 <a name="scheduled-turns"></a>
 ### Scheduled Turns
@@ -1854,7 +1854,27 @@ function onThreadChanged() {
 </template>
 ```
 
-Such an event needs no payload, since the `sync` function reads the changes from the thread's stream. To broadcast the event on a channel per thread, you may use the chat's `threadId` value, which contains the ID of the thread the chat is displaying.
+Converse dispatches the `WebTurnAccepted` and `WebTurnFinished` events as each turn starts and finishes. Both events provide the turn's `thread` and the thread's `owner`, so you may broadcast them on the owner's private channel. The broadcast needs no payload, since the `sync` function reads the changes from the thread's stream:
+
+```php
+use App\Models\User;
+use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Event;
+use Laravel\Converse\Events\WebTurnAccepted;
+use Laravel\Converse\Events\WebTurnFinished;
+
+Event::listen(function (WebTurnAccepted|WebTurnFinished $event) {
+    $owner = $event->owner();
+
+    if ($owner instanceof User) {
+        Broadcast::private("App.Models.User.{$owner->id}")->as('ChatUpdated')->send();
+    }
+});
+```
+
+Your page may then invoke the `onThreadChanged` function above from an Echo listener for the `.ChatUpdated` event. Since the `owner` method returns `null` for a guest's thread, this example reaches only signed-in users.
+
+The `WebTurnAccepted` event's `isFirstTurn` method returns `true` for the first turn on a thread, so you may also refresh a list of the user's conversations.
 
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
@@ -1919,6 +1939,8 @@ await respond({
     "call-2": { action: "reject" },
 });
 ```
+
+Converse dispatches the `WebApprovalRequested` event when a turn pauses for approval, and the `WebApprovalResolved` event when the browser sends its decisions. Both events provide the `thread` and the pending `approvals`. In addition, the `WebApprovalResolved` event's `decisionFor` method returns the decision on a given approval.
 
 <a name="handling-errors"></a>
 ### Handling Errors

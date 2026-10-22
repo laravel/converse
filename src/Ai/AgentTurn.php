@@ -16,8 +16,10 @@ use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Storage\StoredMessage;
+use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Turn;
+use Laravel\Converse\Events\WebApprovalRequested;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\Runs\TurnEvents;
@@ -93,8 +95,16 @@ class AgentTurn implements Turn
 
     protected function streamTo(RunEventWriter $events): void
     {
-        foreach ($this->stream()->events($this->agent->stream($this->input)) as $event) {
+        $response = $this->agent->stream($this->input);
+
+        foreach ($this->stream()->events($response) as $event) {
             $events->write($event);
+        }
+
+        $request = $response->events->last(fn (object $event): bool => $event instanceof ToolApprovalRequest);
+
+        if ($request instanceof ToolApprovalRequest) {
+            event(new WebApprovalRequested($this->thread, $this->runId, array_values($request->pendingApprovals->all())));
         }
     }
 

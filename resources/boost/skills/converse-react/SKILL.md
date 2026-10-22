@@ -44,6 +44,8 @@ This step is complete when every part type, approval, and error the bot can prod
 
 A new conversation is a server concern: render Inertia's `<Form action="/chat/new" method="post" options={{ reset: ['chat.messages'] }}>` from `@inertiajs/react` with a submit button, as the scaffolded page does, whose route flashes `new_conversation` and redirects back, rather than adding a query parameter. Never use `<Link>` for it: a link cannot reset the paged transcript, so the new conversation would load the previous one's older messages. To pick up turns sent from another tab or device, call `sync()` from an effect on an interval, on window focus, or from an Echo listener, and clean the subscription up; overlapping calls reuse one read.
 
+To show turns from other tabs and devices as they happen, broadcast Converse's `WebTurnAccepted` and `WebTurnFinished` events from a listener, such as an anonymous broadcast on the owner's private channel through `$event->owner()`, and call `sync()` through a `ref` on `<Chat>` from the page's Echo listener.
+
 The component is SSR safe: the store only reads the thread from an effect in the browser, so do not touch `window` or start a read during render.
 
 To link a local checkout, add both `@laravel/converse-react@link:../converse/packages/react` and `@laravel/converse@link:../converse/packages/converse`, add `resolve: { dedupe: ['react', 'react-dom'] }` to `vite.config.ts`, and point TypeScript at the application's types in `tsconfig.json` `paths`: `"react": ["./node_modules/@types/react"]` and `"react/*": ["./node_modules/@types/react/*"]`.
