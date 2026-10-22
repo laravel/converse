@@ -26,6 +26,7 @@ use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Console\ChatCommand;
 use Laravel\Converse\Contracts\HandlesActions;
 use Laravel\Converse\Contracts\HandlesCommands;
+use Laravel\Converse\Contracts\HandlesMentions;
 use Laravel\Converse\Contracts\HandlesMessages;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Prompts\Key;
@@ -176,6 +177,16 @@ it('sends a slash command to the command handler', function (): void {
         ->expectsQuestion('You', '/refund order 1042')
         ->expectsQuestion('You', 'exit')
         ->expectsOutputToContain('Ran refund with [order 1042].')
+        ->assertSuccessful();
+});
+
+it('sends what the user types to a bot that only handles mentions', function (): void {
+    Converse::bot('mentions', MentionBot::class);
+
+    $this->artisan('converse:chat mentions')
+        ->expectsQuestion('You', 'Hello there')
+        ->expectsQuestion('You', 'exit')
+        ->expectsOutputToContain('Mentioned with: Hello there')
         ->assertSuccessful();
 });
 
@@ -554,5 +565,13 @@ class LookupOrder implements Tool
     public function schema(JsonSchema $schema): array
     {
         return ['order' => $schema->string()->required()];
+    }
+}
+
+class MentionBot implements HandlesMentions
+{
+    public function handleMention(Message $message): void
+    {
+        $message->thread()->send('Mentioned with: '.$message->text());
     }
 }

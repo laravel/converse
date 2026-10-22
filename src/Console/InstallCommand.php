@@ -64,7 +64,20 @@ class InstallCommand extends Command
             $this->call('migrate');
         }
 
+        $this->remindAboutProviderCredentials();
+
         return static::SUCCESS;
+    }
+
+    protected function remindAboutProviderCredentials(): void
+    {
+        $provider = Config::string('ai.default');
+
+        if (Config::get("ai.providers.{$provider}.key") !== null) {
+            return;
+        }
+
+        $this->components->info('Converse is installed. Next, configure an AI provider so the ['.static::BOT."] bot can reply. Your default provider is [{$provider}], but you may use any provider the AI SDK supports: https://laravel.com/docs/ai-sdk#configuration");
     }
 
     protected function warnAboutQueueRetries(): void
