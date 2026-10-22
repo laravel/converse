@@ -38,6 +38,7 @@ use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
 beforeEach(function (): void {
+    config()->set('converse.callbacks.signing_secret', 'callback-secret');
     MemoryAgent::$started = 0;
     MemoryAgent::$continued = [];
     MemoryAgent::$participants = [];

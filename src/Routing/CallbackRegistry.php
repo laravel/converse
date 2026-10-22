@@ -17,6 +17,7 @@ use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Section;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
+use Laravel\Converse\Jobs\DeliverActionCallback;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 
@@ -107,6 +108,8 @@ class CallbackRegistry
         if (! $channel instanceof Thread) {
             throw new InvalidActionCallbackException('A portable card callback button may only be rendered while sending to a thread.');
         }
+
+        DeliverActionCallback::signingSecret();
 
         $token = Str::random(32);
 

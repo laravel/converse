@@ -169,8 +169,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | Card buttons with a callback URL deliver each click there as a signed POST
-    | request from your queue. The signing secret falls back to the app key,
-    | and the queue falls back to the queue connection configured above.
+    | request from your queue. The signing secret is required and should not
+    | be your app key. The queue falls back to the connection defined above.
     |
     */
 

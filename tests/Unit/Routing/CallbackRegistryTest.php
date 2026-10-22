@@ -16,6 +16,10 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 
+beforeEach(function (): void {
+    config()->set('converse.callbacks.signing_secret', 'callback-secret');
+});
+
 function approvalCard(): Card
 {
     return Card::make('Approval')->withChildren(Actions::make(
@@ -162,6 +166,12 @@ it('consumes a single use token once it has been resolved', function (): void {
 it('refuses to render a callback button outside of a thread', function (): void {
     BlockKitRenderer::render(approvalCard());
 })->throws(InvalidActionCallbackException::class);
+
+it('refuses to render a callback button without a dedicated signing secret', function (): void {
+    config()->set(['app.key' => 'base64:'.base64_encode(random_bytes(32)), 'converse.callbacks.signing_secret' => '']);
+
+    renderApproval();
+})->throws(InvalidActionCallbackException::class, 'converse.callbacks.signing_secret');
 
 it('discards a cached callback that can no longer be unserialized', function (): void {
     $repository = new Repository(new class extends ArrayStore

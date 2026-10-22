@@ -125,6 +125,7 @@ function message(array $overrides = []): Message
 }
 
 beforeEach(function (): void {
+    config()->set('converse.callbacks.signing_secret', 'callback-secret');
     Converse::fake();
 
     RoutingHandler::$handled = [];

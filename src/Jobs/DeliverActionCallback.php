@@ -52,8 +52,27 @@ class DeliverActionCallback implements ShouldQueue
         return array_map(intval(...), array_values(config()->array('converse.callbacks.backoff', [10, 60, 300])));
     }
 
+    public static function signingSecret(): string
+    {
+        $secret = config('converse.callbacks.signing_secret');
+
+        if (! is_string($secret) || $secret === '') {
+            throw InvalidActionCallbackException::missingSigningSecret();
+        }
+
+        return $secret;
+    }
+
     public function handle(): void
     {
+        try {
+            $secret = static::signingSecret();
+        } catch (InvalidActionCallbackException $invalidActionCallbackException) {
+            $this->fail($invalidActionCallbackException);
+
+            throw $invalidActionCallbackException;
+        }
+
         $resolution = $this->validateDestination();
 
         $payload = [
@@ -68,7 +87,7 @@ class DeliverActionCallback implements ShouldQueue
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();
         $nonce = Str::random(32);
-        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, config()->string('converse.callbacks.signing_secret', '') ?: config()->string('app.key'));
+        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, $secret);
 
         Http::withBody($body, 'application/json')
             ->withHeaders([
