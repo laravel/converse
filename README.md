@@ -1793,7 +1793,7 @@ RateLimiter::for('converse-send', function (Request $request) {
 
 To remove the limit, your limiter may return `Limit::none()`. A user who exceeds the limit receives a `429` response, so the chat's [`errorCode` value](#handling-errors) becomes `rate_limited`, and its `error` value tells the user how many seconds to wait.
 
-A user may also have at most 3 turns running at once with each bot. A user who reaches this number receives a `429` response with the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable. A value of `0` allows any number of turns at once:
+A user may also have at most 3 turns running at once with each bot, across all of their threads. A user who reaches this number receives a `429` response with the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable. A value of `0` allows any number of turns at once:
 
 ```ini
 CONVERSE_WEB_CONCURRENT_TURNS=5
