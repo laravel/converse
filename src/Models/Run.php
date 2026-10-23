@@ -120,6 +120,15 @@ class Run extends Model
      * @param  Builder<static>  $query
      */
     #[Scope]
+    protected function unexpired(Builder $query): void
+    {
+        $query->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', Date::now()));
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
     protected function endedBefore(Builder $query, CarbonInterface $cutoff): void
     {
         $query->where(fn (Builder $query): Builder => $query

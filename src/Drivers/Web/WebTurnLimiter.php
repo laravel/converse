@@ -8,18 +8,21 @@ use Closure;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RateLimiting\Unlimited;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Http\Controllers\Web\Concerns\RespondsWithoutCaching;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
+use Laravel\Converse\Thread;
 use Symfony\Component\HttpFoundation\Response;
 
 /** @internal */
 class WebTurnLimiter
 {
-    public const string LIMITER = 'converse-send';
+    use RespondsWithoutCaching;
 
     public function __construct(
         protected RateLimiter $limiter,
@@ -29,8 +32,10 @@ class WebTurnLimiter
 
     /**
      * @param  Closure(): bool  $claim
+     *
+     * @throws HttpResponseException
      */
-    public function admit(WebChatRequest $request, Closure $claim): Response|bool
+    public function admit(WebChatRequest $request, Thread $thread, Closure $claim): bool
     {
         $concurrentTurns = $request->driver()->options()->concurrentTurns();
 
@@ -38,36 +43,51 @@ class WebTurnLimiter
             return $this->throttle($request, $claim);
         }
 
-        return $this->coordinator->withChannelLock($request->thread(), fn (): Response|bool => $this->runs->liveRunCount($request->thread()) >= $concurrentTurns
-            ? $this->tooManyConcurrentTurns()
-            : $this->throttle($request, $claim));
+        return $this->coordinator->withChannelLock($thread, fn (): bool => $this->admitWithinCap($request, $thread, $concurrentTurns, $claim));
+    }
+
+    public function refund(WebChatRequest $request): void
+    {
+        $this->release($this->limits($request));
     }
 
     /**
      * @param  Closure(): bool  $claim
      */
-    protected function throttle(WebChatRequest $request, Closure $claim): Response|bool
+    protected function admitWithinCap(WebChatRequest $request, Thread $thread, int $concurrentTurns, Closure $claim): bool
     {
-        $counted = [];
+        if ($this->runs->liveRunCount($thread->forChannel()) >= $concurrentTurns) {
+            throw new HttpResponseException($this->noStore([
+                'message' => 'Too many answers are running at once. Try again once one has finished.',
+                'code' => 'concurrent_turn_limit',
+            ], 429));
+        }
 
-        foreach ($this->limits($request) as $limit) {
-            $key = static::LIMITER.':'.$limit->key;
-            $counted[] = $key;
+        return $this->throttle($request, $claim);
+    }
 
-            if ($this->limiter->increment($key, $limit->decaySeconds) > $limit->maxAttempts) {
-                $this->refund($counted);
+    /**
+     * @param  Closure(): bool  $claim
+     */
+    protected function throttle(WebChatRequest $request, Closure $claim): bool
+    {
+        $limits = $this->limits($request);
 
-                return $this->tooManyTurns($request, $limit, $key);
+        foreach ($limits as $index => $limit) {
+            if ($this->limiter->increment($this->key($limit), $limit->decaySeconds) > $limit->maxAttempts) {
+                $this->release(array_slice($limits, 0, $index + 1));
+
+                throw new HttpResponseException($this->tooManyTurns($request, $limit));
             }
         }
 
-        $claimed = $claim();
-
-        if (! $claimed) {
-            $this->refund($counted);
+        if ($claim()) {
+            return true;
         }
 
-        return $claimed;
+        $this->release($limits);
+
+        return false;
     }
 
     /**
@@ -75,30 +95,41 @@ class WebTurnLimiter
      */
     protected function limits(WebChatRequest $request): array
     {
-        $limiter = $this->limiter->limiter(static::LIMITER);
+        $limiter = $this->limiter->limiter('converse-send');
 
         if ($limiter === null) {
             return [];
         }
 
-        return array_values(Collection::wrap($limiter($request))
+        $limits = $limiter($request);
+
+        if ($limits instanceof Response) {
+            throw new HttpResponseException($limits);
+        }
+
+        return array_values(Collection::wrap($limits)
             ->filter(fn (mixed $limit): bool => $limit instanceof Limit && ! $limit instanceof Unlimited)
             ->all());
     }
 
     /**
-     * @param  list<string>  $keys
+     * @param  list<Limit>  $limits
      */
-    protected function refund(array $keys): void
+    protected function release(array $limits): void
     {
-        foreach ($keys as $key) {
-            $this->limiter->decrement($key);
+        foreach ($limits as $limit) {
+            $this->limiter->decrement($this->key($limit), $limit->decaySeconds);
         }
     }
 
-    protected function tooManyTurns(WebChatRequest $request, Limit $limit, string $key): Response
+    protected function key(Limit $limit): string
     {
-        $seconds = max(1, $this->limiter->availableIn($key));
+        return 'converse-send:'.$limit->key;
+    }
+
+    protected function tooManyTurns(WebChatRequest $request, Limit $limit): Response
+    {
+        $seconds = max(1, $this->limiter->availableIn($this->key($limit)));
         $headers = ['Retry-After' => $seconds, 'Cache-Control' => 'no-store'];
 
         /** @var (callable(WebChatRequest, array<string, mixed>): Response)|null $respond */
@@ -113,13 +144,5 @@ class WebTurnLimiter
             'code' => 'rate_limited',
             'retryAfter' => $seconds,
         ], 429, $headers);
-    }
-
-    protected function tooManyConcurrentTurns(): JsonResponse
-    {
-        return new JsonResponse([
-            'message' => 'Too many answers are running at once. Try again once one has finished.',
-            'code' => 'concurrent_turn_limit',
-        ], 429, ['Cache-Control' => 'no-store']);
     }
 }

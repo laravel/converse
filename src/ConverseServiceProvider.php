@@ -28,7 +28,6 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebDriver;
-use Laravel\Converse\Drivers\Web\WebTurnLimiter;
 use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
@@ -95,7 +94,7 @@ class ConverseServiceProvider extends ServiceProvider
                 }
 
                 return Limit::perMinute(10)->by(implode('|', [
-                    $stream->driver()->owner($stream, $stream->participant(), $stream->bot()) ?? $request->ip(),
+                    $stream->owner() ?? $request->ip(),
                     $stream->bot()->name(),
                     $stream->connectionName(),
                     $stream->threadId(),
@@ -103,16 +102,12 @@ class ConverseServiceProvider extends ServiceProvider
             });
         }
 
-        if (RateLimiter::limiter(WebTurnLimiter::LIMITER) === null) {
-            RateLimiter::for(WebTurnLimiter::LIMITER, function (Request $request): Limit {
-                $send = $request instanceof WebChatRequest ? $request : WebChatRequest::createFrom($request)->setContainer($this->app);
-
-                return Limit::perMinute(10)->by(implode('|', [
-                    $send->driver()->owner($send, $send->participant(), $send->bot()) ?? $request->ip(),
-                    $send->bot()->name(),
-                    $send->connectionName(),
-                ]));
-            });
+        if (RateLimiter::limiter('converse-send') === null) {
+            RateLimiter::for('converse-send', fn (WebChatRequest $request): Limit => Limit::perMinute(10)->by(implode('|', [
+                $request->owner(),
+                $request->bot()->name(),
+                $request->connectionName(),
+            ])));
         }
     }
 

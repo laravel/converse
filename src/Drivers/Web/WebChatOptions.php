@@ -24,7 +24,7 @@ class WebChatOptions
         protected int $streamHeartbeatSeconds,
         protected WebTransport $transport,
         protected float $pollIntervalSeconds,
-        protected int $concurrentTurns = 3,
+        protected int $concurrentTurns,
     ) {}
 
     /**

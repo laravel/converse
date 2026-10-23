@@ -167,11 +167,9 @@ class DatabaseRunStore implements RunStore
     {
         $run = $this->newRunQuery()
             ->with('thread')
-            ->whereHas('thread', fn (Builder $query): Builder => $query
-                ->where('bot', $channel->bot() ?? '')
-                ->where('connection', $channel->connection())
-                ->where('channel', $channel->channel()->id())
-                ->where(fn (Builder $query): Builder => $query->whereNotNull('agent_conversation_id')->orHas('messages')))
+            ->whereIn('thread_id', $this->channelQuery($channel)
+                ->where(fn (Builder $query): Builder => $query->whereNotNull('agent_conversation_id')->orHas('messages'))
+                ->select('id'))
             ->orderByDesc('id')
             ->first();
 
@@ -182,11 +180,8 @@ class DatabaseRunStore implements RunStore
     {
         return $this->newRunQuery()
             ->live()
-            ->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', Date::now()))
-            ->whereHas('thread', fn (Builder $query): Builder => $query
-                ->where('bot', $channel->bot() ?? '')
-                ->where('connection', $channel->connection())
-                ->where('channel', $channel->channel()->id()))
+            ->unexpired()
+            ->whereIn('thread_id', $this->channelQuery($channel)->select('id'))
             ->count();
     }
 

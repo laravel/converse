@@ -6,12 +6,14 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Routing\ResponseFactory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\SentMessage;
@@ -79,6 +81,15 @@ it('does not count a message the server refuses', function (): void {
     sendTurns(9);
 });
 
+it('does not count a message stored by a run that did not complete', function (): void {
+    postWebTurn('hello', 'helper')->assertAccepted();
+    Run::query()->update(['status' => RunStatus::Failed]);
+
+    postWebTurn('hello', 'helper')->assertConflict();
+
+    expect(RateLimiter::attempts('converse-send:'.GenericUser::class.':7|helper|web'))->toBe(1);
+});
+
 it('gives back the count of a turn that loses the race for its thread', function (): void {
     app()->instance(RunStore::class, new class extends DatabaseRunStore
     {
@@ -113,6 +124,14 @@ it('admits every turn without a converse-send limiter', function (): void {
     sendTurns(15);
 });
 
+it('answers with the response the limiter returns', function (): void {
+    RateLimiter::for('converse-send', fn (Request $request): JsonResponse => new JsonResponse(['message' => 'Closed for today.'], 503));
+
+    postWebTurn('hello', 'helper')->assertServiceUnavailable()->assertJsonPath('message', 'Closed for today.');
+
+    expect(Run::query()->count())->toBe(0);
+});
+
 it("answers with the limit's own response", function (): void {
     RateLimiter::for('converse-send', fn (Request $request): Limit => Limit::perMinute(1)->by('everyone')->response(
         fn (Request $request, array $headers): ResponseFactory|Response => response('Slow down.', 429, $headers),
@@ -141,6 +160,10 @@ it('limits how many turns one user may run at once', function (): void {
     expect(RateLimiter::attempts('converse-send:'.GenericUser::class.':7|helper|web'))->toBe(2);
 
     postWebTurn('another bot', 'other', 'm-4', 'thread-4')->assertAccepted();
+
+    $this->actingAs(new GenericUser(['id' => 8]));
+
+    postWebTurn('another user', 'helper', 'm-5', 'thread-5')->assertAccepted();
 });
 
 it('does not hold an expired run against the user', function (): void {
@@ -149,7 +172,7 @@ it('does not hold an expired run against the user', function (): void {
 
     postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
 
-    $this->travel(10)->minutes();
+    $this->travel(91)->seconds();
 
     postWebTurn('second', 'helper', 'm-2', 'thread-2')->assertAccepted();
 });

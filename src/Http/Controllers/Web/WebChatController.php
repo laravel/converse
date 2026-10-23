@@ -24,7 +24,6 @@ use Laravel\Converse\Runs\HeldRunEvents;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
-use Symfony\Component\HttpFoundation\Response;
 
 class WebChatController
 {
@@ -40,7 +39,7 @@ class WebChatController
         protected WebTurnLimiter $limiter,
     ) {}
 
-    public function __invoke(WebChatRequest $request): Response
+    public function __invoke(WebChatRequest $request): JsonResponse
     {
         $bot = $request->bot();
         $thread = $request->thread();
@@ -96,13 +95,7 @@ class WebChatController
             return $this->approvalMismatch($thread);
         }
 
-        $admitted = $this->limiter->admit($request, fn (): bool => $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId()));
-
-        if ($admitted instanceof Response) {
-            return $admitted;
-        }
-
-        if (! $admitted) {
+        if (! $this->limiter->admit($request, $thread, fn (): bool => $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId()))) {
             return $this->busy($request, $this->runs->liveRun($thread));
         }
 
@@ -189,6 +182,8 @@ class WebChatController
                 held: $held,
             );
         } catch (DuplicateMessageException) {
+            $this->limiter->refund($request);
+
             return $this->duplicate($request);
         }
 

@@ -51,16 +51,16 @@ trait InteractsWithWebChat
         return $this->container->make(BotRegistrar::class)->webConnection((string) $this->route('bot'), $this->connectionName());
     }
 
+    public function owner(): ?string
+    {
+        return $this->driver()->owner($this, $this->participant(), $this->bot());
+    }
+
     public function thread(): Thread
     {
         $owner = $this->owner() ?? throw new ShouldNotHappenException('A web turn reached the controller without an owner.');
 
         return $this->driver()->thread($owner, $this->threadId(), $this->bot()->name());
-    }
-
-    protected function owner(): ?string
-    {
-        return $this->driver()->owner($this, $this->participant(), $this->bot());
     }
 
     protected function failedAuthorization(): never

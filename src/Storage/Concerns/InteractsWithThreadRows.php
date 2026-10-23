@@ -20,6 +20,17 @@ trait InteractsWithThreadRows
     }
 
     /**
+     * @return Builder<ThreadModel>
+     */
+    protected function channelQuery(Thread $channel): Builder
+    {
+        return ConverseManager::threadModel()::query()
+            ->where('bot', $channel->bot() ?? '')
+            ->where('connection', $channel->connection())
+            ->where('channel', $channel->channel()->id());
+    }
+
+    /**
      * @return array{bot: string, connection: string, external_id: string}
      */
     protected function threadAttributes(Thread $thread): array

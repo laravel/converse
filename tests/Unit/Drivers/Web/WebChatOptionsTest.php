@@ -27,6 +27,14 @@ it('reads the heartbeat interval from the config', function (array $config, int 
     'negative' => [['stream_heartbeat' => -3], 0],
 ]);
 
+it('reads how many turns may run at once', function (array $config, int $turns): void {
+    expect(WebChatOptions::fromConfig($config)->concurrentTurns())->toBe($turns);
+})->with([
+    'three by default' => [[], 3],
+    'configured' => [['concurrent_turns' => '5'], 5],
+    'unlimited' => [['concurrent_turns' => 0], 0],
+]);
+
 it('never reads a followed thread again without pausing', function (array $config, int $milliseconds): void {
     expect(WebChatOptions::fromConfig($config)->streamIntervalMilliseconds())->toBe($milliseconds);
 })->with([
