@@ -107,6 +107,11 @@ class ThreadCoordinator
         $this->cache->forget($this->threadKey('steer', $thread));
     }
 
+    public function withChannelLock(Thread $thread, Closure $callback): mixed
+    {
+        return $this->blocking($this->threadKey('channel-lock', $thread->forChannel()), $callback);
+    }
+
     public function withMetaLock(Thread $thread, Closure $callback): mixed
     {
         return $this->blocking($this->threadKey('meta-lock', $thread), $callback);

@@ -24,6 +24,7 @@ class WebChatOptions
         protected int $streamHeartbeatSeconds,
         protected WebTransport $transport,
         protected float $pollIntervalSeconds,
+        protected int $concurrentTurns = 3,
     ) {}
 
     /**
@@ -42,6 +43,7 @@ class WebChatOptions
             streamHeartbeatSeconds: (int) ($config['stream_heartbeat'] ?? 2),
             transport: WebTransport::fromConfig($config),
             pollIntervalSeconds: (float) ($config['poll_interval'] ?? 2),
+            concurrentTurns: (int) ($config['concurrent_turns'] ?? 3),
         );
     }
 
@@ -61,6 +63,11 @@ class WebChatOptions
     public function allowsGuests(): bool
     {
         return $this->guests;
+    }
+
+    public function concurrentTurns(): int
+    {
+        return $this->concurrentTurns;
     }
 
     public function runTimeoutSeconds(): int

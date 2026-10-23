@@ -59,6 +59,7 @@ return [
             'stream_interval' => env('CONVERSE_WEB_STREAM_INTERVAL', 0.1),
             'stream_heartbeat' => env('CONVERSE_WEB_STREAM_HEARTBEAT', 2),
             'poll_interval' => env('CONVERSE_WEB_POLL_INTERVAL', 2),
+            'concurrent_turns' => env('CONVERSE_WEB_CONCURRENT_TURNS', 3),
         ],
 
     ],

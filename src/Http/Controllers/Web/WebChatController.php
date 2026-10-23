@@ -15,6 +15,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Drivers\Web\WebTranscript;
 use Laravel\Converse\Drivers\Web\WebTurnDispatcher;
 use Laravel\Converse\Drivers\Web\WebTurnFactory;
+use Laravel\Converse\Drivers\Web\WebTurnLimiter;
 use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Http\Controllers\Web\Concerns\RespondsWithoutCaching;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
@@ -23,6 +24,7 @@ use Laravel\Converse\Runs\HeldRunEvents;
 use Laravel\Converse\Runs\RunWriters;
 use Laravel\Converse\RunState;
 use Laravel\Converse\Thread;
+use Symfony\Component\HttpFoundation\Response;
 
 class WebChatController
 {
@@ -35,9 +37,10 @@ class WebChatController
         protected EventRouter $router,
         protected WebTranscript $transcript,
         protected RunWriters $writers,
+        protected WebTurnLimiter $limiter,
     ) {}
 
-    public function __invoke(WebChatRequest $request): JsonResponse
+    public function __invoke(WebChatRequest $request): Response
     {
         $bot = $request->bot();
         $thread = $request->thread();
@@ -93,7 +96,13 @@ class WebChatController
             return $this->approvalMismatch($thread);
         }
 
-        if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId())) {
+        $admitted = $this->limiter->admit($request, fn (): bool => $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId()));
+
+        if ($admitted instanceof Response) {
+            return $admitted;
+        }
+
+        if (! $admitted) {
             return $this->busy($request, $this->runs->liveRun($thread));
         }
 

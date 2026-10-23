@@ -178,6 +178,18 @@ class DatabaseRunStore implements RunStore
         return $run instanceof Run ? $channel->withId(Thread::fromExternalId($channel->connection(), $run->thread->external_id)->id()) : null;
     }
 
+    public function liveRunCount(Thread $channel): int
+    {
+        return $this->newRunQuery()
+            ->live()
+            ->where(fn (Builder $query): Builder => $query->whereNull('expires_at')->orWhere('expires_at', '>', Date::now()))
+            ->whereHas('thread', fn (Builder $query): Builder => $query
+                ->where('bot', $channel->bot() ?? '')
+                ->where('connection', $channel->connection())
+                ->where('channel', $channel->channel()->id()))
+            ->count();
+    }
+
     public function lastEventSequence(Thread $thread): int
     {
         return (int) $this->threadQuery($thread)->value('last_event_sequence');
