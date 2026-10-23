@@ -1779,7 +1779,7 @@ Your limiter receives every request for a thread's stream, so you should return 
 <a name="limiting-turns"></a>
 #### Limiting Turns
 
-Each turn may prompt your AI provider, so Converse limits how many turns each user may start. By default, a user may start 10 turns per minute with each bot on the `web` connection, across all of their threads. Messages that Converse refuses, such as a duplicate or a message sent while the thread is busy, do not count toward the limit. You may change the limit by defining a `converse-send` rate limiter within the `boot` method of your application's `AppServiceProvider`:
+Each turn may prompt your AI provider, so Converse limits each user to starting 10 turns per minute with each bot, across all of their threads. Messages that Converse refuses, such as a duplicate or a message sent while the thread is busy, do not count toward this limit. You may change this limit by defining the `converse-send` [rate limiter](/docs/{{version}}/routing#rate-limiting) within the `boot` method of your application's `AppServiceProvider`:
 
 ```php
 use Illuminate\Cache\RateLimiting\Limit;
@@ -1791,15 +1791,15 @@ RateLimiter::for('converse-send', function (Request $request) {
 });
 ```
 
-To remove the limit, your limiter may return `Limit::none()`. A user who exceeds the limit receives a `429` response, so the chat's [`errorCode` value](#handling-errors) becomes `rate_limited`, and its `error` value tells the user how many seconds to wait.
+You may remove the limit by returning `Limit::none()` from your limiter. Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait.
 
-A user may also have at most 3 turns running at once with each bot, across all of their threads. A user who reaches this number receives a `429` response with the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable. A value of `0` allows any number of turns at once:
+In addition, each user may have at most 3 turns running at once with each bot, across all of their threads. Converse answers a message beyond this number with a `429` response and the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable:
 
 ```ini
 CONVERSE_WEB_CONCURRENT_TURNS=5
 ```
 
-You should not add Laravel's `throttle` middleware to the `web` connection's `middleware` option, since it would also limit the requests that stream and cancel turns.
+A value of `0` allows any number of turns at once. You should not add Laravel's `throttle` middleware to the `web` connection's `middleware` option, since `throttle` would also limit the requests that stream and cancel turns.
 
 <a name="paginating-messages"></a>
 ### Paginating Messages
