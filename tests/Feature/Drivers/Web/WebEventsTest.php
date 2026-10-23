@@ -26,6 +26,7 @@ use Laravel\Converse\Events\WebTurnAccepted;
 use Laravel\Converse\Events\WebTurnFinished;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Runs\TurnEvents;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
@@ -36,7 +37,7 @@ beforeEach(function (): void {
 
     Event::listen([WebTurnAccepted::class, WebTurnFinished::class, WebApprovalRequested::class, WebApprovalResolved::class], fn (object $event) => $this->events->push($event));
 
-    DirectMessageHandler::$callback = fn (Message $message) => $message->thread()->send('Hello back');
+    DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('Hello back');
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');
 
