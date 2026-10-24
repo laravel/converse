@@ -89,6 +89,11 @@ class WebChatRequest extends FormRequest
                 }
             },
             function (Validator $validator): void {
+                foreach ($this->misplacedFiles() as $key) {
+                    $validator->errors()->add($key, 'Files may only be sent in the [files] field.');
+                }
+            },
+            function (Validator $validator): void {
                 $policy = UploadPolicy::fromConfig();
 
                 if ($validator->errors()->isEmpty() && $this->fileCount() > $policy->maxFiles()) {
@@ -170,17 +175,15 @@ class WebChatRequest extends FormRequest
      */
     public function attachments(): Collection
     {
-        $prefix = $this->messageId() ?? $this->runId();
-
         return $this->sentFiles()
             ->concat($this->uploadedFiles())
             ->values()
-            ->map(fn (array $file, int $index): Attachment => new Attachment(
+            ->map(fn (array $file): Attachment => new Attachment(
                 type: AttachmentType::fromMimeType($file['mimeType']),
                 mimeType: $file['mimeType'],
                 name: $file['name'],
                 size: strlen($file['contents']),
-                id: "{$prefix}-{$index}",
+                id: hash('sha256', $file['contents']),
                 contents: $file['contents'],
             ));
     }
@@ -209,6 +212,14 @@ class WebChatRequest extends FormRequest
             'mimeType' => $file->getMimeType() ?? Attachment::DEFAULT_MIME_TYPE,
             'name' => $file->getClientOriginalName() ?: null,
         ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function misplacedFiles(): array
+    {
+        return array_map(strval(...), array_keys(Arr::dot(Arr::except($this->allFiles(), 'files'))));
     }
 
     protected function fileCount(): int

@@ -17,6 +17,7 @@ use Laravel\Converse\Enums\MessageRole;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Message as MessageModel;
+use Laravel\Converse\Models\Run;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
@@ -261,6 +262,15 @@ it('hands a handler bot the files uploaded with a web message', function (): voi
         ->and($attachment->contents())->toBe(pngBytes());
 });
 
+it('never hands a bot a file another bot was sent under the same ids', function (): void {
+    Converse::bot('other', DirectMessageHandler::class)->connection('web');
+
+    postWebUploads([pngUpload()])->assertAccepted();
+    postWebUploads([pngUpload(contents: pngBytes().'second')], 'Look', 'other')->assertAccepted();
+
+    expect($this->received->attachments()->sole()->contents())->toBe(pngBytes().'second');
+});
+
 it('hands a handler bot an upload without any text', function (): void {
     postWebUploads([pngUpload()], '')->assertAccepted();
 
@@ -311,6 +321,19 @@ it('rejects uploads outside the upload policy under the file they name', functio
     'too large' => [fn (): array => [pngUpload(contents: pngBytes().str_repeat("\0", 100))], 'files.0', 'The attachment may not be larger than 100 B.'],
     'contents of a disallowed type' => [fn (): array => [pngUpload(), pngUpload('kitten.png', "\x7fELF\x02\x01\x01\0")], 'files.1', 'The attachment type is not allowed.'],
     'not a file' => [fn (): array => ['receipt.png'], 'files.0', 'The files.0 field must be a file.'],
+]);
+
+it('refuses a file sent anywhere but the files field', function (array $payload, string $error): void {
+    test()->withHeaders(['Accept' => 'application/json'])->post('/converse/helper/web', ['threadId' => 'thread-1', ...$payload])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors([$error => 'Files may only be sent in the [files] field.']);
+
+    expect(Run::query()->count())->toBe(0)
+        ->and($this->received)->toBeNull();
+})->with([
+    'as the message' => [fn (): array => ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => pngUpload()]]], 'messages.0.content'],
+    'in a part' => [fn (): array => ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [['type' => 'text', 'text' => 'Look', 'metadata' => ['note' => pngUpload()]]]]]], 'messages.0.content.0.metadata.note'],
+    'in a resume' => [fn (): array => ['resume' => [['interruptId' => 'call-1', 'payload' => pngUpload()]]], 'resume.0.payload'],
 ]);
 
 it('counts uploads and sent file parts against one limit', function (): void {
