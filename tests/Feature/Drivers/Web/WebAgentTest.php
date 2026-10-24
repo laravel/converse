@@ -246,6 +246,25 @@ it('hands bot middleware on a web agent the stored attachments', function (): vo
         ->and(Storage::disk('attachments')->exists((string) $seen->path()))->toBeTrue();
 });
 
+it('echoes no prompt for a blank message bot middleware dropped', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): null {
+            $message->thread()->send('Please upgrade to keep chatting.');
+
+            return null;
+        });
+
+    postWebTurn('')->assertAccepted();
+
+    expect(threadEventTypes())->toBe([
+        'RUN_STARTED',
+        'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+        'RUN_FINISHED',
+    ])
+        ->and(runTextDeltas())->toBe(['Please upgrade to keep chatting.']);
+});
+
 it('answers with what bot middleware sent before it dropped a message to a web agent', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)
         ->connection('web')

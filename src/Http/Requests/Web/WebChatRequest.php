@@ -236,15 +236,11 @@ class WebChatRequest extends FormRequest
     }
 
     /**
-     * @return Closure(string, mixed, Closure(string): mixed): void
+     * @return Closure(string, UploadedFile, Closure(string): mixed): void
      */
     protected function allowedUpload(UploadPolicy $policy): Closure
     {
-        return function (string $attribute, mixed $value, Closure $fail) use ($policy): void {
-            if (! $value instanceof UploadedFile) {
-                return;
-            }
-
+        return function (string $attribute, UploadedFile $value, Closure $fail) use ($policy): void {
             if (! $policy->permits((int) $value->getSize())) {
                 $fail($this->tooLarge($policy));
             } elseif (! $policy->allows($value->getMimeType())) {

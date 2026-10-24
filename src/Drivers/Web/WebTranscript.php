@@ -341,7 +341,7 @@ class WebTranscript
 
         return new Attachment(
             type: $type,
-            mimeType: $this->mimeTypeFromStagedPath($path),
+            mimeType: $this->mimeTypeFromStagedPath($path, $type),
             name: $this->stringValue($file, 'name'),
             disk: $this->stringValue($file, 'disk'),
             path: $path,
@@ -356,9 +356,13 @@ class WebTranscript
         return is_string($file[$key] ?? null) ? $file[$key] : null;
     }
 
-    protected function mimeTypeFromStagedPath(string $path): string
+    protected function mimeTypeFromStagedPath(string $path, AttachmentType $type): string
     {
-        return MimeTypes::getDefault()->getMimeTypes(pathinfo($path, PATHINFO_EXTENSION))[0] ?? Attachment::DEFAULT_MIME_TYPE;
+        $mimeTypes = MimeTypes::getDefault()->getMimeTypes(pathinfo($path, PATHINFO_EXTENSION));
+
+        return collect($mimeTypes)->first(fn (string $mimeType): bool => Str::startsWith($mimeType, $type->value.'/'))
+            ?? $mimeTypes[0]
+            ?? Attachment::DEFAULT_MIME_TYPE;
     }
 
     /**

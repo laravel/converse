@@ -349,6 +349,28 @@ it('renders a file a web agent was prompted with under the name it was sent with
     'no name' => [fn (): TestResponse => postWebFiles([['type' => 'document', 'source' => ['type' => 'data', 'value' => base64_encode('Just some text.'), 'mimeType' => 'text/plain']]], 'support'), 'file.txt'],
 ]);
 
+it('renders stored audio and video on reload, skipping files it cannot link to', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    PersistentMemoryAgent::fake(['Got them.']);
+
+    postWebUploads([pngUpload()], 'Listen', 'support')->assertAccepted();
+
+    $directory = dirname(json_decode(DB::table('agent_conversation_messages')->where('role', 'user')->value('attachments'), true)[0]['path']);
+
+    DB::table('agent_conversation_messages')->where('role', 'user')->update(['attachments' => json_encode([
+        ['type' => 'stored-audio', 'path' => $directory.'/voice.ogg', 'disk' => 'attachments', 'name' => 'voice.ogg'],
+        ['type' => 'stored-video', 'path' => $directory.'/clip.mp4', 'disk' => 'attachments', 'name' => 'clip.mp4'],
+        ['type' => 'remote-image', 'url' => 'https://example.com/receipt.png'],
+        ['type' => 'stored-document', 'name' => 'notes.pdf'],
+    ])]);
+
+    $content = collect(Converse::chat('support')->toArray()['messages'][0]['content']);
+
+    expect($content->pluck('type')->all())->toBe(['text', 'audio', 'video'])
+        ->and($content->pluck('source.mimeType')->filter()->values()->all())->toBe(['audio/ogg', 'video/mp4']);
+});
+
 it('hands a reloaded agent thread both its file links and the approval it is paused on', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
