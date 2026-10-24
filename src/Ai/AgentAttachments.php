@@ -40,6 +40,6 @@ class AgentAttachments
             AttachmentType::Video => Video::fromStorage((string) $attachment->path(), $attachment->disk()),
             AttachmentType::Audio => Audio::fromStorage((string) $attachment->path(), $attachment->disk()),
             AttachmentType::Document => Document::fromStorage((string) $attachment->path(), $attachment->disk()),
-        })->as($attachment->label())->withMimeType($attachment->mediaType());
+        })->as($attachment->name() ?? basename((string) $attachment->path()))->withMimeType($attachment->mediaType());
     }
 }

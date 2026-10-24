@@ -21,7 +21,7 @@ import { releaseUploads, type ChatUpload } from './upload'
  */
 export type LiveTurn = {
   messages: ChatMessage[]
-  // The previews this turn made for the files it sent, released once the turn leaves the transcript.
+  // The previews this turn made for the files it sent, released once a stored prompt replaces it or it is discarded.
   uploads: ChatUpload[]
 }
 
@@ -96,6 +96,19 @@ export class Transcript {
 
     // Emptied, so a turn released twice revokes nothing the second time.
     turn.uploads = []
+  }
+
+  /**
+   * Release the previews of the turns whose prompt the stored transcript now renders, unless they are still in flight.
+   */
+  protected releaseStored(storedIds: Set<string>, inFlight: LiveTurn[]): void {
+    for (const turn of this.turns) {
+      const prompt = turn.messages.find((message) => message.role === 'user')
+
+      if (prompt !== undefined && storedIds.has(prompt.id) && !inFlight.includes(turn)) {
+        this.release(turn)
+      }
+    }
   }
 
   /**
@@ -183,9 +196,11 @@ export class Transcript {
   /**
    * Get the transcript, with the turns this browser streamed folded in.
    */
-  public messages(history?: ChatMessage[], streaming: ChatMessage[] = []): ChatMessage[] {
+  public messages(history?: ChatMessage[], streaming: ChatMessage[] = [], inFlight: LiveTurn[] = []): ChatMessage[] {
     const stored = this.stored(history)
     const storedIds = new Set(stored.map((message) => message.id))
+
+    this.releaseStored(storedIds, inFlight)
 
     // Per turn rather than per message, since the prompt keeps its local id until the run stores it.
     const live = this.turns

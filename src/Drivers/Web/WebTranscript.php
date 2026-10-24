@@ -174,7 +174,7 @@ class WebTranscript
 
         return [
             'messages' => array_values($messages->flatMap(fn (AiMessage $message): array => $this->unpagedClientMessages($thread, $message))->all()),
-            'interrupts' => AgentUserInteraction::toInterrupts($messages),
+            'interrupts' => [],
             'nextCursor' => null,
         ];
     }

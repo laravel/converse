@@ -9,7 +9,6 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Inertia;
 use Inertia\ServiceProvider as InertiaServiceProvider;
 use Laravel\Ai\Contracts\ConversationStore;
-use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -19,6 +18,7 @@ use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
@@ -251,7 +251,7 @@ it('has no older page for a conversation store that cannot page', function (): v
     postWebTurn('one', messageId: 'a1');
     postWebTurn('two', messageId: 'a2');
 
-    app()->instance(ConversationStore::class, new RecordedPromptConversationStore(app(ConversationStore::class), 'unused', 'unused', 'unused'));
+    app()->instance(ConversationStore::class, new BasicConversationStore(app(ConversationStore::class)));
 
     $first = inertiaChat('support')->json();
     $older = inertiaChat('support', cursor: new Cursor(['agent' => 'anything'])->encode())->json();

@@ -156,6 +156,18 @@ describe('sending a turn', () => {
     expect(form.getAll('files[]').map((file) => (file as File).name)).toEqual(['receipt.png', 'invoice.pdf'])
   })
 
+  it('names a nameless file, since PHP drops an upload without a filename', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()({ ...request(), files: [new File(['1'], '', { type: 'image/png' })] })
+
+    const form = fetch.mock.calls[0][1].body as FormData
+
+    expect((form.get('files[]') as File).name).toBe('file')
+  })
+
   it('signs the turn it sends with the CSRF headers it was handed', async () => {
     const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 

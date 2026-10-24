@@ -128,7 +128,7 @@ type RunRender = {
  * server to be read off the thread's stream, or ended there and not yet unwound.
  */
 type LocalRunState =
-  // Fetching the files a turn rebuilt from the transcript sends again, before anything has gone out.
+  // Resolving the turn's files, fetching any it rebuilt from the transcript, before anything has gone out.
   | { kind: 'preparing' }
   | { kind: 'submitting'; waiting: ((run: ChatRunRef | null) => void)[] }
   | { kind: 'inline'; run: ChatRunRef }
@@ -673,7 +673,11 @@ export class ChatEngine implements ChatStore {
         this.active = null
       }
 
-      this.transcript.discardIfEmpty(turn)
+      // A refused turn waits in the queue empty when the answer was all it carried, as a retry's is.
+      if (!this.pending.some((entry) => entry.turn === turn)) {
+        this.transcript.discardIfEmpty(turn)
+      }
+
       this.releaseHeld()
     }
 
@@ -788,7 +792,7 @@ export class ChatEngine implements ChatStore {
   }
 
   /**
-   * Get the files a turn sends, fetching the ones it rebuilt from the transcript while the run can still be stopped.
+   * Resolve the files a turn sends, fetching the ones it rebuilt from the transcript while the run can still be stopped.
    */
   protected async resolveFiles(input: TurnFields, active: LocalRun): Promise<File[]> {
     const files = await Promise.all(turnUploads(input).map((upload) => upload.file(active.controller.signal)))
@@ -805,7 +809,7 @@ export class ChatEngine implements ChatStore {
    * Send the turn, and wait for its run to settle on the thread's stream where the transport did not stream it.
    */
   protected async transport(input: TurnFields, active: LocalRun): Promise<void> {
-    // Awaited only while fetching, so a turn with nothing to fetch reaches the connection in the same tick.
+    // Awaited only for a turn with files, so a turn without files reaches the connection in the same tick.
     const files = active.state.kind === 'preparing' ? await this.resolveFiles(input, active) : []
 
     const accepted = await this.config.connection({
@@ -1643,9 +1647,12 @@ export class ChatEngine implements ChatStore {
   protected messages(history?: ChatMessage[]): ChatMessage[] {
     const streaming = [this.active?.render.answer.message, this.observed?.render.answer.message]
 
+    const inFlight = [this.active?.render.turn, ...this.pending.map((entry) => entry.turn)]
+
     return this.transcript.messages(
       history,
       streaming.filter((message) => message !== undefined),
+      inFlight.filter((turn) => turn !== undefined),
     )
   }
 

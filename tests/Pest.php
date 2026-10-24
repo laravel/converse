@@ -219,9 +219,9 @@ function pngBytes(): string
 /**
  * @return array<string, mixed>
  */
-function webImagePart(?string $contents = null, string $mimeType = 'image/png'): array
+function webImagePart(?string $contents = null): array
 {
-    return ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode($contents ?? pngBytes()), 'mimeType' => $mimeType]];
+    return ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode($contents ?? pngBytes()), 'mimeType' => 'image/png']];
 }
 
 function postWebTurn(string $text = 'Hi there', string $bot = 'support', string $messageId = 'm1', ?string $threadId = 'thread-1'): TestResponse

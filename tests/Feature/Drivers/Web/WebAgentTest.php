@@ -17,6 +17,7 @@ use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\SendCard;
 use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -214,13 +215,35 @@ it('keeps the attachments of a message bot middleware rewrote', function (): voi
         ->connection('web')
         ->middleware(fn (Message $message, Closure $next): mixed => $next($message->withText('Rewritten')));
 
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+    $this->postJson('/converse/support/web', webTurnPayload([
         ['type' => 'text', 'text' => 'Look at this'],
         webImagePart(),
         ['type' => 'text', 'text' => 'please'],
-    ]]]]))->assertAccepted();
+    ]))->assertAccepted();
 
     PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Rewritten' && $prompt->attachments->count() === 1);
+});
+
+it('hands bot middleware on a web agent the stored attachments', function (): void {
+    $seen = null;
+
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next) use (&$seen): mixed {
+            $seen = $message->attachments()->first();
+
+            return $next($message);
+        });
+
+    $this->postJson('/converse/support/web', webTurnPayload([
+        ['type' => 'text', 'text' => 'Look at this'],
+        [...webImagePart(), 'metadata' => ['filename' => '../receipt.png']],
+    ]))->assertAccepted();
+
+    expect($seen)->toBeInstanceOf(Attachment::class)
+        ->and($seen->isStored())->toBeTrue()
+        ->and($seen->name())->toBe('receipt.png')
+        ->and(Storage::disk('attachments')->exists((string) $seen->path()))->toBeTrue();
 });
 
 it('answers with what bot middleware sent before it dropped a message to a web agent', function (): void {

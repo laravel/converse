@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Controllers\Web;
 
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
@@ -45,17 +46,27 @@ class WebChatController
         $thread = $request->thread();
         $options = $request->driver()->options();
 
+        $attachments = $request->attachments();
+
         $event = $request->driver()->event(
             bot: $bot,
             thread: $thread,
             input: $request->chat(),
             user: $request->participant(),
             messageId: $request->messageId(),
-            attachments: $request->attachments(),
+            attachments: $attachments,
         );
+
+        if ($event instanceof Command && $attachments->isNotEmpty()) {
+            throw ValidationException::withMessages(['files' => 'Files may not be sent with a command.']);
+        }
 
         if (! $this->factory->answers($bot, $event, $thread, $request->chat())) {
             return $this->noStore(['message' => 'Nothing on this bot answers that message.'], 422);
+        }
+
+        if ($event instanceof Message) {
+            $event = $this->attachments->handle($request->driver(), $event);
         }
 
         $chatInput = $request->chatInput();
@@ -100,11 +111,7 @@ class WebChatController
             return $this->busy($request, $this->runs->liveRun($thread));
         }
 
-        if ($event instanceof Message) {
-            $event = $this->attachments->handle($request->driver(), $event);
-        }
-
-        if ($dropped && $event instanceof Message) {
+        if ($dropped) {
             return $this->accepted($request, $this->dispatcher->answer($event, $request->runId(), $held));
         }
 
@@ -118,33 +125,10 @@ class WebChatController
     protected function withText(array $input, string $text): array
     {
         $messages = is_array($input['messages'] ?? null) ? $input['messages'] : [];
-        $last = array_key_last($messages) ?? 0;
-        $content = $messages[$last]['content'] ?? null;
 
-        $messages[$last]['content'] = is_array($content) ? $this->withTextPart($content, $text) : $text;
+        $messages[array_key_last($messages) ?? 0]['content'] = $text;
 
         return [...$input, 'messages' => $messages];
-    }
-
-    /**
-     * @param  array<int|string, mixed>  $parts
-     * @return list<mixed>
-     */
-    protected function withTextPart(array $parts, string $text): array
-    {
-        $replaced = false;
-        $rewritten = [];
-
-        foreach ($parts as $part) {
-            if (! is_array($part) || ($part['type'] ?? null) !== 'text') {
-                $rewritten[] = $part;
-            } elseif (! $replaced) {
-                $rewritten[] = [...$part, 'text' => $text];
-                $replaced = true;
-            }
-        }
-
-        return $replaced ? $rewritten : [['type' => 'text', 'text' => $text], ...$rewritten];
     }
 
     protected function alreadyAnswered(WebChatRequest $request): bool

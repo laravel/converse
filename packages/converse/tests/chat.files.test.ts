@@ -13,6 +13,7 @@ import {
   sourceRef,
   threadServer,
   transport,
+  transcriptOf,
   turnEvents,
 } from './chatHarness'
 
@@ -263,6 +264,44 @@ describe('preview ownership', () => {
     expect(chat.messages.map((message) => message.content)).toEqual(['Look', 'Nice.'])
   })
 
+  it('releases the preview once the stored transcript carries the turn', async () => {
+    const { connection, next } = transport()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const payload = sourceRef({ threadId: 'conv-1' })
+    const chat = chatWith(payload, { connection })
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-1', delta: 'Hi' })
+      emit({
+        type: 'RUN_FINISHED',
+        threadId: 'conv-1',
+        runId: 'run-1',
+        messageId: 'stored-answer',
+        userMessageId: 'stored-user',
+      })
+    })
+
+    await chat.send('Look', { files: [png()] })
+
+    const [file] = chat.messages[0].parts
+
+    expect(revoke).not.toHaveBeenCalled()
+
+    payload.current = {
+      ...payload.current,
+      messages: [
+        payloadMessage({ id: 'stored-user', role: 'user', content: 'Look' }),
+        payloadMessage({ id: 'stored-answer', role: 'assistant', content: 'Hi' }),
+      ],
+    }
+    chat.store.syncSource()
+
+    expect(chat.messages.map((message) => message.content)).toEqual(['Look', 'Hi'])
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(revoke).toHaveBeenCalledWith(file.type === 'file' ? file.url : null)
+  })
+
   it('keeps the preview of a failed message while it is retried', async () => {
     const { connection, next } = transport()
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
@@ -485,5 +524,36 @@ describe('retry', () => {
 
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(server.sent[1].files?.map((file) => file.name)).toEqual(['receipt.png'])
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'Look'],
+      ['user', 'Other question'],
+      ['assistant', 'Other answer'],
+      ['assistant', ''],
+    ])
+  })
+
+  it('renders the answer when a busy thread it interrupts makes it send them again', async () => {
+    const server = threadServer()
+    const other = turnEvents('run-other', { id: 'other-prompt', text: 'Other question' }, 'Other answer')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => new Response(new Blob([new Uint8Array([137, 80, 78, 71])]))),
+    )
+
+    const chat = chatWith(storedPrompt(), { connection: server.connection, queue: 'interrupt' })
+
+    server.refuse(new ChatThreadBusyError('conv-1', 'run-other', 3))
+
+    await chat.retry()
+
+    expect(server.cancelled).toEqual([{ threadId: 'conv-1', runId: 'run-other' }])
+
+    server.accept({ threadId: 'conv-1', runId: 'run-mine', offset: 9 })
+    server.write(4, [...other.prompt, ...other.answer, other.finished])
+
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2))
+
+    expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', content: '' })
   })
 })

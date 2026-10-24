@@ -14,7 +14,6 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Files\StoredImage;
 use Laravel\Ai\Prompts\AgentPrompt;
-use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -24,6 +23,7 @@ use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Message as MessageModel;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
@@ -328,6 +328,24 @@ it('renders the files a web agent was prompted with on reload', function (): voi
         ->and($this->get($file['source']['value'])->assertOk()->streamedContent())->toBe(pngBytes());
 });
 
+it('renders a file a web agent was prompted with under the name it was sent with', function (Closure $send, string $name): void {
+    config()->set('converse.attachments.mime_types', ['image/png', 'text/plain']);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    PersistentMemoryAgent::fake(['Noted.']);
+
+    $send()->assertAccepted();
+
+    $file = collect(Converse::chat('support')->toArray()['messages'][0]['content'])->firstWhere('type', 'document');
+
+    expect($file['metadata'])->toBe(['filename' => $name])
+        ->and($this->get($file['source']['value'])->assertOk()->headers->get('Content-Disposition'))->toContain($name);
+})->with([
+    'punctuation' => [fn (): TestResponse => postWebUploads([pngUpload('notes,1.txt', 'Just some text.')], 'Look', 'support'), 'notes,1.txt'],
+    'no name' => [fn (): TestResponse => postWebFiles([['type' => 'document', 'source' => ['type' => 'data', 'value' => base64_encode('Just some text.'), 'mimeType' => 'text/plain']]], 'support'), 'file.txt'],
+]);
+
 it('hands a reloaded agent thread both its file links and the approval it is paused on', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
@@ -371,7 +389,7 @@ it('renders the files of a conversation store that cannot paginate as signed lin
 
     postWebUploads([pngUpload()], 'Look', 'support')->assertAccepted();
 
-    app()->instance(AiConversationStore::class, new RecordedPromptConversationStore(app(AiConversationStore::class), 'another-conversation', 'none', ''));
+    app()->instance(AiConversationStore::class, new BasicConversationStore(app(AiConversationStore::class)));
 
     $content = Converse::chat('support')->toArray()['messages'][0]['content'];
     $file = collect($content)->firstWhere('type', 'image');
@@ -501,10 +519,10 @@ it('rejects sent file parts outside the upload policy before claiming a run', fu
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+    $this->postJson('/converse/support/web', webTurnPayload([
         ['type' => 'text', 'text' => 'Look at this'],
         $part,
-    ]]]]))
+    ]))
         ->assertUnprocessable()
         ->assertJsonValidationErrors($error);
 
@@ -544,8 +562,8 @@ it('accepts an attachment exactly at the upload size limit', function (): void {
 
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+    $this->postJson('/converse/support/web', webTurnPayload([
         ['type' => 'text', 'text' => 'Look at this'],
         webImagePart(),
-    ]]]]))->assertAccepted();
+    ]))->assertAccepted();
 });

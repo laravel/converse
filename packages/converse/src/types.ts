@@ -426,7 +426,7 @@ export type ChatStreamFrame = {
 export type ChatConnectionRequest = {
   body: Record<string, unknown>
   // The files the message carries, which the default transport sends beside the body as a multipart request.
-  files?: File[]
+  files: File[]
   signal: AbortSignal
   onEvent: (event: AgUiEvent, frame?: ChatStreamFrame) => void
 }

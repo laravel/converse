@@ -5,13 +5,13 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Contracts\ConversationStore;
-use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Runs\TurnRunner;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
@@ -122,7 +122,7 @@ it('hands back nothing when the conversation store cannot page', function (): vo
     cancelledMidAnswer();
 
     $store = app(ConversationStore::class);
-    app()->instance(ConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
+    app()->instance(ConversationStore::class, new BasicConversationStore($store));
 
     expect(Converse::chat('memory')->toArray()['offset'])->toBe(6);
 });

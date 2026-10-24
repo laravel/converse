@@ -36,6 +36,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\TurnRunner;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
@@ -114,7 +115,7 @@ it('prompts the agent with the files it was handed and stores them with the prom
         ->and(json_decode(userRows()->sole()->attachments, true)[0]['path'])->toBe('converse/attachments/receipt.png');
 });
 
-it('stores the same text sent with other files as a new prompt', function (): void {
+it('stores a new prompt for a different stored file path and reuses the prompt for the same path', function (): void {
     webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('a.png', 'attachments')]))->recordPrompt();
     webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('b.png', 'attachments')]))->recordPrompt();
     webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('b.png', 'attachments')]))->recordPrompt();
@@ -155,7 +156,7 @@ it('restores the conversation store when the turn throws', function (): void {
 it('stores every prompt when the conversation store cannot page', function (): void {
     $store = app(AiConversationStore::class);
 
-    app()->instance(AiConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
+    app()->instance(AiConversationStore::class, new BasicConversationStore($store));
 
     webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
     webAgentTurn(new PersistentMemoryAgent)->recordPrompt();

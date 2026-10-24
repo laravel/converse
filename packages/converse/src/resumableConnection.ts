@@ -287,7 +287,7 @@ export function createResumableConnection({
       return await openTurn({
         url: typeof url === 'function' ? url() : url,
         body: request.body,
-        files: request.files ?? [],
+        files: request.files,
         signal: request.signal,
         ...requestOptions(),
         csrf,
@@ -427,7 +427,7 @@ function formData(body: Record<string, unknown>, files: File[]): FormData {
   appendFields(form, body)
 
   for (const file of files) {
-    form.append('files[]', file)
+    form.append('files[]', file, file.name || 'file')
   }
 
   return form

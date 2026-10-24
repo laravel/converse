@@ -234,7 +234,7 @@ it('reuses the sniffed media type instead of the one the platform declared', fun
         ->and($second->attachments()[0]->type())->toBe(AttachmentType::Document);
 });
 
-it('discards the attachments a driver cannot download, staging those that carry their contents', function (): void {
+it('reports the attachments a driver cannot download as unavailable, staging those that carry their contents', function (): void {
     $driver = new class(['name' => 'plain']) extends BaseDriver
     {
         public function verify(Request $request): bool
@@ -262,7 +262,9 @@ it('discards the attachments a driver cannot download, staging those that carry 
     expect($driver)->not->toBeInstanceOf(SupportsDownloadAttachments::class)
         ->and($message->attachments())->toHaveCount(1)
         ->and($message->attachments()[0]->id())->toBe('F2')
-        ->and($message->attachments()[0]->contents())->toBe('hello world');
+        ->and($message->attachments()[0]->contents())->toBe('hello world')
+        ->and($message->unavailableAttachments()->map(fn (Attachment $attachment): array => [$attachment->id(), $attachment->unavailable()])->all())
+        ->toBe([['F1', 'this connection cannot download files']]);
 });
 
 it('stages an attachment that carries its contents without downloading it', function (): void {

@@ -65,8 +65,8 @@ class WebTurnFactory
             context: $this->context,
             conversationId: $conversationId,
             userMessageId: $userMessageId,
-            clientMessageId: $event instanceof Message ? $event->id() : null,
-            attachments: $event instanceof Message ? AgentAttachments::for(collect([$event])) : collect(),
+            clientMessageId: $event->id(),
+            attachments: AgentAttachments::for(collect([$event])),
         );
     }
 
@@ -88,6 +88,7 @@ class WebTurnFactory
      * @internal
      *
      * @phpstan-assert-if-true AgentBot $bot
+     * @phpstan-assert-if-true Message $event
      */
     public function runsAgent(Bot $bot, Message|Command $event, Thread $thread, Chat $input): bool
     {

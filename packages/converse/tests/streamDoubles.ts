@@ -5,7 +5,7 @@
 
 import type { StreamResponseFailure } from '../src/errors'
 import type { JsonEventStreamReader, JsonEventStreamRequest } from '../src/streamReader'
-import type { AgUiEvent, ChatAcceptedTurn, ChatStreamEnd, ChatStreamFrame } from '../src/types'
+import type { AgUiEvent, ChatAcceptedTurn, ChatConnectionRequest, ChatStreamEnd, ChatStreamFrame } from '../src/types'
 
 export class FakeFailure extends Error {
   constructor(
@@ -24,9 +24,10 @@ export const isFailure = (error: unknown): error is StreamResponseFailure => err
 export const csrf = ({ csrfToken }: { csrfToken?: string } = {}): Record<string, string> =>
   csrfToken === undefined ? {} : { 'X-CSRF-TOKEN': csrfToken }
 
-export function request(overrides: { onEvent?: (event: AgUiEvent) => void } = {}) {
+export function request(overrides: { onEvent?: (event: AgUiEvent) => void } = {}): ChatConnectionRequest {
   return {
     body: { threadId: 'conv-1' },
+    files: [],
     signal: new AbortController().signal,
     onEvent: overrides.onEvent ?? ((): void => {}),
   }

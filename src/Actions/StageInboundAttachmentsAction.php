@@ -35,20 +35,18 @@ class StageInboundAttachmentsAction
         }
 
         $downloader = $driver instanceof SupportsDownloadAttachments ? $driver : null;
-        $attachments = $downloader instanceof SupportsDownloadAttachments
-            ? $message->attachments()
-            : $message->attachments()->filter(fn (Attachment $attachment): bool => $attachment->hasContents());
-
-        if ($attachments->isEmpty()) {
-            return $message->withAttachments(collect());
-        }
-
         $policy = UploadPolicy::fromConfig();
         $deadline ??= microtime(true) + max(1.0, (float) config('converse.processing.timeout') / 2);
         $staged = collect();
         $unavailableAttachments = collect();
 
-        foreach ($attachments as $attachment) {
+        foreach ($message->attachments() as $attachment) {
+            if (! $downloader instanceof SupportsDownloadAttachments && ! $attachment->hasContents() && ! $attachment->isStored()) {
+                $unavailableAttachments->push($this->rejected($attachment, 'this connection cannot download files'));
+
+                continue;
+            }
+
             if ($staged->count() >= $policy->maxFiles()) {
                 $unavailableAttachments->push($this->rejected($attachment, 'too many files on one message'));
 

@@ -15,12 +15,12 @@ use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore as AiDatabaseConversationStore;
 use Laravel\Converse\Ai\AgentParticipant;
-use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
 use Laravel\Converse\Models\ThreadEvent;
 use Laravel\Converse\Tests\Fixtures\ApprovalAgent;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 
 beforeEach(function (): void {
@@ -209,7 +209,7 @@ it('refuses a decision on a thread without a conversation', function (): void {
 });
 
 it('leaves the decision to laravel/ai when the store cannot tell what is pending', function (): void {
-    app()->instance(AiConversationStore::class, new RecordedPromptConversationStore(app(AiConversationStore::class), 'unused', 'unused', 'unused'));
+    app()->instance(AiConversationStore::class, new BasicConversationStore(app(AiConversationStore::class)));
 
     postWebTurn('delete it')->assertAccepted();
 
