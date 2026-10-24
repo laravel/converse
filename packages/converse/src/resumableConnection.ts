@@ -315,6 +315,12 @@ export function createResumableConnection({
   }
 
   /**
+   * Fetch a file the transcript links to, signed and sent the way the turns are.
+   */
+  connection.fetchFile = (fileUrl: string, signal: AbortSignal): Promise<Response> =>
+    fetch(fileUrl, requestInit({ method: 'GET', accept: '*/*', signal, ...requestOptions(), csrf }))
+
+  /**
    * Follow a thread's stream from the offset, every run on it included.
    */
   connection.attach = (request: ChatAttachRequest): Promise<void> => follow(request.threadId, request.offset, request)
@@ -438,6 +444,13 @@ function formData(body: Record<string, unknown>, files: File[]): FormData {
  */
 function appendFields(form: FormData, value: unknown, name = ''): void {
   if (value === null || value === undefined) {
+    return
+  }
+
+  // As Inertia sends them, which Laravel's `boolean` rule accepts where it refuses `"true"`.
+  if (typeof value === 'boolean') {
+    form.append(name, value ? '1' : '0')
+
     return
   }
 

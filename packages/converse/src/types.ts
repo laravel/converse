@@ -444,11 +444,13 @@ export type ChatAttachRequest = {
 
 /**
  * A transport, with an optional `attach` for the ones that can follow a thread, which one that resolves with an
- * accepted turn needs, and `cancel` for the ones that can stop a run on the server rather than only on the wire.
+ * accepted turn needs, `cancel` for the ones that can stop a run on the server rather than only on the wire, and
+ * `fetchFile` for the ones that fetch a stored file the way they send a turn.
  */
 export type ChatConnection = ((request: ChatConnectionRequest) => Promise<ChatAcceptedTurn | void>) & {
   attach?: (request: ChatAttachRequest) => Promise<void>
   cancel?: (request: ChatRunRef) => Promise<void>
+  fetchFile?: (url: string, signal: AbortSignal) => Promise<Response>
 }
 
 /**
@@ -469,7 +471,7 @@ export type ChatQueuedMessage = {
  * What a message may carry besides its text.
  */
 export type ChatSendOptions = {
-  files?: File[]
+  files?: readonly File[]
 }
 
 /**

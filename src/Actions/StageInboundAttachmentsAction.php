@@ -41,7 +41,7 @@ class StageInboundAttachmentsAction
         $unavailableAttachments = collect();
 
         foreach ($message->attachments() as $attachment) {
-            if (! $downloader instanceof SupportsDownloadAttachments && ! $attachment->hasContents() && ! $attachment->isStored()) {
+            if (! $downloader instanceof SupportsDownloadAttachments && ! $this->readsLocally($attachment)) {
                 $unavailableAttachments->push($this->rejected($attachment, 'this connection cannot download files'));
 
                 continue;
@@ -123,11 +123,16 @@ class StageInboundAttachmentsAction
 
     protected function contents(?SupportsDownloadAttachments $downloader, Attachment $attachment, UploadPolicy $policy, int $timeout): string
     {
-        if ($attachment->hasContents() || ! $downloader instanceof SupportsDownloadAttachments) {
+        if (! $downloader instanceof SupportsDownloadAttachments || $this->readsLocally($attachment)) {
             return $attachment->contents();
         }
 
         return $downloader->downloadAttachment($attachment, $policy->maxBytes(), $timeout);
+    }
+
+    protected function readsLocally(Attachment $attachment): bool
+    {
+        return $attachment->hasContents() || $attachment->isStored();
     }
 
     protected function reuse(Attachment $attachment, string $disk, string $directory, UploadPolicy $policy): ?Attachment

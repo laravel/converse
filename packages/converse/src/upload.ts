@@ -1,4 +1,9 @@
-import type { ChatFilePart, ChatMessagePart } from './types'
+import type { ChatConnection, ChatFilePart, ChatMessagePart } from './types'
+
+/**
+ * Fetch a file from a URL, ready to be read.
+ */
+type FileFetcher = NonNullable<ChatConnection['fetchFile']>
 
 /**
  * A file a turn sends, and the part its message renders it as.
@@ -12,7 +17,7 @@ export type ChatUpload = {
 /**
  * Get the uploads for the files a message is sent with.
  */
-export function createUploads(files: File[]): ChatUpload[] {
+export function createUploads(files: readonly File[]): ChatUpload[] {
   return files.map((file) => ({
     part: { type: 'file', filename: file.name, mediaType: file.type || null, url: URL.createObjectURL(file) },
     file: () => Promise.resolve(file),
@@ -33,24 +38,32 @@ export function releaseUploads(uploads: ChatUpload[]): void {
 /**
  * Get the uploads a rendered message carried, so a turn rebuilt from the transcript sends its files again.
  */
-export function uploadsFromParts(parts: ChatMessagePart[]): ChatUpload[] {
+export function uploadsFromParts(parts: ChatMessagePart[], fetcher: FileFetcher = fetchSameOrigin): ChatUpload[] {
   return parts.flatMap((part) =>
-    part.type === 'file' && part.url !== null ? [{ part, file: fetchedFile({ ...part, url: part.url }) }] : [],
+    part.type === 'file' && part.url !== null ? [{ part, file: fetchOnce({ ...part, url: part.url }, fetcher) }] : [],
   )
+}
+
+/**
+ * Fetch a file with the session cookie, for a transport that does not fetch files itself.
+ */
+function fetchSameOrigin(url: string, signal: AbortSignal): Promise<Response> {
+  return fetch(url, { credentials: 'same-origin', signal })
 }
 
 /**
  * Fetch a stored file once, letting a later send try again after a fetch that failed.
  */
-function fetchedFile(part: ChatFilePart & { url: string }): ChatUpload['file'] {
+function fetchOnce(part: ChatFilePart & { url: string }, fetcher: FileFetcher): ChatUpload['file'] {
   let fetching: Promise<File> | null = null
 
   return (signal) => {
-    fetching ??= fetchFile(part, signal).catch((error: unknown) => {
-      fetching = null
-
-      throw error
-    })
+    if (fetching === null) {
+      fetching = fetchFile(part, fetcher, signal)
+      fetching.catch(() => {
+        fetching = null
+      })
+    }
 
     return fetching
   }
@@ -59,8 +72,12 @@ function fetchedFile(part: ChatFilePart & { url: string }): ChatUpload['file'] {
 /**
  * Fetch a stored file from the URL its part renders it from.
  */
-async function fetchFile(part: ChatFilePart & { url: string }, signal: AbortSignal): Promise<File> {
-  const response = await fetch(part.url, { credentials: 'same-origin', signal })
+async function fetchFile(
+  part: ChatFilePart & { url: string },
+  fetcher: FileFetcher,
+  signal: AbortSignal,
+): Promise<File> {
+  const response = await fetcher(part.url, signal)
 
   if (!response.ok) {
     throw new Error(`The file [${part.filename}] could not be fetched again.`)

@@ -8,6 +8,7 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\URL;
@@ -22,6 +23,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\SuppliesAgentHistory;
 use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Runs\RunWriters;
@@ -130,6 +132,53 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
             text: Str::trim($arguments),
             eventId: $messageId,
             isDirectMessage: true,
+        );
+    }
+
+    /**
+     * @internal
+     *
+     * @param  Collection<int, array<array-key, mixed>>  $parts
+     * @param  Collection<int, UploadedFile>  $uploads
+     * @return Collection<int, Attachment>
+     */
+    public function attachmentsFrom(Collection $parts, Collection $uploads): Collection
+    {
+        return $parts->map($this->sentAttachment(...))
+            ->concat($uploads->map($this->uploadedAttachment(...)))
+            ->values();
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $part
+     */
+    protected function sentAttachment(array $part): Attachment
+    {
+        $contents = (string) base64_decode((string) data_get($part, 'source.value'), strict: true);
+        $mimeType = Str::lower((string) data_get($part, 'source.mimeType'));
+        $name = data_get($part, 'metadata.filename');
+
+        return $this->attachment($contents, $mimeType, is_string($name) ? $name : null);
+    }
+
+    protected function uploadedAttachment(UploadedFile $file): Attachment
+    {
+        $contents = $file->get() ?: '';
+        $mimeType = $file->getMimeType() ?? Attachment::DEFAULT_MIME_TYPE;
+        $name = $file->getClientOriginalName();
+
+        return $this->attachment($contents, $mimeType, $name === '' ? null : $name);
+    }
+
+    protected function attachment(string $contents, string $mimeType, ?string $name): Attachment
+    {
+        return new Attachment(
+            type: AttachmentType::fromMimeType($mimeType),
+            mimeType: $mimeType,
+            name: $name,
+            size: strlen($contents),
+            id: hash('sha256', $contents),
+            contents: $contents,
         );
     }
 

@@ -66,7 +66,7 @@ class WebTurnFactory
             conversationId: $conversationId,
             userMessageId: $userMessageId,
             clientMessageId: $event->id(),
-            attachments: AgentAttachments::for(collect([$event])),
+            attachments: AgentAttachments::for($event->batch()),
         );
     }
 

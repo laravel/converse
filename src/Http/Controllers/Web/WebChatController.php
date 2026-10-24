@@ -46,7 +46,7 @@ class WebChatController
         $thread = $request->thread();
         $options = $request->driver()->options();
 
-        $attachments = $request->attachments();
+        $attachments = $request->driver()->attachmentsFrom($request->fileParts(), $request->uploads());
 
         $event = $request->driver()->event(
             bot: $bot,

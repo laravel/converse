@@ -17,10 +17,8 @@ use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
-use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\Drivers\Web\WebDriver;
-use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
 class WebChatRequest extends FormRequest
@@ -178,21 +176,9 @@ class WebChatRequest extends FormRequest
     }
 
     /**
-     * @return Collection<int, Attachment>
-     */
-    public function attachments(): Collection
-    {
-        return $this->sentParts()
-            ->map($this->sentAttachment(...))
-            ->filter()
-            ->concat($this->uploads()->map($this->uploadedAttachment(...)))
-            ->values();
-    }
-
-    /**
      * @return Collection<int, array<array-key, mixed>>
      */
-    protected function sentParts(): Collection
+    public function fileParts(): Collection
     {
         if (! $this->chat()->message() instanceof UserMessage) {
             return collect();
@@ -201,38 +187,6 @@ class WebChatRequest extends FormRequest
         $content = $this->newestMessages()[0]['content'] ?? null;
 
         return collect(is_array($content) ? $content : [])->filter($this->isFilePart(...))->values();
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $part
-     */
-    protected function sentAttachment(array $part): ?Attachment
-    {
-        $contents = base64_decode((string) data_get($part, 'source.value'), strict: true);
-        $name = data_get($part, 'metadata.filename');
-
-        if ($contents === false) {
-            return null;
-        }
-
-        return $this->attachment($contents, Str::lower((string) data_get($part, 'source.mimeType')), is_string($name) ? $name : null);
-    }
-
-    protected function uploadedAttachment(UploadedFile $file): Attachment
-    {
-        return $this->attachment($file->get() ?: '', $file->getMimeType() ?? Attachment::DEFAULT_MIME_TYPE, $file->getClientOriginalName() ?: null);
-    }
-
-    protected function attachment(string $contents, string $mimeType, ?string $name): Attachment
-    {
-        return new Attachment(
-            type: AttachmentType::fromMimeType($mimeType),
-            mimeType: $mimeType,
-            name: $name,
-            size: strlen($contents),
-            id: hash('sha256', $contents),
-            contents: $contents,
-        );
     }
 
     /**
@@ -245,13 +199,13 @@ class WebChatRequest extends FormRequest
 
     protected function fileCount(): int
     {
-        return $this->sentParts()->count() + $this->uploads()->count();
+        return $this->fileParts()->count() + $this->uploads()->count();
     }
 
     /**
      * @return Collection<int, UploadedFile>
      */
-    protected function uploads(): Collection
+    public function uploads(): Collection
     {
         return collect(Arr::wrap($this->file('files')))->values();
     }

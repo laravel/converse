@@ -1946,7 +1946,14 @@ The composer may carry files along with the draft. You may attach the files a us
         composer.submit();
     }}
 >
-    <input type="file" multiple onChange={(event) => composer.addFiles(event.target.files ?? [])} />
+    <input
+        type="file"
+        multiple
+        onChange={(event) => {
+            composer.addFiles(event.target.files ?? []);
+            event.target.value = '';
+        }}
+    />
 
     {composer.files.map((file, index) => (
         <button key={`${file.name}-${index}`} type="button" onClick={() => composer.removeFile(file)}>
@@ -1961,18 +1968,33 @@ The composer may carry files along with the draft. You may attach the files a us
 ```
 
 ```vue tab=Vue
-<form @submit.prevent="composer.submit()">
-    <input type="file" multiple @change="composer.addFiles(($event.target as HTMLInputElement).files ?? [])" />
+<script setup lang="ts">
+function pickedFiles(event: Event): File[] {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
 
-    <button v-for="(file, index) in composer.files" :key="`${file.name}-${index}`" type="button" @click="composer.removeFile(file)">
-        Remove {{ file.name }}
-    </button>
+    input.value = '';
 
-    <input v-model="composer.draft" />
+    return files;
+}
+</script>
 
-    <button type="submit">Send</button>
-</form>
+<template>
+    <form @submit.prevent="composer.submit()">
+        <input type="file" multiple @change="composer.addFiles(pickedFiles($event))" />
+
+        <button v-for="(file, index) in composer.files" :key="`${file.name}-${index}`" type="button" @click="composer.removeFile(file)">
+            Remove {{ file.name }}
+        </button>
+
+        <input v-model="composer.draft" />
+
+        <button type="submit">Send</button>
+    </form>
+</template>
 ```
+
+Clearing the file input after each pick lets the user attach the same file again.
 
 You may also pass files to the `send` function, and a message may consist of files alone:
 

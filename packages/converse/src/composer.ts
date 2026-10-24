@@ -15,7 +15,7 @@ export type ChatComposerConfig = {
 export type ChatComposer = {
   getDraft: () => string
   setDraft: (value: string) => void
-  getFiles: () => File[]
+  getFiles: () => readonly File[]
   addFiles: (files: Iterable<File> | ArrayLike<File>) => void
   removeFile: (file: File) => void
   submit: (message?: string, options?: ChatSendOptions) => void
@@ -28,7 +28,7 @@ export type ChatComposer = {
  */
 type Draft = {
   text: string
-  files: File[]
+  files: readonly File[]
 }
 
 /**
@@ -77,7 +77,7 @@ export class Composer implements ChatComposer {
   /**
    * Get the files the draft carries, the same list until they change, so a reader can compare them by reference.
    */
-  public getFiles(): File[] {
+  public getFiles(): readonly File[] {
     return this.draft.files
   }
 
@@ -99,28 +99,23 @@ export class Composer implements ChatComposer {
    * Send the draft and its files, or the given message, handing a draft the store did not keep back to the reader.
    */
   public submit(message?: string, options: ChatSendOptions = {}): void {
-    // A message handed in was never typed here, so it neither empties the draft nor comes back to it.
-    const fromDraft = message === undefined
-    const sending: Draft = fromDraft
-      ? { text: this.draft.text, files: withoutDuplicates([...this.draft.files, ...(options.files ?? [])]) }
-      : { text: message, files: options.files ?? [] }
+    const sending = this.outgoing(message, options.files ?? [])
 
     if (sending.text.trim() === '' && sending.files.length === 0) {
       return
     }
 
-    if (fromDraft) {
+    // A message handed in was never typed here, so it neither empties the draft nor comes back to it.
+    const drafted = message === undefined ? this.draft : null
+
+    if (drafted !== null) {
       this.clear()
     }
 
     // Read before sending: `send()` starts the run, so asking afterwards always says yes.
     const queueing = this.config.chat.getState().busy
 
-    const returnable = fromDraft ? sending : null
-
-    void this.config.chat
-      .send(sending.text, { files: sending.files })
-      .then((kept) => this.restore(kept ? null : returnable))
+    void this.deliver(sending, drafted)
 
     if (!queueing) {
       this.config.beginTurn?.()
@@ -128,13 +123,31 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Put a sent draft the store did not keep back, without replacing a new one or dropping files attached since.
+   * Send a submit, handing a typed draft the store did not keep back to the reader.
    */
-  protected restore(sent: Draft | null): void {
-    if (sent === null) {
-      return
+  protected async deliver(sending: Draft, drafted: Draft | null): Promise<void> {
+    const kept = await this.config.chat.send(sending.text, { files: sending.files })
+
+    if (!kept && drafted !== null) {
+      this.restore(drafted)
+    }
+  }
+
+  /**
+   * Get what a submit sends: the given message with the given files, or the draft with them added.
+   */
+  protected outgoing(message: string | undefined, files: readonly File[]): Draft {
+    if (message !== undefined) {
+      return { text: message, files }
     }
 
+    return { text: this.draft.text, files: withoutDuplicates([...this.draft.files, ...files]) }
+  }
+
+  /**
+   * Put a sent draft the store did not keep back, without replacing a new one or dropping files attached since.
+   */
+  protected restore(sent: Draft): void {
     this.update({
       text: this.draft.text === '' ? sent.text : this.draft.text,
       files: withoutDuplicates([...sent.files, ...this.draft.files]),
@@ -153,13 +166,15 @@ export class Composer implements ChatComposer {
    */
   protected update(next: Partial<Draft>): void {
     const text = next.text ?? this.draft.text
-    const files = next.files === undefined || sameFiles(next.files, this.draft.files) ? this.draft.files : next.files
+    const files = next.files ?? this.draft.files
+    const filesChanged = !sameFiles(files, this.draft.files)
 
-    if (text === this.draft.text && files === this.draft.files) {
+    if (text === this.draft.text && !filesChanged) {
       return
     }
 
-    this.draft = { text, files }
+    // The same files keep the same list, so a reader comparing them by reference sees no change.
+    this.draft = { text, files: filesChanged ? files : this.draft.files }
     this.notify()
   }
 
@@ -187,14 +202,14 @@ export class Composer implements ChatComposer {
 /**
  * Keep the first of each file, in order.
  */
-function withoutDuplicates(files: File[]): File[] {
+function withoutDuplicates(files: readonly File[]): File[] {
   return files.filter((file, index) => files.indexOf(file) === index)
 }
 
 /**
  * Determine if two lists hold the same files in the same order.
  */
-function sameFiles(files: File[], others: File[]): boolean {
+function sameFiles(files: readonly File[], others: readonly File[]): boolean {
   return files.length === others.length && files.every((file, index) => file === others[index])
 }
 

@@ -181,7 +181,7 @@ class AgentTurn implements Turn
             return null;
         }
 
-        if ($newest->content !== $message->content || $newest->attachments !== $this->storedAttachments($message)) {
+        if ($newest->content !== $message->content || $newest->attachments !== $this->serializedAttachments($message)) {
             return null;
         }
 
@@ -191,7 +191,7 @@ class AgentTurn implements Turn
     /**
      * @return array<int, mixed>
      */
-    protected function storedAttachments(UserMessage $message): array
+    protected function serializedAttachments(UserMessage $message): array
     {
         return (array) json_decode($message->attachments->toJson(), true);
     }

@@ -76,6 +76,17 @@ it('stages an allowed attachment onto the configured disk', function (): void {
         ->and($attachment->contents())->toBe('hello world');
 });
 
+it('reads a stored attachment from its disk rather than downloading it', function (): void {
+    Storage::disk('attachments')->put('exports/notes.txt', 'hello world');
+
+    $stored = new Attachment(type: AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', id: 'F1', disk: 'attachments', path: 'exports/notes.txt');
+
+    $message = $this->action->handle($this->fake, stagedMessage($stored));
+
+    expect($message->unavailableAttachments())->toBeEmpty()
+        ->and($message->attachments()[0]->contents())->toBe('hello world');
+});
+
 it('never derives the stored path from the supplied filename', function (): void {
     $this->fake->withAttachmentContents('F1', 'hello');
     $message = stagedMessage(inbound('F1', 'text/plain', name: '../../../../etc/passwd'));

@@ -516,7 +516,11 @@ export class ChatEngine implements ChatStore {
 
     // The prompt is on screen already, stored or off the thread's stream, so the turn carries the answer alone.
     await this.run(
-      { message: prompt.content, messageId: prompt.id, files: uploadsFromParts(prompt.parts) },
+      {
+        message: prompt.content,
+        messageId: prompt.id,
+        files: uploadsFromParts(prompt.parts, this.config.connection.fetchFile),
+      },
       this.transcript.openTurn(),
     )
   }

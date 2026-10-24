@@ -84,7 +84,7 @@ const composerBindings = {
   set draft(value: string) {
     composer.draft.value = value
   },
-  get files(): File[] {
+  get files(): readonly File[] {
     return composer.files.value
   },
   get spacerStyle() {

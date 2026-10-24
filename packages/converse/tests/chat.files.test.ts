@@ -428,6 +428,23 @@ describe('retry', () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([137, 80, 78, 71]))
   })
 
+  it('fetches the files again through the connection that sends the turn', async () => {
+    const { connection, requests } = transport()
+    const fetchFile = vi.fn(async () => new Response(new Blob([new Uint8Array([137, 80, 78, 71])])))
+
+    connection.fetchFile = fetchFile
+
+    vi.stubGlobal('fetch', vi.fn())
+
+    const chat = chatWith(storedPrompt(), { connection })
+
+    await chat.retry()
+
+    expect(fetchFile).toHaveBeenCalledWith('/converse/support/web/conv-1/files?signature=abc', expect.any(AbortSignal))
+    expect(fetch).not.toHaveBeenCalled()
+    expect(requests[0].files.map((file) => file.name)).toEqual(['receipt.png'])
+  })
+
   it('reports a stored file it could not fetch again without sending the prompt', async () => {
     const { connection, requests } = transport()
 

@@ -14,7 +14,7 @@ export type UseChatComposerOptions = {
 export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'addFiles' | 'removeFile'> & {
   draft: string
   setDraft: (value: string) => void
-  files: File[]
+  files: readonly File[]
   composer: ChatComposer
 }
 

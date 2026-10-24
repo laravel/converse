@@ -16,7 +16,7 @@ export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'addFiles'
    * Two-way bindable: `v-model="draft"`.
    */
   draft: Ref<string>
-  files: ComputedRef<File[]>
+  files: ComputedRef<readonly File[]>
 }
 
 /**
@@ -41,7 +41,7 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
     }
   })
 
-  // Shallow, so a file stays the instance `removeFile` compares against rather than a reactive proxy of it.
+  // Shallow, so `files` is the very list the composer holds rather than a deep proxy of it.
   const files = shallowRef(composer.getFiles())
 
   onScopeDispose(

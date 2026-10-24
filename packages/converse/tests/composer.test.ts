@@ -294,6 +294,17 @@ describe('files', () => {
     expect(composer.getFiles()).toEqual([])
   })
 
+  it('puts back only the draft’s own files when the store does not keep a draft submit it handed others', async () => {
+    const composer = createChatComposer(recorder(false))
+
+    composer.addFiles([receipt])
+    composer.submit(undefined, { files: [invoice] })
+
+    await Promise.resolve()
+
+    expect(composer.getFiles()).toEqual([receipt])
+  })
+
   it('notifies once when a change touches both the text and the files', async () => {
     const composer = createChatComposer(recorder(false))
     const listener = vi.fn()

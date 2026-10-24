@@ -25,7 +25,7 @@ class WebChatFileController
 
         return $disk->response($path, $request->fileName(), [
             'Content-Type' => $mimeType,
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Cache-Control' => 'no-store',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             'X-Content-Type-Options' => 'nosniff',
         ], $this->disposition($mimeType));

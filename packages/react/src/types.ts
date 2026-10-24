@@ -60,7 +60,7 @@ export type ChatComposerBindings = {
    * Render on an empty element placed last inside the container.
    */
   spacerStyle: CSSProperties
-  files: File[]
+  files: readonly File[]
   addFiles: ChatComposer['addFiles']
   removeFile: ChatComposer['removeFile']
   submit: ChatComposer['submit']

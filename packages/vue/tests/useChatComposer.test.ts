@@ -74,7 +74,7 @@ describe('the files', () => {
     const scope = effectScope()
     const { composer } = composerIn(scope)
     const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
-    const seen: File[][] = []
+    const seen: (readonly File[])[] = []
 
     scope.run(() => watch(composer.files, (files) => seen.push(files), { flush: 'sync' }))
 

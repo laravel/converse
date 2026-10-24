@@ -95,7 +95,7 @@ class WebTurnDispatcher
     {
         $threadId = $event->thread()->id();
         $messageId = $event->id() ?? (string) Str::uuid7();
-        $prompt = $event->text() === '' && ! $event->hasAttachments() ? [] : TurnEvents::message($messageId, 'user', $event->text(), clientMessageId: $event->id());
+        $prompt = $this->promptEvents($event, $messageId);
 
         try {
             $range = $this->runs->appendPrompt($runId, $messageId, [
@@ -119,6 +119,18 @@ class WebTurnDispatcher
         }
 
         return $range->offset();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function promptEvents(Message $event, string $messageId): array
+    {
+        if ($event->text() === '' && ! $event->hasAttachments()) {
+            return [];
+        }
+
+        return TurnEvents::message($messageId, 'user', $event->text(), clientMessageId: $event->id());
     }
 
     protected function storeUserMessage(Message $message): void
