@@ -20,7 +20,7 @@ This step is complete when every component prop, slot value, composable, and typ
 
 Pass the `Converse::chat()` payload, typed `ChatPayload`, to the renderless `<Chat :chat>` and render everything from its default slot: `messages`, `status`, `streaming`, `error`, `errorCode`, `validationErrors`, `pendingApprovals`, `queued`, `can`, `send`, `respond`, `approve`, `reject`, `retry`, `cancel`, `sync`, `clearError`, `composer`, `isAwaitingContent`, and `infiniteScrollProps`. Pass options as props: `queue` (read each time a message arrives busy, so it can change at runtime), `history`, `headers`, `csrf-token`, `credentials`, `connection`, `:on-event`, `:on-finish`, `:on-error`, and `:anchor-prompts="false"` to stop anchoring each prompt.
 
-The slot's `composer` holds the input: `v-model="composer.draft"`, `@submit.prevent="composer.submit()"`, `:ref="composer.container"` on the scrollable transcript, and an empty last child with `:style="composer.spacerStyle"`. Mark each user prompt element with `v-bind="{ [promptAttribute]: '' }"` so the anchor can find it.
+The slot's `composer` holds the input: `v-model="composer.draft"`, `@submit.prevent="composer.submit()"`, `:ref="composer.container"` on the scrollable transcript, and an empty last child with `:style="composer.spacerStyle"`. Files ride along with the draft: `composer.addFiles(files)` from a file input's `@change` or from `@paste` with `$event.clipboardData?.files ?? []`, `composer.files` to list them, and `composer.removeFile(file)`; `send(text, { files })` sends files without the composer. Mark each user prompt element with `v-bind="{ [promptAttribute]: '' }"` so the anchor can find it.
 
 Wrap the transcript in Inertia 3's `<InfiniteScroll v-bind="infiniteScrollProps">` whenever `infiniteScrollProps` is not null, so older pages of the transcript load as the user scrolls up; it is null without Inertia, where the payload holds only the newest page.
 
@@ -30,13 +30,13 @@ This step is complete when the page renders from one chat instance and no state 
 
 ### 3. Render messages and turn controls
 
-Render `message.parts` in order: `text` and `reasoning` carry `text`; `dynamic-tool` carries `toolName`, `state`, `output`, and `errorText`; `source-url` carries `url` and `title`. Show a placeholder while `isAwaitingContent(message)` is true. Use `renderStreamingMarkdown()` for partial markdown, since the server never sends HTML.
+Render `message.parts` in order: `text` and `reasoning` carry `text`; `dynamic-tool` carries `toolName`, `state`, `output`, and `errorText`; `source-url` carries `url` and `title`; `file` carries `filename`, `mediaType`, and `url`, an object URL or, once stored, a signed link an `<img>` can show for an image the user sent. Show a placeholder while `isAwaitingContent(message)` is true. Use `renderStreamingMarkdown()` for partial markdown, since the server never sends HTML.
 
 - Approvals: render `message.approvals` (`id`, `tool`, `reason`, `arguments`) on the message that asked, behind `can.approve`, with `approve(id)` and `reject(id)`, or `respond({ [id]: { action } })` for several. Use `pendingApprovals` for a banner or to disable the composer.
 - Retry: show `retry()` only while `can.retry` is true. The server grants it to agent bots only.
 - Cancel: `cancel()` stops whichever run is answering; show it while `streaming`.
 - Queue: `queue` is `queue` (default), `drop` (`send` resolves `false`), or `interrupt` (stops the run, then sends). `queued` lists waiting messages, which a reload loses.
-- Errors: show `error`, branch on `errorCode` (such as `approval_mismatch`), read `validationErrors` from a 422, and offer `retry()` or `clearError()`.
+- Errors: show `error`, branch on `errorCode` (such as `approval_mismatch`), read `validationErrors` from a 422, where a refused file's errors are also under `files.N` and errors about the files as a whole under `files`, and offer `retry()` or `clearError()`.
 
 This step is complete when every part type, approval, and error the bot can produce has a visible state.
 

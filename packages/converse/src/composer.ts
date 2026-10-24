@@ -1,4 +1,5 @@
 import type { ChatStore } from './chat'
+import type { ChatSendOptions } from './types'
 
 /**
  * The store the composer sends to, and what it does once a turn is on its way.
@@ -14,7 +15,10 @@ export type ChatComposerConfig = {
 export type ChatComposer = {
   getDraft: () => string
   setDraft: (value: string) => void
-  submit: (message?: string) => void
+  getFiles: () => File[]
+  addFiles: (files: Iterable<File> | ArrayLike<File>) => void
+  removeFile: (file: File) => void
+  submit: (message?: string, options?: ChatSendOptions) => void
   clear: () => void
   subscribe: (listener: () => void) => () => void
 }
@@ -24,7 +28,7 @@ export type ChatComposer = {
  */
 export class Composer implements ChatComposer {
   /**
-   * The listeners to notify when the draft changes.
+   * The listeners to notify when the draft or its files change.
    */
   protected listeners = new Set<() => void>()
 
@@ -34,12 +38,20 @@ export class Composer implements ChatComposer {
   protected draft = ''
 
   /**
+   * The files the draft carries, replaced rather than mutated so a reader can compare them by reference.
+   */
+  protected files: File[] = []
+
+  /**
    * Create a new composer.
    */
   constructor(protected config: ChatComposerConfig) {
     // `ChatComposer` is a bag of callables, so the public methods keep their receiver.
     this.getDraft = this.getDraft.bind(this)
     this.setDraft = this.setDraft.bind(this)
+    this.getFiles = this.getFiles.bind(this)
+    this.addFiles = this.addFiles.bind(this)
+    this.removeFile = this.removeFile.bind(this)
     this.submit = this.submit.bind(this)
     this.clear = this.clear.bind(this)
     this.subscribe = this.subscribe.bind(this)
@@ -65,13 +77,51 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Send the draft, or the given message, handing a draft the store did not keep back to the reader.
+   * Get the files the draft carries.
    */
-  public submit(message?: string): void {
+  public getFiles(): File[] {
+    return this.files
+  }
+
+  /**
+   * Attach files to the draft, skipping any it already carries.
+   */
+  public addFiles(files: Iterable<File> | ArrayLike<File>): void {
+    const added = Array.from(files).filter(
+      (file, index, all) => !this.files.includes(file) && all.indexOf(file) === index,
+    )
+
+    if (added.length > 0) {
+      this.setFiles([...this.files, ...added])
+    }
+  }
+
+  /**
+   * Take a file off the draft.
+   */
+  public removeFile(file: File): void {
+    if (this.files.includes(file)) {
+      this.setFiles(this.files.filter((candidate) => candidate !== file))
+    }
+  }
+
+  /**
+   * Replace the draft's files, notifying the listeners.
+   */
+  protected setFiles(files: File[]): void {
+    this.files = files
+    this.notify()
+  }
+
+  /**
+   * Send the draft and its files, or the given message, handing a draft the store did not keep back to the reader.
+   */
+  public submit(message?: string, options: ChatSendOptions = {}): void {
     const fromDraft = message === undefined
     const content = fromDraft ? this.draft : message
+    const files = options.files ?? (fromDraft ? this.files : [])
 
-    if (content.trim() === '') {
+    if (content.trim() === '' && files.length === 0) {
       return
     }
 
@@ -83,7 +133,7 @@ export class Composer implements ChatComposer {
     // Read before sending: `send()` starts the run, so asking afterwards always says yes.
     const queueing = this.config.chat.getState().busy
 
-    void this.config.chat.send(content).then((kept) => this.restoreDraft(kept, fromDraft, content))
+    void this.config.chat.send(content, { files }).then((kept) => this.restoreDraft(kept, fromDraft, content, files))
 
     if (!queueing) {
       this.config.beginTurn?.()
@@ -91,23 +141,37 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Put a sent draft the store did not keep back, unless the reader has started a new one.
+   * Put a sent draft the store did not keep back, without replacing a new one or dropping files attached since.
    */
-  protected restoreDraft(kept: boolean, fromDraft: boolean, content: string): void {
-    if (!kept && fromDraft && this.draft === '') {
+  protected restoreDraft(kept: boolean, fromDraft: boolean, content: string, files: File[]): void {
+    if (kept || !fromDraft) {
+      return
+    }
+
+    if (this.draft === '') {
       this.setDraft(content)
+    }
+
+    const missing = files.filter((file) => !this.files.includes(file))
+
+    if (missing.length > 0) {
+      this.setFiles([...missing, ...this.files])
     }
   }
 
   /**
-   * Empty the draft.
+   * Empty the draft and its files.
    */
   public clear(): void {
     this.setDraft('')
+
+    if (this.files.length > 0) {
+      this.setFiles([])
+    }
   }
 
   /**
-   * Listen for changes to the draft.
+   * Listen for changes to the draft or its files.
    */
   public subscribe(listener: () => void): () => void {
     this.listeners.add(listener)

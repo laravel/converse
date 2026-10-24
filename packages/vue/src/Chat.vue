@@ -84,10 +84,15 @@ const composerBindings = {
   set draft(value: string) {
     composer.draft.value = value
   },
+  get files(): File[] {
+    return composer.files.value
+  },
   get spacerStyle() {
     return scroll.spacerStyle.value
   },
   container: scroll.container,
+  addFiles: composer.addFiles,
+  removeFile: composer.removeFile,
   submit: composer.submit,
   clear: composer.clear,
 }

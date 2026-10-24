@@ -11,9 +11,10 @@ export type UseChatComposerOptions = {
 /**
  * The draft a `useChatComposer` call holds.
  */
-export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear'> & {
+export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'addFiles' | 'removeFile'> & {
   draft: string
   setDraft: (value: string) => void
+  files: File[]
   composer: ChatComposer
 }
 
@@ -37,15 +38,19 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
   )
 
   const draft = useSyncExternalStore(composer.subscribe, composer.getDraft, composer.getDraft)
+  const files = useSyncExternalStore(composer.subscribe, composer.getFiles, composer.getFiles)
 
   return useMemo(
     () => ({
       draft,
       setDraft: composer.setDraft,
+      files,
+      addFiles: composer.addFiles,
+      removeFile: composer.removeFile,
       submit: composer.submit,
       clear: composer.clear,
       composer,
     }),
-    [composer, draft],
+    [composer, draft, files],
   )
 }

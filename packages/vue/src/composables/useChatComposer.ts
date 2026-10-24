@@ -1,5 +1,5 @@
 import { createChatComposer, type ChatComposer, type ChatStore } from '@laravel/converse'
-import { customRef, onScopeDispose, type Ref } from 'vue'
+import { computed, customRef, onScopeDispose, shallowRef, type ComputedRef, type Ref } from 'vue'
 
 /**
  * The options a composer may be created with.
@@ -11,11 +11,12 @@ export type UseChatComposerOptions = {
 /**
  * The draft a `useChatComposer` call holds.
  */
-export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear'> & {
+export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'addFiles' | 'removeFile'> & {
   /**
    * Two-way bindable: `v-model="draft"`.
    */
   draft: Ref<string>
+  files: ComputedRef<File[]>
 }
 
 /**
@@ -40,8 +41,20 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
     }
   })
 
+  // Shallow, so a file stays the instance `removeFile` compares against rather than a reactive proxy of it.
+  const files = shallowRef(composer.getFiles())
+
+  onScopeDispose(
+    composer.subscribe(() => {
+      files.value = composer.getFiles()
+    }),
+  )
+
   return {
     draft,
+    files: computed(() => files.value),
+    addFiles: composer.addFiles,
+    removeFile: composer.removeFile,
     submit: composer.submit,
     clear: composer.clear,
   }

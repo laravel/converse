@@ -178,7 +178,9 @@ return (
 );
 ```
 
-Submitting clears the draft automatically. The hook also returns the `clear` method, which empties the draft without sending it.
+Submitting clears the draft and its files automatically. The hook also returns the `clear` method, which empties both without sending them.
+
+The draft may carry files. The `files` value lists them, `addFiles` attaches files from a file input or a paste, `removeFile` takes one off, and submitting sends them with the draft. You may also send files with an explicit message, `submit("Here is the receipt.", { files: [file] })`, or through the store, `send("Here is the receipt.", { files: [file] })`. A refused file's validation errors are listed under `validationErrors["files.0"]`, `validationErrors["files.1"]`, and so on.
 
 ## Anchoring The Transcript
 
@@ -207,7 +209,7 @@ useTranscriptScroll({ offset: 48 });
 
 ## The Transport
 
-By default, each message is sent as a JSON `POST` request to the payload's `endpoint`, which claims a run for the thread. While a run is live, the chat reads the thread's events as server-sent events from the payload's `streamEndpoint`, whichever tab or device sent the turn. A dropped connection resumes from the last event it applied. The CSRF token is read from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
+By default, each message is sent as a JSON `POST` request to the payload's `endpoint`, or as a multipart request when it carries files, which claims a run for the thread. While a run is live, the chat reads the thread's events as server-sent events from the payload's `streamEndpoint`, whichever tab or device sent the turn. A dropped connection resumes from the last event it applied. The CSRF token is read from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
 
 A reloaded page follows the thread from the payload's `offset`, so an answer that was still arriving continues without replaying what the page already shows. The `status` value is `resuming` during that catch-up, and the `onSessionChange` callback reports the thread and offset the chat has read so far.
 
@@ -215,8 +217,8 @@ You may send the request yourself by passing a `connection`:
 
 ```ts
 useChat(chat, {
-    connection: async ({ body, signal, onEvent }) => {
-        // Call `onEvent` with each AG-UI event as it arrives.
+    connection: async ({ body, files, signal, onEvent }) => {
+        // Send `files` beside `body`, then call `onEvent` with each AG-UI event as it arrives.
     },
 });
 ```

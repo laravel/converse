@@ -624,7 +624,9 @@ describe('the state it forwards', () => {
       void latest.send('Second')
     })
 
-    expect(latest.queued).toEqual([{ id: latest.messages[latest.messages.length - 1].id, content: 'Second' }])
+    expect(latest.queued).toEqual([
+      { id: latest.messages[latest.messages.length - 1].id, content: 'Second', files: [] },
+    ])
 
     await act(async () => {
       held.resolve()

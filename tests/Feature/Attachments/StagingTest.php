@@ -212,7 +212,7 @@ it('reuses the sniffed media type instead of the one the platform declared', fun
         ->and($second->attachments()[0]->type())->toBe(AttachmentType::Document);
 });
 
-it('discards attachments a driver cannot download', function (): void {
+it('discards the attachments a driver cannot download, staging those that carry their contents', function (): void {
     $driver = new class(['name' => 'plain']) extends BaseDriver
     {
         public function verify(Request $request): bool
@@ -231,12 +231,26 @@ it('discards attachments a driver cannot download', function (): void {
         }
     };
 
-    $message = stagedMessage(inbound('F1', 'text/plain'));
+    $carried = new Attachment(type: AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', size: 11, id: 'F2', contents: 'hello world');
+
+    $message = stagedMessage(inbound('F1', 'text/plain'), $carried);
 
     $message = $this->action->handle($driver, $message);
 
     expect($driver)->not->toBeInstanceOf(SupportsDownloadAttachments::class)
-        ->and($message->attachments())->toBeEmpty();
+        ->and($message->attachments())->toHaveCount(1)
+        ->and($message->attachments()[0]->id())->toBe('F2')
+        ->and($message->attachments()[0]->contents())->toBe('hello world');
+});
+
+it('stages an attachment that carries its contents without downloading it', function (): void {
+    $message = stagedMessage(new Attachment(type: AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', size: 11, id: 'F1', contents: 'hello world'));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments()[0]->isStored())->toBeTrue()
+        ->and($message->attachments()[0]->hasContents())->toBeFalse()
+        ->and($message->attachments()[0]->contents())->toBe('hello world');
 });
 
 it('stays quiet about a file the sender got wrong', function (string $mimeType, ?int $size, string $contents, string $summary): void {

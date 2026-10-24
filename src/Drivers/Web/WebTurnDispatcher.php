@@ -95,7 +95,7 @@ class WebTurnDispatcher
     {
         $threadId = $event->thread()->id();
         $messageId = $event->id() ?? (string) Str::uuid7();
-        $prompt = $event->text() === '' ? [] : TurnEvents::message($messageId, 'user', $event->text(), clientMessageId: $event->id());
+        $prompt = $event->text() === '' && ! $event->hasAttachments() ? [] : TurnEvents::message($messageId, 'user', $event->text(), clientMessageId: $event->id());
 
         try {
             $range = $this->runs->appendPrompt($runId, $messageId, [

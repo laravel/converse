@@ -116,6 +116,22 @@ describe('the draft', () => {
   })
 })
 
+describe('the files', () => {
+  it('re-renders as files are attached and removed', () => {
+    renderComposer()
+
+    const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+
+    act(() => latest.addFiles([receipt]))
+
+    expect(latest.files).toEqual([receipt])
+
+    act(() => latest.removeFile(receipt))
+
+    expect(latest.files).toEqual([])
+  })
+})
+
 describe('beginning a turn', () => {
   it('runs the callback on screen, not one from a render that has not committed', async () => {
     const chat = createChat({

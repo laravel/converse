@@ -1,4 +1,12 @@
-import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSession, ChatSource } from '@laravel/converse'
+import type {
+  AgUiEvent,
+  ChatComposer,
+  ChatConnection,
+  ChatMessage,
+  ChatQueue,
+  ChatSession,
+  ChatSource,
+} from '@laravel/converse'
 import type { CSSProperties, ReactNode, Ref, RefCallback } from 'react'
 import type { UseChatReturn } from './hooks/use-chat'
 
@@ -52,7 +60,10 @@ export type ChatComposerBindings = {
    * Render on an empty element placed last inside the container.
    */
   spacerStyle: CSSProperties
-  submit: (message?: string) => void
+  files: File[]
+  addFiles: ChatComposer['addFiles']
+  removeFile: ChatComposer['removeFile']
+  submit: ChatComposer['submit']
   clear: () => void
 }
 

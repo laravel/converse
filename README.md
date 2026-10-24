@@ -47,6 +47,7 @@
     - [Paginating Messages](#paginating-messages)
     - [Starting New Threads](#starting-new-threads)
     - [Sending Messages From the Browser](#sending-messages-from-the-browser)
+    - [Sending Files From the Browser](#sending-files-from-the-browser)
     - [Approving Tools in the Browser](#approving-tools-in-the-browser)
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
@@ -1932,6 +1933,60 @@ function onThreadChanged() {
 ```
 
 Such an event needs no payload, since the `sync` function reads the changes from the thread's stream. To broadcast the event on a channel per thread, you may use the chat's `threadId` value, which contains the ID of the thread the chat is displaying.
+
+<a name="sending-files-from-the-browser"></a>
+### Sending Files From the Browser
+
+The composer may carry files along with the draft. You may attach the files a user picks or pastes using the composer's `addFiles` function and remove one using its `removeFile` function. The composer's `files` value lists the attached files, and submitting the composer sends them with the draft:
+
+```tsx tab=React
+<form
+    onSubmit={(event) => {
+        event.preventDefault();
+        composer.submit();
+    }}
+>
+    <input type="file" multiple onChange={(event) => composer.addFiles(event.target.files ?? [])} />
+
+    {composer.files.map((file) => (
+        <button key={file.name} type="button" onClick={() => composer.removeFile(file)}>
+            Remove {file.name}
+        </button>
+    ))}
+
+    <input value={composer.draft} onChange={(event) => composer.setDraft(event.target.value)} />
+
+    <button type="submit">Send</button>
+</form>
+```
+
+```vue tab=Vue
+<form @submit.prevent="composer.submit()">
+    <input type="file" multiple @change="composer.addFiles(($event.target as HTMLInputElement).files ?? [])" />
+
+    <button v-for="file in composer.files" :key="file.name" type="button" @click="composer.removeFile(file)">
+        Remove {{ file.name }}
+    </button>
+
+    <input v-model="composer.draft" />
+
+    <button type="submit">Send</button>
+</form>
+```
+
+You may also pass files to the `send` function, and a message may consist of files alone:
+
+```js
+send("Here is the receipt.", { files: [file] });
+```
+
+The files appear on the user's message right away as `file` parts. Their `url` property contains a URL the browser may display the file from: an object URL for a file the user just sent, and a signed link for a file in a stored message. A signed link only works for the thread's owner, shows images, audio, and video in place while downloading other files, and expires after the number of seconds in the `CONVERSE_ATTACHMENTS_URL_TTL` environment variable, which defaults to a day.
+
+Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt.
+
+The server applies your [attachment limits](#attachments) and rejects a message that exceeds them with a `422` status code. The chat's `validationErrors` value then lists each file's errors under `files.0`, `files.1`, and so on, and the errors about the files as a whole, such as a message carrying too many, under `files`.
+
+The browser sends a message carrying files as a multipart request. Your PHP `upload_max_filesize` setting must allow the largest file you accept, and your `post_max_size` setting the largest message, since PHP drops a larger file and Laravel rejects a larger request with a `413` status code.
 
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser

@@ -34,7 +34,12 @@ class StageInboundAttachmentsAction
             return $message;
         }
 
-        if (! $driver instanceof SupportsDownloadAttachments) {
+        $downloader = $driver instanceof SupportsDownloadAttachments ? $driver : null;
+        $attachments = $downloader instanceof SupportsDownloadAttachments
+            ? $message->attachments()
+            : $message->attachments()->filter(fn (Attachment $attachment): bool => $attachment->hasContents());
+
+        if ($attachments->isEmpty()) {
             return $message->withAttachments(collect());
         }
 
@@ -43,7 +48,7 @@ class StageInboundAttachmentsAction
         $staged = collect();
         $unavailableAttachments = collect();
 
-        foreach ($message->attachments() as $attachment) {
+        foreach ($attachments as $attachment) {
             if ($staged->count() >= $policy->maxFiles()) {
                 $unavailableAttachments->push($this->rejected($attachment, 'too many files on one message'));
 
@@ -57,7 +62,7 @@ class StageInboundAttachmentsAction
             }
 
             try {
-                $stored = $this->store($driver, $message->thread(), $attachment, $policy, $this->timeout($deadline));
+                $stored = $this->store($downloader, $message->thread(), $attachment, $policy, $this->timeout($deadline));
             } catch (AttachmentTooLargeException) {
                 $stored = $this->rejected($attachment, static::TOO_LARGE);
             } catch (Throwable $throwable) {
@@ -70,7 +75,7 @@ class StageInboundAttachmentsAction
         return $message->withAttachments($staged, $unavailableAttachments);
     }
 
-    protected function store(Driver&SupportsDownloadAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
+    protected function store(?SupportsDownloadAttachments $downloader, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
     {
         if (! $policy->allows($attachment->mimeType())) {
             return $this->rejected($attachment, $this->unsupported($attachment));
@@ -93,7 +98,7 @@ class StageInboundAttachmentsAction
             return $reused;
         }
 
-        $contents = $driver->downloadAttachment($attachment, $policy->maxBytes(), $timeout);
+        $contents = $this->contents($downloader, $attachment, $policy, $timeout);
 
         if (! $policy->permits(strlen($contents))) {
             return $this->rejected($attachment, static::TOO_LARGE);
@@ -116,6 +121,15 @@ class StageInboundAttachmentsAction
         $storage->put($directory.'/'.static::MIME_FILE, $mimeType, 'private');
 
         return $this->staged($attachment, $disk, $path, $mimeType, strlen($contents));
+    }
+
+    protected function contents(?SupportsDownloadAttachments $downloader, Attachment $attachment, UploadPolicy $policy, int $timeout): string
+    {
+        if ($attachment->hasContents() || ! $downloader instanceof SupportsDownloadAttachments) {
+            return $attachment->contents();
+        }
+
+        return $downloader->downloadAttachment($attachment, $policy->maxBytes(), $timeout);
     }
 
     protected function reuse(Attachment $attachment, string $disk, string $directory, UploadPolicy $policy): ?Attachment

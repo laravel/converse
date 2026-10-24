@@ -120,7 +120,8 @@ return [
     | own filesystem disk unless you point it somewhere else.
     |
     | Keep that disk private: these are files your users uploaded. Media types
-    | outside the allow-list below are discarded rather than staged.
+    | outside the allow-list below are discarded rather than staged. A web
+    | chat shows them through signed links that expire after `url_ttl` seconds.
     |
     */
 
@@ -130,6 +131,7 @@ return [
         'max_bytes' => env('CONVERSE_ATTACHMENTS_MAX_BYTES', 10485760),
         'max_files' => env('CONVERSE_ATTACHMENTS_MAX_FILES', 5),
         'timeout' => env('CONVERSE_ATTACHMENTS_TIMEOUT', 30),
+        'url_ttl' => env('CONVERSE_ATTACHMENTS_URL_TTL', 86400),
 
         'mime_types' => [
             'image/jpeg',

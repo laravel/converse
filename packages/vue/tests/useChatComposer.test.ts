@@ -68,3 +68,22 @@ describe('the draft', () => {
     expect(composer.draft.value).toBe('Typed')
   })
 })
+
+describe('the files', () => {
+  it('tracks, keeping the instances it was handed', () => {
+    const scope = effectScope()
+    const { composer } = composerIn(scope)
+    const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+    const seen: File[][] = []
+
+    scope.run(() => watch(composer.files, (files) => seen.push(files), { flush: 'sync' }))
+
+    composer.addFiles([receipt])
+
+    expect(composer.files.value[0]).toBe(receipt)
+
+    composer.removeFile(receipt)
+
+    expect(seen).toEqual([[receipt], []])
+  })
+})

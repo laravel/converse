@@ -78,9 +78,48 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                                     {...{
                                                         [promptAttribute]: '',
                                                     }}
-                                                    className="max-w-[85%] rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                                    className="flex max-w-[85%] flex-col items-end gap-2"
                                                 >
-                                                    {message.content}
+                                                    {message.parts.map(
+                                                        (part, index) =>
+                                                            part.type ===
+                                                            'file' ? (
+                                                                part.url &&
+                                                                part.mediaType?.startsWith(
+                                                                    'image/',
+                                                                ) ? (
+                                                                    <img
+                                                                        key={
+                                                                            index
+                                                                        }
+                                                                        src={
+                                                                            part.url
+                                                                        }
+                                                                        alt={
+                                                                            part.filename
+                                                                        }
+                                                                        className="max-h-48 rounded-lg"
+                                                                    />
+                                                                ) : (
+                                                                    <span
+                                                                        key={
+                                                                            index
+                                                                        }
+                                                                        className="rounded-lg border border-neutral-200 px-3 py-1 text-xs dark:border-neutral-800"
+                                                                    >
+                                                                        {
+                                                                            part.filename
+                                                                        }
+                                                                    </span>
+                                                                )
+                                                            ) : null,
+                                                    )}
+
+                                                    {message.content && (
+                                                        <div className="rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900">
+                                                            {message.content}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <div className="min-w-0 flex-1 space-y-3 text-sm">
@@ -244,37 +283,82 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                         )}
 
                         <form
-                            className="flex gap-2 border-t border-neutral-200 py-3 dark:border-neutral-800"
+                            className="border-t border-neutral-200 py-3 dark:border-neutral-800"
                             onSubmit={(event) => {
                                 event.preventDefault();
                                 composer.submit();
                             }}
                         >
-                            <input
-                                value={composer.draft}
-                                onChange={(event) =>
-                                    composer.setDraft(event.target.value)
-                                }
-                                className="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
-                                placeholder="Message"
-                            />
-
-                            {streaming ? (
-                                <button
-                                    type="button"
-                                    className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-                                    onClick={() => cancel()}
-                                >
-                                    Stop
-                                </button>
-                            ) : (
-                                <button
-                                    type="submit"
-                                    className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-                                >
-                                    Send
-                                </button>
+                            {composer.files.length > 0 && (
+                                <ul className="mb-2 flex flex-wrap gap-2">
+                                    {composer.files.map((file, index) => (
+                                        <li
+                                            key={`${file.name}-${index}`}
+                                            className="flex items-center gap-2 rounded-md border border-neutral-200 px-2 py-1 text-xs dark:border-neutral-800"
+                                        >
+                                            {file.name}
+                                            <button
+                                                type="button"
+                                                aria-label={`Remove ${file.name}`}
+                                                className="text-neutral-500"
+                                                onClick={() =>
+                                                    composer.removeFile(file)
+                                                }
+                                            >
+                                                ×
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
                             )}
+
+                            <div className="flex gap-2">
+                                <label className="flex cursor-pointer items-center rounded-md border border-neutral-300 px-3 text-sm dark:border-neutral-700">
+                                    Attach
+                                    <input
+                                        type="file"
+                                        multiple
+                                        className="sr-only"
+                                        onChange={(event) => {
+                                            composer.addFiles(
+                                                event.target.files ?? [],
+                                            );
+                                            event.target.value = '';
+                                        }}
+                                    />
+                                </label>
+
+                                <input
+                                    value={composer.draft}
+                                    onChange={(event) =>
+                                        composer.setDraft(event.target.value)
+                                    }
+                                    onPaste={(event) =>
+                                        composer.addFiles(
+                                            event.clipboardData.files,
+                                        )
+                                    }
+                                    className="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
+                                    placeholder="Message"
+                                />
+
+                                {streaming ? (
+                                    <button
+                                        type="button"
+                                        className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                        onClick={() => cancel()}
+                                    >
+                                        Stop
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="submit"
+                                        className="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                    >
+                                        Send
+                                    </button>
+                                )}
+                            </div>
                         </form>
                     </footer>
                 </div>

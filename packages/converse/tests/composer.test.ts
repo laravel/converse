@@ -192,3 +192,117 @@ describe('a draft the store did not keep', () => {
     expect(composer.getDraft()).toBe('')
   })
 })
+
+describe('files', () => {
+  function recorder(kept = true) {
+    const sent: { message: string; files: File[] }[] = []
+    const chat = {
+      getState: () => ({ busy: false }) as ChatState,
+      send: async (message: string, options: { files?: File[] } = {}) => {
+        sent.push({ message, files: options.files ?? [] })
+
+        return kept
+      },
+    } as unknown as ChatStore
+
+    return { chat, sent }
+  }
+
+  const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+  const invoice = new File(['2'], 'invoice.pdf', { type: 'application/pdf' })
+
+  it('holds the files attached to the draft, once each', () => {
+    const composer = createChatComposer(recorder())
+    const listener = vi.fn()
+
+    composer.subscribe(listener)
+    composer.addFiles([receipt, receipt])
+    composer.addFiles([receipt, invoice])
+
+    expect(composer.getFiles()).toEqual([receipt, invoice])
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes a file off the draft', () => {
+    const composer = createChatComposer(recorder())
+
+    composer.addFiles([receipt, invoice])
+    composer.removeFile(receipt)
+
+    expect(composer.getFiles()).toEqual([invoice])
+  })
+
+  it('replaces the list rather than mutating it, so a reader can compare it by reference', () => {
+    const composer = createChatComposer(recorder())
+
+    composer.addFiles([receipt])
+
+    const before = composer.getFiles()
+
+    composer.addFiles([invoice])
+
+    expect(before).toEqual([receipt])
+    expect(composer.getFiles()).not.toBe(before)
+  })
+
+  it('sends the draft’s files with it and empties both', () => {
+    const { chat, sent } = recorder()
+    const composer = createChatComposer({ chat })
+
+    composer.setDraft('Look')
+    composer.addFiles([receipt])
+    composer.submit()
+
+    expect(sent).toEqual([{ message: 'Look', files: [receipt] }])
+    expect(composer.getDraft()).toBe('')
+    expect(composer.getFiles()).toEqual([])
+  })
+
+  it('sends files without any text', () => {
+    const { chat, sent } = recorder()
+    const composer = createChatComposer({ chat })
+
+    composer.addFiles([receipt])
+    composer.submit()
+
+    expect(sent).toEqual([{ message: '', files: [receipt] }])
+  })
+
+  it('sends an explicit message with only the files it was handed', () => {
+    const { chat, sent } = recorder()
+    const composer = createChatComposer({ chat })
+
+    composer.addFiles([receipt])
+    composer.submit('A button’s prompt')
+    composer.submit('With a file', { files: [invoice] })
+
+    expect(sent).toEqual([
+      { message: 'A button’s prompt', files: [] },
+      { message: 'With a file', files: [invoice] },
+    ])
+    expect(composer.getFiles()).toEqual([receipt])
+  })
+
+  it('empties the files with the draft', () => {
+    const composer = createChatComposer(recorder())
+
+    composer.addFiles([receipt])
+    composer.clear()
+
+    expect(composer.getFiles()).toEqual([])
+  })
+
+  it('puts the files of a draft the store did not keep back, after any attached meanwhile', async () => {
+    const composer = createChatComposer(recorder(false))
+
+    composer.setDraft('Dropped')
+    composer.addFiles([receipt])
+    composer.submit()
+    composer.addFiles([invoice])
+
+    await Promise.resolve()
+
+    expect(composer.getDraft()).toBe('Dropped')
+    expect(composer.getFiles()).toEqual([receipt, invoice])
+  })
+})

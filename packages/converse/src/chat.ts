@@ -1,6 +1,6 @@
 import { ChatRequestError, ChatThreadBusyError } from './errors'
 import { createUserMessage, StreamedMessage } from './message'
-import { runAgentInput, type TurnFields } from './runAgentInput'
+import { runAgentInput, turnFiles, type TurnFields } from './runAgentInput'
 import { frameSequence, SessionTracker } from './session'
 import { pausedMessage, Transcript, type LiveTurn } from './transcript'
 import type {
@@ -13,6 +13,7 @@ import type {
   ChatQueue,
   ChatQueuedMessage,
   ChatRunRef,
+  ChatSendOptions,
   ChatSource,
   ChatSession,
   ChatStatus,
@@ -25,6 +26,7 @@ import type {
   RunFinishedEvent,
   TextMessageStartEvent,
 } from './types'
+import { createUploads, uploadsFromParts, type ChatUpload } from './upload'
 
 /**
  * The state a chat renders from.
@@ -69,7 +71,7 @@ export type ChatStore = {
   subscribe: (listener: () => void) => () => void
   syncSource: () => void
   mount: () => () => void
-  send: (message: string) => Promise<boolean>
+  send: (message: string, options?: ChatSendOptions) => Promise<boolean>
   respond: (decisions: Record<string, ApprovalDecision>) => Promise<void>
   approve: (toolCallId: string) => Promise<void>
   reject: (toolCallId: string) => Promise<void>
@@ -324,7 +326,9 @@ export class ChatEngine implements ChatStore {
       validationErrors: this.validationErrors,
       pendingApprovals: this.status === 'resuming' ? [] : (pausedMessage(messages)?.approvals ?? []),
       queued: this.pending.flatMap(({ fields }) =>
-        'message' in fields ? [{ id: fields.messageId, content: fields.message }] : [],
+        'message' in fields
+          ? [{ id: fields.messageId, content: fields.message, files: fields.files.map((upload) => upload.part) }]
+          : [],
       ),
       can: this.abilities(messages),
       infiniteScrollProps:
@@ -392,19 +396,26 @@ export class ChatEngine implements ChatStore {
   /**
    * Send a message, and determine if the store kept it, which a busy thread under `drop` does not.
    */
-  public async send(message: string): Promise<boolean> {
+  public async send(message: string, { files = [] }: ChatSendOptions = {}): Promise<boolean> {
     const content = message.trim()
 
-    if (content === '') {
+    if (content === '' && files.length === 0) {
       return false
     }
 
+    const uploads = createUploads(files)
     const messageId = this.localId('user')
     const turn = this.transcript.openTurn()
 
-    turn.messages = [createUserMessage(messageId, content)]
+    turn.messages = [
+      createUserMessage(
+        messageId,
+        content,
+        uploads.map((upload) => upload.part),
+      ),
+    ]
 
-    const fields: TurnFields = { message: content, messageId }
+    const fields: TurnFields = { message: content, messageId, files: uploads }
 
     if (!this.isBusy() && this.pending.length === 0) {
       this.notify()
@@ -499,10 +510,25 @@ export class ChatEngine implements ChatStore {
       return
     }
 
+    let files: ChatUpload[]
+
+    try {
+      files = await uploadsFromParts(prompt.parts)
+    } catch (thrown) {
+      this.fail(thrown instanceof Error ? thrown : new Error('The files could not be fetched again.'), null)
+
+      return
+    }
+
+    // Fetching the files gave another send the chance to start a run first.
+    if (this.isBusy()) {
+      return
+    }
+
     this.transcript.discardStoppedAnswers()
 
     // The prompt is on screen already, stored or off the thread's stream, so the turn carries the answer alone.
-    await this.run({ message: prompt.content, messageId: prompt.id }, this.transcript.openTurn())
+    await this.run({ message: prompt.content, messageId: prompt.id, files }, this.transcript.openTurn())
   }
 
   /**
@@ -778,6 +804,7 @@ export class ChatEngine implements ChatStore {
     const accepted = await this.config.connection({
       signal: active.controller.signal,
       body: runAgentInput(input, { threadId: this.threadId }),
+      files: turnFiles(input),
       onEvent: (event, frame) => {
         if (this.isFresh(frame, active.render)) {
           this.handleEvent(event, active)

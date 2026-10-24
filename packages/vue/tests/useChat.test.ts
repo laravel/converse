@@ -398,7 +398,7 @@ describe('the state it forwards', () => {
     void chat.send('Second')
 
     expect(chat.queued.value).toEqual([
-      { id: chat.messages.value[chat.messages.value.length - 1].id, content: 'Second' },
+      { id: chat.messages.value[chat.messages.value.length - 1].id, content: 'Second', files: [] },
     ])
 
     held.resolve()

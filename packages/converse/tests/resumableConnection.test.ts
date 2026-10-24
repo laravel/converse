@@ -117,6 +117,45 @@ describe('sending a turn', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
+  it('posts a turn without files as JSON', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()({ ...request(), files: [] })
+
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'Content-Type': 'application/json' })
+    expect(fetch.mock.calls[0][1].body).toBe(JSON.stringify({ threadId: 'conv-1' }))
+  })
+
+  it('posts a turn with files as a multipart request, naming each field the way Laravel reads it', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+    const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+    const invoice = new File(['2'], 'invoice.pdf', { type: 'application/pdf' })
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()({
+      ...request(),
+      body: { messages: [{ id: 'm1', role: 'user', content: 'Look' }], threadId: null },
+      files: [receipt, invoice],
+    })
+
+    const init = fetch.mock.calls[0][1] as RequestInit
+    const form = init.body as FormData
+
+    expect(init.headers).not.toHaveProperty('Content-Type')
+    expect([...form.keys()]).toEqual([
+      'messages[0][id]',
+      'messages[0][role]',
+      'messages[0][content]',
+      'files[]',
+      'files[]',
+    ])
+    expect(form.get('messages[0][content]')).toBe('Look')
+    expect(form.getAll('files[]').map((file) => (file as File).name)).toEqual(['receipt.png', 'invoice.pdf'])
+  })
+
   it('signs the turn it sends with the CSRF headers it was handed', async () => {
     const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 

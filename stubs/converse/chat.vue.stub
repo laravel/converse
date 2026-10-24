@@ -8,6 +8,15 @@ import {
 } from '@laravel/converse-vue';
 
 defineProps<{ chat: ChatPayload }>();
+
+function pickedFiles(event: Event): File[] {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+
+    input.value = '';
+
+    return files;
+}
 </script>
 
 <template>
@@ -92,9 +101,39 @@ defineProps<{ chat: ChatPayload }>();
                                 <div
                                     v-if="message.role === 'user'"
                                     v-bind="{ [promptAttribute]: '' }"
-                                    class="max-w-[85%] rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                    class="flex max-w-[85%] flex-col items-end gap-2"
                                 >
-                                    {{ message.content }}
+                                    <template
+                                        v-for="(part, index) in message.parts"
+                                        :key="index"
+                                    >
+                                        <template v-if="part.type === 'file'">
+                                            <img
+                                                v-if="
+                                                    part.url &&
+                                                    part.mediaType?.startsWith(
+                                                        'image/',
+                                                    )
+                                                "
+                                                :src="part.url"
+                                                :alt="part.filename"
+                                                class="max-h-48 rounded-lg"
+                                            />
+                                            <span
+                                                v-else
+                                                class="rounded-lg border border-neutral-200 px-3 py-1 text-xs dark:border-neutral-800"
+                                            >
+                                                {{ part.filename }}
+                                            </span>
+                                        </template>
+                                    </template>
+
+                                    <div
+                                        v-if="message.content"
+                                        class="rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                    >
+                                        {{ message.content }}
+                                    </div>
                                 </div>
 
                                 <div
@@ -220,30 +259,68 @@ defineProps<{ chat: ChatPayload }>();
                 </p>
 
                 <form
-                    class="flex gap-2 border-t border-neutral-200 py-3 dark:border-neutral-800"
+                    class="border-t border-neutral-200 py-3 dark:border-neutral-800"
                     @submit.prevent="composer.submit()"
                 >
-                    <input
-                        v-model="composer.draft"
-                        class="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
-                        placeholder="Message"
-                    />
+                    <ul
+                        v-if="composer.files.length"
+                        class="mb-2 flex flex-wrap gap-2"
+                    >
+                        <li
+                            v-for="(file, index) in composer.files"
+                            :key="`${file.name}-${index}`"
+                            class="flex items-center gap-2 rounded-md border border-neutral-200 px-2 py-1 text-xs dark:border-neutral-800"
+                        >
+                            {{ file.name }}
+                            <button
+                                type="button"
+                                :aria-label="`Remove ${file.name}`"
+                                class="text-neutral-500"
+                                @click="composer.removeFile(file)"
+                            >
+                                ×
+                            </button>
+                        </li>
+                    </ul>
 
-                    <button
-                        v-if="streaming"
-                        type="button"
-                        class="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-                        @click="cancel()"
-                    >
-                        Stop
-                    </button>
-                    <button
-                        v-else
-                        type="submit"
-                        class="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
-                    >
-                        Send
-                    </button>
+                    <div class="flex gap-2">
+                        <label
+                            class="flex cursor-pointer items-center rounded-md border border-neutral-300 px-3 text-sm dark:border-neutral-700"
+                        >
+                            Attach
+                            <input
+                                type="file"
+                                multiple
+                                class="sr-only"
+                                @change="composer.addFiles(pickedFiles($event))"
+                            />
+                        </label>
+
+                        <input
+                            v-model="composer.draft"
+                            class="flex-1 rounded-md border border-neutral-300 bg-transparent px-3 py-2 text-sm dark:border-neutral-700"
+                            placeholder="Message"
+                            @paste="
+                                composer.addFiles($event.clipboardData?.files ?? [])
+                            "
+                        />
+
+                        <button
+                            v-if="streaming"
+                            type="button"
+                            class="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+                            @click="cancel()"
+                        >
+                            Stop
+                        </button>
+                        <button
+                            v-else
+                            type="submit"
+                            class="rounded-md bg-neutral-900 px-4 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900"
+                        >
+                            Send
+                        </button>
+                    </div>
                 </form>
             </footer>
         </div>

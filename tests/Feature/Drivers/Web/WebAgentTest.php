@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
@@ -41,6 +42,10 @@ use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ThreadEventRange;
 
 beforeEach(function (): void {
+    Storage::fake('attachments');
+
+    config()->set('converse.attachments.disk', 'attachments');
+
     ToolAgent::$declared = [];
     ToolAgent::$resolved = [];
     ContextRecordingAgent::$thread = null;
@@ -211,7 +216,7 @@ it('keeps the attachments of a message bot middleware rewrote', function (): voi
 
     $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
         ['type' => 'text', 'text' => 'Look at this'],
-        ['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png', 'mimeType' => 'image/png']],
+        webImagePart(),
         ['type' => 'text', 'text' => 'please'],
     ]]]]))->assertAccepted();
 

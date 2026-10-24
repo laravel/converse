@@ -31,6 +31,7 @@ use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
+use Laravel\Converse\Http\Controllers\Web\WebChatFileController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
@@ -138,6 +139,7 @@ class ConverseServiceProvider extends ServiceProvider
                 Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
                 Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'))->name('stream');
                 Route::post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection)->name('cancel');
+                Route::get('{thread}/files', WebChatFileController::class)->defaults('connection', $connection)->name('file');
             });
     }
 

@@ -209,6 +209,19 @@ function webTurnPayload(string $text = 'Hi there', string $messageId = 'm1', ?st
     ], $extra);
 }
 
+function pngBytes(): string
+{
+    return base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function webImagePart(?string $contents = null, string $mimeType = 'image/png'): array
+{
+    return ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode($contents ?? pngBytes()), 'mimeType' => $mimeType]];
+}
+
 function postWebTurn(string $text = 'Hi there', string $bot = 'support', string $messageId = 'm1', ?string $threadId = 'thread-1'): TestResponse
 {
     return test()->postJson("/converse/{$bot}/web", webTurnPayload($text, $messageId, $threadId));

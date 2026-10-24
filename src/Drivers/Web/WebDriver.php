@@ -8,10 +8,13 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -79,6 +82,17 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         return route("converse.{$this->connection()}.stream", ['bot' => $bot->name(), 'thread' => ':thread'], false);
     }
 
+    /** @internal */
+    public function fileUrl(Thread $thread, string $path, ?string $name = null): string
+    {
+        return URL::temporarySignedRoute(
+            "converse.{$this->connection()}.file",
+            Date::now()->addSeconds(max(1, (int) config('converse.attachments.url_ttl'))),
+            ['bot' => $thread->bot(), 'thread' => $thread->id(), 'path' => $path, 'name' => $name],
+            absolute: false,
+        );
+    }
+
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $events = Container::getInstance()->make(RunWriters::class)->for($thread)
@@ -93,13 +107,18 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         return new SentMessage($thread, $messageId);
     }
 
-    /** @internal */
-    public function event(Bot $bot, Thread $thread, Chat $input, ?object $user, ?string $messageId = null): Message|Command
+    /**
+     * @internal
+     *
+     * @param  Collection<int, Attachment>  $attachments
+     */
+    public function event(Bot $bot, Thread $thread, Chat $input, ?object $user, ?string $messageId = null, Collection $attachments = new Collection): Message|Command
     {
         $text = (string) $input->message()?->content;
 
         if (! $this->isCommand($text) || $bot->handlerFor(Command::class) === null) {
-            return $this->message($thread, $text, $user, $messageId);
+            return $this->message($thread, $text, $user, $messageId)
+                ->withAttachments($attachments);
         }
 
         [$command, $arguments] = $this->splitCommand($text);

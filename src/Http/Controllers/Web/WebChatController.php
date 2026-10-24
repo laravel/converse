@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\BotEvent;
@@ -35,6 +36,7 @@ class WebChatController
         protected EventRouter $router,
         protected WebTranscript $transcript,
         protected RunWriters $writers,
+        protected StageInboundAttachmentsAction $attachments,
     ) {}
 
     public function __invoke(WebChatRequest $request): JsonResponse
@@ -49,6 +51,7 @@ class WebChatController
             input: $request->chat(),
             user: $request->participant(),
             messageId: $request->messageId(),
+            attachments: $request->attachments(),
         );
 
         if (! $this->factory->answers($bot, $event, $thread, $request->chat())) {
@@ -95,6 +98,10 @@ class WebChatController
 
         if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId())) {
             return $this->busy($request, $this->runs->liveRun($thread));
+        }
+
+        if ($event instanceof Message) {
+            $event = $this->attachments->handle($request->driver(), $event);
         }
 
         if ($dropped && $event instanceof Message) {

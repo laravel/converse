@@ -287,6 +287,7 @@ export function createResumableConnection({
       return await openTurn({
         url: typeof url === 'function' ? url() : url,
         body: request.body,
+        files: request.files ?? [],
         signal: request.signal,
         ...requestOptions(),
         csrf,
@@ -380,6 +381,7 @@ function busyThread(error: unknown): ChatThreadBusyError | null {
 async function openTurn({
   url,
   body,
+  files,
   signal,
   headers,
   credentials,
@@ -388,6 +390,7 @@ async function openTurn({
 }: {
   url: string
   body: Record<string, unknown>
+  files: File[]
   signal: AbortSignal
   headers?: Record<string, string>
   credentials?: RequestCredentials
@@ -396,7 +399,17 @@ async function openTurn({
 }): Promise<ChatAcceptedTurn> {
   const response = await fetch(
     url,
-    requestInit({ method: 'POST', accept: 'application/json', body, signal, headers, credentials, csrfToken, csrf }),
+    requestInit({
+      method: 'POST',
+      accept: 'application/json',
+      body,
+      files,
+      signal,
+      headers,
+      credentials,
+      csrfToken,
+      csrf,
+    }),
   )
 
   if (!response.ok) {
