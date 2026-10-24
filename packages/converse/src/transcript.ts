@@ -14,6 +14,7 @@ import type {
   PendingApproval,
   ToolCallResultEvent,
 } from './types'
+import { releaseUploads } from './upload'
 
 /**
  * The messages of a turn this browser is rendering itself.
@@ -79,6 +80,8 @@ export class Transcript {
    */
   public discardTurn(turn: LiveTurn): void {
     this.turns = this.turns.filter((candidate) => candidate !== turn)
+
+    releaseUploads(turn.messages)
   }
 
   /**
@@ -242,6 +245,8 @@ export class Transcript {
 
     const kept = new Set(keep)
 
+    releaseUploads(this.turns.filter((turn) => !kept.has(turn)).flatMap((turn) => turn.messages))
+
     this.turns = this.turns.filter((turn) => kept.has(turn))
   }
 
@@ -306,6 +311,8 @@ export class Transcript {
    * Forget everything this browser was holding for the thread.
    */
   public forget(): void {
+    releaseUploads(this.turns.flatMap((turn) => turn.messages))
+
     this.turns = []
     this.snapshot = null
     this.answered.clear()

@@ -119,7 +119,7 @@ export class Composer implements ChatComposer {
   public submit(message?: string, options: ChatSendOptions = {}): void {
     const fromDraft = message === undefined
     const content = fromDraft ? this.draft : message
-    const files = options.files ?? (fromDraft ? this.files : [])
+    const files = this.filesToSend(fromDraft, options.files)
 
     if (content.trim() === '' && files.length === 0) {
       return
@@ -138,6 +138,17 @@ export class Composer implements ChatComposer {
     if (!queueing) {
       this.config.beginTurn?.()
     }
+  }
+
+  /**
+   * Get the files a submit sends: those it was handed, after the draft's own when it sends the draft.
+   */
+  protected filesToSend(fromDraft: boolean, files: File[] = []): File[] {
+    if (!fromDraft) {
+      return files
+    }
+
+    return [...this.files, ...files.filter((file) => !this.files.includes(file))]
   }
 
   /**

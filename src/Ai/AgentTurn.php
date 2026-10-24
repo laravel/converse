@@ -166,11 +166,19 @@ class AgentTurn implements Turn
             return null;
         }
 
-        if ($newest->content !== $message->content || count($newest->attachments) !== $message->attachments->count()) {
+        if ($newest->content !== $message->content || $newest->attachments !== $this->storedAttachments($message)) {
             return null;
         }
 
         return $newest->id;
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    protected function storedAttachments(UserMessage $message): array
+    {
+        return (array) json_decode($message->attachments->toJson(), true);
     }
 
     protected function withRecordedPrompt(Closure $callback): void

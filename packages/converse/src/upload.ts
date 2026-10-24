@@ -1,4 +1,4 @@
-import type { ChatFilePart, ChatMessagePart } from './types'
+import type { ChatFilePart, ChatMessage, ChatMessagePart } from './types'
 
 /**
  * A file a turn sends, and the part its message renders it as.
@@ -16,6 +16,19 @@ export function createUploads(files: File[]): ChatUpload[] {
     file,
     part: { type: 'file', filename: file.name, mediaType: file.type || null, url: URL.createObjectURL(file) },
   }))
+}
+
+/**
+ * Release the previews this browser made for the files of turns that are leaving the transcript.
+ */
+export function releaseUploads(messages: ChatMessage[]): void {
+  for (const message of messages) {
+    for (const part of message.parts) {
+      if (part.type === 'file' && part.url?.startsWith('blob:')) {
+        URL.revokeObjectURL(part.url)
+      }
+    }
+  }
 }
 
 /**

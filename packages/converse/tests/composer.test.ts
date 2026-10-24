@@ -283,6 +283,17 @@ describe('files', () => {
     expect(composer.getFiles()).toEqual([receipt])
   })
 
+  it('sends the files a draft submit is handed along with the draft’s own, losing none', () => {
+    const { chat, sent } = recorder()
+    const composer = createChatComposer({ chat })
+
+    composer.addFiles([receipt])
+    composer.submit(undefined, { files: [invoice, receipt] })
+
+    expect(sent).toEqual([{ message: '', files: [receipt, invoice] }])
+    expect(composer.getFiles()).toEqual([])
+  })
+
   it('empties the files with the draft', () => {
     const composer = createChatComposer(recorder())
 

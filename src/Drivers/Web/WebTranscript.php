@@ -17,6 +17,7 @@ use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
+use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Storage\StoredMessage;
@@ -52,7 +53,7 @@ class WebTranscript
         $agentConversation = $this->agentConversation($thread);
 
         if (! $this->agentConversations instanceof PaginatesConversations) {
-            return $this->unpagedAgentPage($agentConversation, $perPage, $cursor);
+            return $this->unpagedAgentPage($thread, $agentConversation, $perPage, $cursor);
         }
 
         return $this->agentPage($thread, $agentConversation, $perPage, $cursor);
@@ -165,11 +166,36 @@ class WebTranscript
     /**
      * @return array{messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, nextCursor: null}
      */
-    protected function unpagedAgentPage(?string $agentConversation, int $perPage, ?Cursor $cursor): array
+    protected function unpagedAgentPage(Thread $thread, ?string $agentConversation, int $perPage, ?Cursor $cursor): array
     {
-        $state = AgentUserInteraction::toClientState($this->agentMessages($agentConversation, $perPage, $cursor));
+        $messages = collect($this->agentMessages($agentConversation, $perPage, $cursor));
 
-        return ['messages' => $state['messages'], 'interrupts' => $state['interrupts'], 'nextCursor' => null];
+        return [
+            'messages' => array_values($messages->flatMap(fn (AiMessage $message): array => $this->unpagedClientMessages($thread, $message))->all()),
+            'interrupts' => AgentUserInteraction::toClientState($messages->map($this->withoutAttachments(...)))['interrupts'],
+            'nextCursor' => null,
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function unpagedClientMessages(Thread $thread, AiMessage $message): array
+    {
+        $clientMessages = AgentUserInteraction::toClientState([$this->withoutAttachments($message)])['messages'];
+
+        if (! $message instanceof UserMessage) {
+            return $clientMessages;
+        }
+
+        $files = $this->fileParts($thread, $this->storedAttachments($message->attachments->toArray()));
+
+        return array_map(fn (array $clientMessage): array => [...$clientMessage, 'content' => $this->content((string) ($clientMessage['content'] ?? ''), $files)], $clientMessages);
+    }
+
+    protected function withoutAttachments(AiMessage $message): AiMessage
+    {
+        return $message instanceof UserMessage ? new UserMessage($message->content ?? '', []) : $message;
     }
 
     /**
@@ -264,12 +290,12 @@ class WebTranscript
     }
 
     /**
-     * @param  list<array<string, mixed>>  $files
+     * @param  array<array-key, mixed>  $files
      * @return Collection<int, Attachment>
      */
     protected function storedAttachments(array $files): Collection
     {
-        return collect($files)->map($this->storedAttachment(...))->filter()->values();
+        return collect($files)->filter(fn (mixed $file): bool => is_array($file))->map($this->storedAttachment(...))->filter()->values();
     }
 
     /**

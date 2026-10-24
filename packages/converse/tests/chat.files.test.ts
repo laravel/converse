@@ -1,11 +1,23 @@
 /** Sending files with a turn. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ChatRequestError } from '../src/errors'
-import { chatWith, deferred, payloadMessage, promptIn, settle, sourceRef, transport } from './chatHarness'
+import { createChatComposer } from '../src/composer'
+import { ChatRequestError, ChatThreadBusyError } from '../src/errors'
+import {
+  chatWith,
+  deferred,
+  payloadMessage,
+  promptIn,
+  settle,
+  sourceRef,
+  threadServer,
+  transport,
+  turnEvents,
+} from './chatHarness'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function storedPrompt() {
@@ -130,6 +142,110 @@ describe('the prompt', () => {
         ],
       },
     ])
+
+    held.resolve()
+    await running
+  })
+})
+
+describe('previews', () => {
+  it('keeps the preview of a message still on screen', async () => {
+    const { connection } = transport()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Look', { files: [png()] })
+
+    expect(revoke).not.toHaveBeenCalled()
+  })
+
+  it('releases the preview of a message a busy thread dropped', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+
+    next(async (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection, queue: 'drop' })
+    const running = chat.send('First')
+
+    await settle()
+
+    expect(await chat.send('Second', { files: [png()] })).toBe(false)
+    expect(revoke).toHaveBeenCalledWith(expect.stringMatching(/^blob:/))
+
+    held.resolve()
+    await running
+  })
+
+  it('releases the previews of a thread the chat moved away from', async () => {
+    const { connection } = transport()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const payload = sourceRef({ threadId: 'conv-1' })
+    const chat = chatWith(payload, { connection })
+
+    await chat.send('Look', { files: [png()] })
+
+    const [file] = chat.messages[0].parts
+
+    payload.current = { ...payload.current, threadId: 'conv-2' }
+    chat.store.syncSource()
+
+    expect(revoke).toHaveBeenCalledWith(file.type === 'file' ? file.url : null)
+  })
+})
+
+describe('a thread another run is answering', () => {
+  it('sends the refused turn with the same files once that run settles', async () => {
+    const server = threadServer()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection: server.connection })
+    const other = turnEvents('run-other', { id: 'stored-prompt', text: 'Other question' }, 'Other answer')
+    const file = png()
+
+    server.refuse(new ChatThreadBusyError('conv-1', 'run-other', 3))
+
+    expect(await chat.send('Mine', { files: [file] })).toBe(true)
+    expect(chat.queued.map((entry) => entry.files.map((part) => part.filename))).toEqual([['receipt.png']])
+
+    server.accept({ threadId: 'conv-1', runId: 'run-mine', offset: 9 })
+    server.write(4, [...other.prompt, ...other.answer, other.finished])
+
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2))
+
+    expect(server.sent[0].files).toEqual([file])
+    expect(server.sent[1].files).toEqual([file])
+  })
+
+  it('hands the files of a draft a busy thread dropped back to the composer', async () => {
+    const { connection, next } = transport()
+    const held = deferred()
+
+    next(async (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+
+      await held.promise
+    })
+
+    const chat = chatWith(sourceRef(), { connection, queue: 'drop' })
+    const composer = createChatComposer({ chat: chat.store })
+    const file = png()
+    const running = chat.send('First')
+
+    await settle()
+
+    composer.setDraft('Second')
+    composer.addFiles([file])
+    composer.submit()
+
+    expect(composer.getFiles()).toEqual([])
+
+    await vi.waitFor(() => expect(composer.getFiles()).toEqual([file]))
+
+    expect(composer.getDraft()).toBe('Second')
 
     held.resolve()
     await running

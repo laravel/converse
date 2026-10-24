@@ -5,11 +5,14 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Files\StoredImage;
 use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -33,11 +36,11 @@ function postWebFiles(array $parts, string $bot = 'helper'): TestResponse
 /**
  * @param  array<int, mixed>  $files
  */
-function postWebUploads(array $files, string $text = 'Look', string $bot = 'helper'): TestResponse
+function postWebUploads(array $files, string $text = 'Look', string $bot = 'helper', string $messageId = 'm1'): TestResponse
 {
     return test()->withHeaders(['Accept' => 'application/json'])->post("/converse/{$bot}/web", [
         'threadId' => 'thread-1',
-        'messages' => [['id' => 'm1', 'role' => 'user', 'content' => $text]],
+        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $text]],
         'files' => $files,
     ]);
 }
@@ -293,6 +296,35 @@ it('prompts a web agent with the files uploaded with its message', function (): 
         ->not->toContain(base64_encode(pngBytes()));
 });
 
+it('stores a new prompt for other files sent with the same text as an unanswered one', function (): void {
+    Exceptions::fake();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    PersistentMemoryAgent::fake(fn (): never => throw new RuntimeException('The provider fell over.'));
+
+    postWebUploads([pngUpload()], 'Look', 'support')->assertAccepted();
+    postWebUploads([pngUpload(contents: pngBytes().'second')], 'Look', 'support', 'm2')->assertAccepted();
+
+    $prompts = DB::table('agent_conversation_messages')->where('role', 'user')->orderBy('created_at')->pluck('attachments');
+
+    expect($prompts)->toHaveCount(2)
+        ->and($prompts[0])->not->toBe($prompts[1]);
+});
+
+it('keeps one prompt for a retry that sends the same files again', function (): void {
+    Exceptions::fake();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    PersistentMemoryAgent::fake(fn (): never => throw new RuntimeException('The provider fell over.'));
+
+    postWebUploads([pngUpload()], 'Look', 'support')->assertAccepted();
+    postWebUploads([pngUpload()], 'Look', 'support', 'm2')->assertAccepted();
+
+    expect(DB::table('agent_conversation_messages')->where('role', 'user')->count())->toBe(1);
+});
+
 it('renders the files a web agent was prompted with on reload', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
@@ -304,6 +336,24 @@ it('renders the files a web agent was prompted with on reload', function (): voi
 
     expect($file['source'])->toMatchArray(['type' => 'url', 'mimeType' => 'image/png'])
         ->and($file['metadata'])->toBe(['filename' => 'receipt.png'])
+        ->and($this->get($file['source']['value'])->assertOk()->streamedContent())->toBe(pngBytes());
+});
+
+it('renders the files of a conversation store that cannot paginate as signed links too', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    PersistentMemoryAgent::fake(['Nice receipt.']);
+
+    postWebUploads([pngUpload()], 'Look', 'support')->assertAccepted();
+
+    app()->instance(AiConversationStore::class, new RecordedPromptConversationStore(app(AiConversationStore::class), 'another-conversation', 'none', ''));
+
+    $content = Converse::chat('support')->toArray()['messages'][0]['content'];
+    $file = collect($content)->firstWhere('type', 'image');
+
+    expect(json_encode($content))->not->toContain(base64_encode(pngBytes()))
+        ->and($content[0])->toBe(['type' => 'text', 'text' => 'Look'])
+        ->and($file['source'])->toMatchArray(['type' => 'url', 'mimeType' => 'image/png'])
         ->and($this->get($file['source']['value'])->assertOk()->streamedContent())->toBe(pngBytes());
 });
 
