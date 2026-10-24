@@ -14,12 +14,16 @@ import type {
   PendingApproval,
   ToolCallResultEvent,
 } from './types'
-import { releaseUploads } from './upload'
+import { releaseUploads, type ChatUpload } from './upload'
 
 /**
  * The messages of a turn this browser is rendering itself.
  */
-export type LiveTurn = { messages: ChatMessage[] }
+export type LiveTurn = {
+  messages: ChatMessage[]
+  // The previews this turn made for the files it sent, released once the turn leaves the transcript.
+  uploads: ChatUpload[]
+}
 
 /**
  * Where the transcript reads the server's own account of the thread from.
@@ -67,8 +71,8 @@ export class Transcript {
   /**
    * Open a turn for this browser to render.
    */
-  public openTurn(): LiveTurn {
-    const turn: LiveTurn = { messages: [] }
+  public openTurn(uploads: ChatUpload[] = []): LiveTurn {
+    const turn: LiveTurn = { messages: [], uploads }
 
     this.turns = [...this.turns, turn]
 
@@ -81,7 +85,17 @@ export class Transcript {
   public discardTurn(turn: LiveTurn): void {
     this.turns = this.turns.filter((candidate) => candidate !== turn)
 
-    releaseUploads(turn.messages)
+    this.release(turn)
+  }
+
+  /**
+   * Release the previews a turn made, once its prompt is no longer what renders them.
+   */
+  public release(turn: LiveTurn): void {
+    releaseUploads(turn.uploads)
+
+    // Emptied, so a turn released twice revokes nothing the second time.
+    turn.uploads = []
   }
 
   /**
@@ -245,7 +259,9 @@ export class Transcript {
 
     const kept = new Set(keep)
 
-    releaseUploads(this.turns.filter((turn) => !kept.has(turn)).flatMap((turn) => turn.messages))
+    for (const turn of this.turns.filter((candidate) => !kept.has(candidate))) {
+      this.release(turn)
+    }
 
     this.turns = this.turns.filter((turn) => kept.has(turn))
   }
@@ -311,7 +327,9 @@ export class Transcript {
    * Forget everything this browser was holding for the thread.
    */
   public forget(): void {
-    releaseUploads(this.turns.flatMap((turn) => turn.messages))
+    for (const turn of this.turns) {
+      this.release(turn)
+    }
 
     this.turns = []
     this.snapshot = null

@@ -18,6 +18,7 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Files\File as AiFile;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\ConverseServiceProvider;
@@ -198,14 +199,15 @@ function reregisterWebRoutes(): void
 }
 
 /**
+ * @param  string|list<array<string, mixed>>  $content
  * @param  array<string, mixed>  $extra
  * @return array<string, mixed>
  */
-function webTurnPayload(string $text = 'Hi there', string $messageId = 'm1', ?string $threadId = 'thread-1', array $extra = []): array
+function webTurnPayload(string|array $content = 'Hi there', string $messageId = 'm1', ?string $threadId = 'thread-1', array $extra = []): array
 {
     return array_merge([
         'threadId' => $threadId,
-        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $text]],
+        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $content]],
     ], $extra);
 }
 
@@ -232,7 +234,10 @@ function agentChatInput(string $text = 'Hi there'): Chat
     return AgentUserInteraction::chat(webTurnPayload($text, extra: ['runId' => 'run-1']));
 }
 
-function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null, string $runId = 'run-1', ?object $participant = null): AgentTurn
+/**
+ * @param  Collection<int, AiFile>  $attachments
+ */
+function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null, string $runId = 'run-1', ?object $participant = null, Collection $attachments = new Collection): AgentTurn
 {
     return new AgentTurn(
         agent: $agent,
@@ -242,6 +247,7 @@ function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null,
         participant: $participant ?? new GenericUser(['id' => 7]),
         writers: app(RunWriters::class),
         context: app(ThreadContext::class),
+        attachments: $attachments,
     );
 }
 

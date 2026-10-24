@@ -152,7 +152,6 @@ class Attachment implements Arrayable, JsonSerializable
     {
         $attachment = clone $this;
         $attachment->unavailable = $unavailable;
-        $attachment->contents = null;
 
         return $attachment;
     }

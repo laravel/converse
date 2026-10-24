@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createChatComposer } from '../src/composer'
 import { ChatRequestError, ChatThreadBusyError } from '../src/errors'
+import type { ChatSource } from '../src/types'
 import {
   chatWith,
   deferred,
@@ -20,8 +21,22 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function storedPrompt() {
+function heldFetch() {
+  const held = deferred()
+  const fetch = vi.fn(
+    (_url: string, init: RequestInit) =>
+      new Promise<Response>((resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+        void held.promise.then(() => resolve(new Response(new Blob([new Uint8Array([137, 80, 78, 71])]))))
+      }),
+  )
+
+  return { fetch, release: held.resolve }
+}
+
+function storedPrompt(overrides: Partial<ChatSource> = {}) {
   return sourceRef({
+    ...overrides,
     threadId: 'conv-1',
     messages: [
       payloadMessage({
@@ -195,7 +210,74 @@ describe('previews', () => {
     payload.current = { ...payload.current, threadId: 'conv-2' }
     chat.store.syncSource()
 
+    expect(revoke).toHaveBeenCalledTimes(1)
     expect(revoke).toHaveBeenCalledWith(file.type === 'file' ? file.url : null)
+  })
+})
+
+describe('preview ownership', () => {
+  const busy = new ChatThreadBusyError('conv-1', 'run-other', 3)
+
+  it('releases the preview of a message a busy thread refused under drop', async () => {
+    const server = threadServer()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection: server.connection, queue: 'drop' })
+
+    server.refuse(busy)
+
+    expect(await chat.send('Mine', { files: [png()] })).toBe(false)
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(revoke).toHaveBeenCalledWith(expect.stringMatching(/^blob:/))
+  })
+
+  it('keeps the preview of a refused message that waits for the other run', async () => {
+    const server = threadServer()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const chat = chatWith(sourceRef({ threadId: 'conv-1' }), { connection: server.connection })
+
+    server.refuse(busy)
+
+    expect(await chat.send('Mine', { files: [png()] })).toBe(true)
+    expect(revoke).not.toHaveBeenCalled()
+  })
+
+  it('releases the preview as soon as a snapshot replaces the prompt that showed it', async () => {
+    const { connection, next } = transport()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({
+        type: 'MESSAGES_SNAPSHOT',
+        messages: [payloadMessage({ id: 'stored-user', role: 'user', content: 'Look' })],
+      })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-1', delta: 'Nice.' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Look', { files: [png()] })
+
+    expect(revoke).toHaveBeenCalledTimes(1)
+    expect(chat.messages.map((message) => message.content)).toEqual(['Look', 'Nice.'])
+  })
+
+  it('keeps the preview of a failed message while it is retried', async () => {
+    const { connection, next } = transport()
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+
+    next(() => {
+      throw new Error('The provider fell over.')
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('Look', { files: [png()] })
+    await chat.retry()
+
+    expect(revoke).not.toHaveBeenCalled()
+    expect(chat.messages[0].parts[0]).toMatchObject({ type: 'file', url: expect.stringMatching(/^blob:/) })
   })
 })
 
@@ -299,6 +381,7 @@ describe('retry', () => {
 
     expect(fetch).toHaveBeenCalledWith('/converse/support/web/conv-1/files?signature=abc', {
       credentials: 'same-origin',
+      signal: expect.any(AbortSignal),
     })
     expect(promptIn(requests[0])).toBe('Look')
     expect(file.name).toBe('receipt.png')
@@ -318,5 +401,89 @@ describe('retry', () => {
     expect(requests).toEqual([])
     expect(chat.status).toBe('error')
     expect(chat.error).toBe('The file [receipt.png] could not be fetched again.')
+    expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', status: 'error' })
+  })
+
+  it('sends nothing to a thread the chat moved to while it fetched the files', async () => {
+    const { connection, requests } = transport()
+    const { fetch, release } = heldFetch()
+    const payload = storedPrompt()
+
+    vi.stubGlobal('fetch', fetch)
+
+    const chat = chatWith(payload, { connection })
+    const running = chat.retry()
+
+    await settle()
+
+    payload.current = { ...payload.current, threadId: 'conv-2', messages: [] }
+    chat.store.syncSource()
+    release()
+
+    await running
+
+    expect(requests).toEqual([])
+    expect(chat.threadId).toBe('conv-2')
+  })
+
+  it('is busy, and cannot be retried again, while it fetches the files', async () => {
+    const { connection } = transport()
+    const { fetch, release } = heldFetch()
+
+    vi.stubGlobal('fetch', fetch)
+
+    const chat = chatWith(storedPrompt({ capabilities: { retry: true } }), { connection })
+    const running = chat.retry()
+
+    await settle()
+
+    expect(chat.store.getState().busy).toBe(true)
+    expect(chat.can.retry).toBe(false)
+
+    release()
+    await running
+  })
+
+  it('stops fetching the files when cancelled, even on a connection that can stop runs on the server', async () => {
+    const server = threadServer()
+    const { fetch } = heldFetch()
+
+    vi.stubGlobal('fetch', fetch)
+
+    const chat = chatWith(storedPrompt(), { connection: server.connection })
+    const running = chat.retry()
+
+    await settle()
+    await chat.cancel()
+    await running
+
+    const [, init] = fetch.mock.calls[0]
+
+    expect((init as RequestInit).signal?.aborted).toBe(true)
+    expect(server.sent).toEqual([])
+    expect(server.cancelled).toEqual([])
+    expect(chat.status).toBe('ready')
+  })
+
+  it('fetches the files once when a busy thread makes it send them again', async () => {
+    const server = threadServer()
+    const fetch = vi.fn().mockImplementation(async () => new Response(new Blob([new Uint8Array([137, 80, 78, 71])])))
+    const other = turnEvents('run-other', { id: 'other-prompt', text: 'Other question' }, 'Other answer')
+
+    vi.stubGlobal('fetch', fetch)
+
+    const chat = chatWith(storedPrompt(), { connection: server.connection })
+
+    server.refuse(new ChatThreadBusyError('conv-1', 'run-other', 3))
+
+    await chat.retry()
+
+    server.accept({ threadId: 'conv-1', runId: 'run-mine', offset: 9 })
+    server.write(4, [...other.prompt, ...other.answer, other.finished])
+
+    await vi.waitFor(() => expect(server.sent).toHaveLength(2))
+
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(server.sent[1].files?.map((file) => file.name)).toEqual(['receipt.png'])
   })
 })

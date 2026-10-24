@@ -294,6 +294,55 @@ describe('files', () => {
     expect(composer.getFiles()).toEqual([])
   })
 
+  it('notifies once when a change touches both the text and the files', async () => {
+    const composer = createChatComposer(recorder(false))
+    const listener = vi.fn()
+
+    composer.setDraft('Look')
+    composer.addFiles([receipt])
+    composer.subscribe(listener)
+
+    composer.clear()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    composer.setDraft('Dropped')
+    composer.addFiles([invoice])
+    listener.mockClear()
+
+    composer.submit()
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    await Promise.resolve()
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(composer.getDraft()).toBe('Dropped')
+    expect(composer.getFiles()).toEqual([invoice])
+  })
+
+  it('notifies nothing for a change that changes nothing', () => {
+    const composer = createChatComposer(recorder())
+    const listener = vi.fn()
+
+    composer.subscribe(listener)
+    composer.clear()
+    composer.removeFile(receipt)
+    composer.addFiles([])
+
+    expect(listener).not.toHaveBeenCalled()
+  })
+
+  it('keeps the same file list while only the text changes', () => {
+    const composer = createChatComposer(recorder())
+
+    composer.addFiles([receipt])
+
+    const files = composer.getFiles()
+
+    composer.setDraft('Typing')
+    composer.removeFile(invoice)
+
+    expect(composer.getFiles()).toBe(files)
+  })
+
   it('empties the files with the draft', () => {
     const composer = createChatComposer(recorder())
 

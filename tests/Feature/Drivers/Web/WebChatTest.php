@@ -7,13 +7,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
-use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -32,10 +30,6 @@ use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 use Laravel\Converse\Thread;
 
 beforeEach(function (): void {
-    Storage::fake('attachments');
-
-    config()->set('converse.attachments.disk', 'attachments');
-
     PersistentMemoryAgent::fake(['Hello!']);
 
     $this->actingAs(new GenericUser(['id' => 7]));
@@ -225,83 +219,6 @@ it('validates the shape of the turn', function (array $body, string $error): voi
     'message id too long' => [['messages' => [['id' => str_repeat('a', 65), 'role' => 'user', 'content' => 'hi']]], 'messages.0.id'],
     'resume entry without an interrupt' => [['resume' => [['status' => 'resolved', 'payload' => ['approved' => true]]]], 'resume.0.interruptId'],
 ]);
-
-it('rejects attachments outside the upload policy before claiming a run', function (array $part, string $error): void {
-    config()->set('converse.attachments.max_bytes', 100);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
-        ['type' => 'text', 'text' => 'Look at this'],
-        $part,
-    ]]]]))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors($error);
-
-    expect(Run::query()->count())->toBe(0);
-
-    PersistentMemoryAgent::assertNeverPrompted();
-})->with([
-    'too large' => [webImagePart(pngBytes().str_repeat("\0", 100)), 'messages.0.content.1.source.value'],
-    'disallowed type' => [['type' => 'video', 'source' => ['type' => 'data', 'value' => base64_encode('1'), 'mimeType' => 'video/mp4']], 'messages.0.content.1.source.mimeType'],
-    'undeclared type' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode(pngBytes())]], 'messages.0.content.1.source.mimeType'],
-    'remote source' => [['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png', 'mimeType' => 'image/png']], 'messages.0.content.1.source.type'],
-    'unknown source' => [['type' => 'image', 'source' => ['type' => 'file', 'value' => 'receipt.png', 'mimeType' => 'image/png']], 'messages.0.content.1.source.type'],
-    'invalid base64' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => 'not base64!', 'mimeType' => 'image/png']], 'messages.0.content.1.source.value'],
-    'contents of a disallowed type' => [webImagePart("\x7fELF\x02\x01\x01\0"), 'messages.0.content.1.source.value'],
-    'contents unlike the declared type' => [webImagePart('Just some text.'), 'messages.0.content.1.source.value'],
-    'declared type unlike the part' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode('%PDF-1.4'), 'mimeType' => 'application/pdf']], 'messages.0.content.1.source.mimeType'],
-    'unknown part' => [['type' => 'binary', 'data' => '1'], 'messages.0.content.1.type'],
-]);
-
-it('names the size limit an attachment exceeds', function (string $contents): void {
-    config()->set('converse.attachments.max_bytes', 100);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [webImagePart($contents)]]]]))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['messages.0.content.0.source.value' => 'The attachment may not be larger than 100 B.']);
-})->with([
-    'by its encoded length' => [pngBytes().str_repeat("\0", 200)],
-    'by its decoded length' => [pngBytes().str_repeat("\0", 101 - strlen(pngBytes()))],
-]);
-
-it('rejects more attachments than the upload policy allows', function (): void {
-    config()->set('converse.attachments.max_files', 1);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $image = webImagePart();
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [$image, $image]]]]))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['files' => 'The turn may carry at most 1 attachment.']);
-
-    expect(Run::query()->count())->toBe(0);
-});
-
-it('accepts attachments within the upload policy', function (): void {
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
-        ['type' => 'text', 'text' => 'Look at this'],
-        webImagePart(),
-    ]]]]))->assertAccepted();
-
-    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->attachments->count() === 1);
-});
-
-it('accepts an attachment exactly at the upload size limit', function (): void {
-    config()->set('converse.attachments.max_bytes', strlen(pngBytes()));
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
-        ['type' => 'text', 'text' => 'Look at this'],
-        webImagePart(),
-    ]]]]))->assertAccepted();
-});
 
 it('claims no run when bot middleware drops a message to an agent', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)

@@ -103,27 +103,23 @@ export function requestInit({
   credentials,
   csrfToken,
   csrf = csrfHeaders,
-  files = [],
 }: {
   method: 'GET' | 'POST'
   accept: string
-  body?: Record<string, unknown>
-  files?: File[]
+  body?: Record<string, unknown> | FormData
   signal?: AbortSignal
   headers?: Record<string, string>
   credentials?: RequestCredentials
   csrfToken?: string
   csrf?: CsrfHeaders
 }): RequestInit {
-  const form = body !== undefined && files.length > 0 ? formData(body, files) : null
-
   const init: RequestInit = {
     method,
     signal,
     credentials: credentials ?? 'same-origin',
     headers: {
       // A multipart body gets its content type, boundary and all, from the browser.
-      ...(body === undefined || form !== null ? {} : { 'Content-Type': 'application/json' }),
+      ...(body === undefined || isFormData(body) ? {} : { 'Content-Type': 'application/json' }),
       Accept: accept,
       ...csrf({ csrfToken }),
       ...headers,
@@ -131,44 +127,17 @@ export function requestInit({
   }
 
   if (body !== undefined) {
-    init.body = form ?? JSON.stringify(body)
+    init.body = isFormData(body) ? body : JSON.stringify(body)
   }
 
   return init
 }
 
 /**
- * Encode a body and its files as form data, naming nested values the way Laravel reads them back.
+ * Determine if a body is already encoded as form data, guarded for a runtime that has no `FormData`.
  */
-function formData(body: Record<string, unknown>, files: File[]): FormData {
-  const form = new FormData()
-
-  appendFields(form, body)
-
-  for (const file of files) {
-    form.append('files[]', file)
-  }
-
-  return form
-}
-
-/**
- * Append a value as form fields, as `messages[0][content]` for a nested one, leaving out what is null.
- */
-function appendFields(form: FormData, value: unknown, name = ''): void {
-  if (value === null || value === undefined) {
-    return
-  }
-
-  if (typeof value !== 'object') {
-    form.append(name, String(value))
-
-    return
-  }
-
-  for (const [key, item] of Object.entries(value)) {
-    appendFields(form, item, name === '' ? key : `${name}[${key}]`)
-  }
+function isFormData(body: Record<string, unknown> | FormData): body is FormData {
+  return typeof FormData !== 'undefined' && body instanceof FormData
 }
 
 /**

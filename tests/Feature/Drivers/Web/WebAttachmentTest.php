@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Files\StoredImage;
@@ -28,9 +30,9 @@ use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 /**
  * @param  list<array<string, mixed>>  $parts
  */
-function postWebFiles(array $parts, string $bot = 'helper'): TestResponse
+function postWebFiles(array $parts, string $bot = 'helper', string $messageId = 'm1'): TestResponse
 {
-    return test()->postJson("/converse/{$bot}/web", webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => $parts]]]));
+    return test()->postJson("/converse/{$bot}/web", webTurnPayload($parts, $messageId));
 }
 
 /**
@@ -38,11 +40,7 @@ function postWebFiles(array $parts, string $bot = 'helper'): TestResponse
  */
 function postWebUploads(array $files, string $text = 'Look', string $bot = 'helper', string $messageId = 'm1'): TestResponse
 {
-    return test()->withHeaders(['Accept' => 'application/json'])->post("/converse/{$bot}/web", [
-        'threadId' => 'thread-1',
-        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $text]],
-        'files' => $files,
-    ]);
+    return test()->withHeaders(['Accept' => 'application/json'])->post("/converse/{$bot}/web", webTurnPayload($text, $messageId, extra: ['files' => $files]));
 }
 
 function fileLink(string $bot): string
@@ -77,24 +75,69 @@ beforeEach(function (): void {
     $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-it('hands a handler bot the files sent with a web message, staged on the attachment disk', function (): void {
-    postWebFiles([[...webImagePart(), 'metadata' => ['filename' => 'receipt.png']], ['type' => 'text', 'text' => 'Look at this']])->assertAccepted();
+dataset('sending files', [
+    'a sent file part' => [fn (string $text, string $bot): TestResponse => postWebFiles(array_values(array_filter([
+        [...webImagePart(), 'metadata' => ['filename' => 'receipt.png']],
+        $text === '' ? null : ['type' => 'text', 'text' => $text],
+    ])), $bot)],
+    'an upload' => [fn (string $text, string $bot): TestResponse => postWebUploads([pngUpload()], $text, $bot)],
+]);
+
+it('hands a handler bot the files sent with a web message, staged on the attachment disk', function (Closure $send): void {
+    $send('Look', 'helper')->assertAccepted();
 
     $attachment = $this->received->attachments()->sole();
 
-    expect($this->received->text())->toBe('Look at this')
+    expect($this->received->text())->toBe('Look')
         ->and($attachment->name())->toBe('receipt.png')
         ->and($attachment->mimeType())->toBe('image/png')
         ->and($attachment->isStored())->toBeTrue()
         ->and($attachment->disk())->toBe('attachments')
         ->and($attachment->contents())->toBe(pngBytes());
-});
+})->with('sending files');
 
-it('hands a handler bot a message of files alone', function (): void {
-    postWebFiles([webImagePart()])->assertAccepted();
+it('hands a handler bot a message of files alone', function (Closure $send): void {
+    $send('', 'helper')->assertAccepted();
 
     expect($this->received->text())->toBe('')
         ->and($this->received->attachments())->toHaveCount(1);
+})->with('sending files');
+
+it('prompts a web agent with the staged copies of its files rather than their bytes', function (Closure $send): void {
+    Queue::fake();
+
+    PersistentMemoryAgent::fake(['Nice receipt.']);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $send('Look', 'support')->assertAccepted();
+
+    expect(serialize(Queue::pushed(RunWebTurn::class)->sole()))->not->toContain(pngBytes())
+        ->and(serialize(Queue::pushed(RunWebTurn::class)->sole()))->not->toContain(base64_encode(pngBytes()))
+        ->and(Storage::disk('attachments')->allFiles())->not->toBeEmpty();
+
+    workQueuedWebTurns();
+
+    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Look'
+        && $prompt->attachments->sole() instanceof StoredImage
+        && $prompt->attachments->sole()->content() === pngBytes());
+
+    expect(DB::table('agent_conversation_messages')->where('role', 'user')->value('attachments'))
+        ->toContain('stored-image')
+        ->not->toContain(base64_encode(pngBytes()));
+})->with('sending files');
+
+it('reads a sent file part the way laravel/ai does', function (): void {
+    postWebFiles([
+        ['type' => 'document', 'source' => ['type' => 'data', 'value' => base64_encode(pngBytes()), 'mimeType' => 'IMAGE/PNG'], 'metadata' => ['filename' => ['not', 'a', 'name']]],
+        ['type' => 'text', 'text' => 'Look'],
+    ])->assertAccepted();
+
+    $attachment = $this->received->attachments()->sole();
+
+    expect($attachment->mimeType())->toBe('image/png')
+        ->and($attachment->name())->toBeNull()
+        ->and($attachment->contents())->toBe(pngBytes());
 });
 
 it("stores the files with the handler thread's message", function (): void {
@@ -217,26 +260,6 @@ it('queues a handler turn with the staged files rather than their bytes', functi
         ->and(Storage::disk('attachments')->allFiles())->not->toBeEmpty();
 });
 
-it('prompts a web agent with the staged copies of its files rather than their bytes', function (): void {
-    Queue::fake();
-
-    PersistentMemoryAgent::fake(['Nice receipt.']);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    postWebFiles([webImagePart(), ['type' => 'text', 'text' => 'Look']], 'support')->assertAccepted();
-
-    expect(serialize(Queue::pushed(RunWebTurn::class)->sole()))->not->toContain(pngBytes())
-        ->and(serialize(Queue::pushed(RunWebTurn::class)->sole()))->not->toContain(base64_encode(pngBytes()))
-        ->and(Storage::disk('attachments')->allFiles())->not->toBeEmpty();
-
-    workQueuedWebTurns();
-
-    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Look'
-        && $prompt->attachments->sole() instanceof StoredImage
-        && $prompt->attachments->sole()->content() === pngBytes());
-});
-
 it('stores a message of files alone that bot middleware answered for a web agent', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)
         ->connection('web')
@@ -253,18 +276,6 @@ it('stores a message of files alone that bot middleware answered for a web agent
     PersistentMemoryAgent::assertNeverPrompted();
 });
 
-it('hands a handler bot the files uploaded with a web message', function (): void {
-    postWebUploads([pngUpload()])->assertAccepted();
-
-    $attachment = $this->received->attachments()->sole();
-
-    expect($this->received->text())->toBe('Look')
-        ->and($attachment->name())->toBe('receipt.png')
-        ->and($attachment->mimeType())->toBe('image/png')
-        ->and($attachment->isStored())->toBeTrue()
-        ->and($attachment->contents())->toBe(pngBytes());
-});
-
 it('never hands a bot a file another bot was sent under the same ids', function (): void {
     Converse::bot('other', DirectMessageHandler::class)->connection('web');
 
@@ -272,28 +283,6 @@ it('never hands a bot a file another bot was sent under the same ids', function 
     postWebUploads([pngUpload(contents: pngBytes().'second')], 'Look', 'other')->assertAccepted();
 
     expect($this->received->attachments()->sole()->contents())->toBe(pngBytes().'second');
-});
-
-it('hands a handler bot an upload without any text', function (): void {
-    postWebUploads([pngUpload()], '')->assertAccepted();
-
-    expect($this->received->text())->toBe('')
-        ->and($this->received->attachments())->toHaveCount(1);
-});
-
-it('prompts a web agent with the files uploaded with its message', function (): void {
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    PersistentMemoryAgent::fake(['Nice receipt.']);
-
-    postWebUploads([pngUpload()], 'Look', 'support')->assertAccepted();
-
-    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Look'
-        && $prompt->attachments->sole()->content() === pngBytes());
-
-    expect(DB::table('agent_conversation_messages')->where('role', 'user')->value('attachments'))
-        ->toContain('stored-image')
-        ->not->toContain(base64_encode(pngBytes()));
 });
 
 it('stores a new prompt for other files sent with the same text as an unanswered one', function (): void {
@@ -339,6 +328,42 @@ it('renders the files a web agent was prompted with on reload', function (): voi
         ->and($this->get($file['source']['value'])->assertOk()->streamedContent())->toBe(pngBytes());
 });
 
+it('hands a reloaded agent thread both its file links and the approval it is paused on', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    PersistentMemoryAgent::fake(['Checking.']);
+
+    postWebUploads([pngUpload()], 'Delete it', 'support')->assertAccepted();
+
+    DB::table('agent_conversation_messages')->insert([
+        'id' => (string) Str::uuid7(),
+        'conversation_id' => DB::table('agent_conversations')->value('id'),
+        'agent' => PersistentMemoryAgent::class,
+        'role' => 'assistant',
+        'content' => '',
+        'attachments' => '[]',
+        'steps' => json_encode([['content' => '', 'tool_calls' => [[
+            'id' => 'tool-1',
+            'name' => 'deleteDeployment',
+            'arguments' => ['deployment' => 'production'],
+            'approval_reason' => 'Deletes the production deployment.',
+        ]]]]),
+        'usage' => '{}',
+        'meta' => '{}',
+        'status' => 'paused',
+        'created_at' => now()->addSecond(),
+        'updated_at' => now()->addSecond(),
+    ]);
+
+    $chat = Converse::chat('support')->toArray();
+    $prompt = collect($chat['messages'])->firstWhere('role', 'user');
+
+    expect($chat['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'toolCallId' => 'tool-1'])
+        ->and($prompt['content'][0])->toBe(['type' => 'text', 'text' => 'Delete it'])
+        ->and($prompt['content'][1]['source']['type'])->toBe('url')
+        ->and(json_encode($chat))->not->toContain(base64_encode(pngBytes()));
+});
+
 it('renders the files of a conversation store that cannot paginate as signed links too', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
 
@@ -367,7 +392,6 @@ it('rejects uploads outside the upload policy under the file they name', functio
 
     expect($this->received)->toBeNull();
 })->with([
-    'too many' => [fn (): array => [pngUpload(), pngUpload('b.png'), pngUpload('c.png')], 'files', 'The turn may carry at most 2 attachments.'],
     'too large' => [fn (): array => [pngUpload(contents: pngBytes().str_repeat("\0", 100))], 'files.0', 'The attachment may not be larger than 100 B.'],
     'contents of a disallowed type' => [fn (): array => [pngUpload(), pngUpload('kitten.png', "\x7fELF\x02\x01\x01\0")], 'files.1', 'The attachment type is not allowed.'],
     'not a file' => [fn (): array => ['receipt.png'], 'files.0', 'The files.0 field must be a file.'],
@@ -386,14 +410,142 @@ it('refuses a file sent anywhere but the files field', function (array $payload,
     'in a resume' => [fn (): array => ['resume' => [['interruptId' => 'call-1', 'payload' => pngUpload()]]], 'resume.0.payload'],
 ]);
 
-it('counts uploads and sent file parts against one limit', function (): void {
-    config()->set('converse.attachments.max_files', 1);
+it('accepts history whose earlier messages carry stored file links and parts the policy would refuse', function (): void {
+    test()->postJson('/converse/helper/web', webTurnPayload(extra: ['messages' => [
+        ['id' => 'm0', 'role' => 'user', 'content' => [
+            ['type' => 'image', 'source' => ['type' => 'url', 'value' => '/converse/helper/web/thread-1/files?signature=abc', 'mimeType' => 'image/png']],
+            ['type' => 'image', 'source' => ['type' => 'data', 'value' => 'not base64!', 'mimeType' => 'image/png']],
+            ['type' => 'text', 'text' => 'Earlier'],
+        ]],
+        ['id' => 'a0', 'role' => 'assistant', 'content' => 'Earlier answer'],
+        ['id' => 'm1', 'role' => 'user', 'content' => 'Look'],
+    ]]))->assertAccepted();
 
-    test()->withHeaders(['Accept' => 'application/json'])->post('/converse/helper/web', [
+    expect($this->received->id())->toBe('m1')
+        ->and($this->received->text())->toBe('Look')
+        ->and($this->received->attachments())->toBeEmpty();
+});
+
+it('still refuses a file link in the newest message, under its own index', function (): void {
+    test()->postJson('/converse/helper/web', webTurnPayload(extra: ['messages' => [
+        ['id' => 'm0', 'role' => 'user', 'content' => 'Earlier'],
+        ['id' => 'm1', 'role' => 'user', 'content' => [
+            ['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png', 'mimeType' => 'image/png']],
+        ]],
+    ]]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('messages.1.content.0.source.type');
+
+    expect($this->received)->toBeNull();
+});
+
+it('names the size limit for a file in a newest message after history', function (): void {
+    config()->set('converse.attachments.max_bytes', 100);
+
+    test()->postJson('/converse/helper/web', webTurnPayload(extra: ['messages' => [
+        ['id' => 'm0', 'role' => 'user', 'content' => 'Earlier'],
+        ['id' => 'm1', 'role' => 'user', 'content' => [webImagePart(pngBytes().str_repeat("\0", 200))]],
+    ]]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['messages.1.content.0.source.value' => 'The attachment may not be larger than 100 B.']);
+});
+
+it('refuses files sent with the answer to an approval', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    test()->withHeaders(['Accept' => 'application/json'])->post('/converse/support/web', [
         'threadId' => 'thread-1',
-        'messages' => [['id' => 'm1', 'role' => 'user', 'content' => [webImagePart()]]],
+        'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]],
         'files' => [pngUpload()],
     ])
         ->assertUnprocessable()
+        ->assertJsonValidationErrors('files');
+
+    expect(Run::query()->count())->toBe(0)
+        ->and(Storage::disk('attachments')->allFiles())->toBeEmpty();
+});
+
+it('lets an empty file list ride along with the answer to an approval', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    test()->postJson('/converse/support/web', [
+        'threadId' => 'thread-1',
+        'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]],
+        'files' => [],
+    ])->assertJsonMissingValidationErrors('files');
+});
+
+it('refuses more files than the policy allows, however they are sent', function (int $parts, int $uploads): void {
+    config()->set('converse.attachments.max_files', 1);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    test()->withHeaders(['Accept' => 'application/json'])->post('/converse/support/web', webTurnPayload(
+        [...array_fill(0, $parts, webImagePart()), ['type' => 'text', 'text' => 'Look']],
+        extra: ['files' => Collection::times($uploads, fn (): UploadedFile => pngUpload())->all()],
+    ))
+        ->assertUnprocessable()
         ->assertJsonValidationErrors(['files' => 'The turn may carry at most 1 attachment.']);
+
+    expect(Run::query()->count())->toBe(0);
+})->with([
+    'sent file parts' => [2, 0],
+    'uploads' => [0, 2],
+    'one of each' => [1, 1],
+]);
+
+it('rejects sent file parts outside the upload policy before claiming a run', function (array $part, string $error): void {
+    config()->set('converse.attachments.max_bytes', 100);
+
+    PersistentMemoryAgent::fake();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+        ['type' => 'text', 'text' => 'Look at this'],
+        $part,
+    ]]]]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($error);
+
+    expect(Run::query()->count())->toBe(0);
+
+    PersistentMemoryAgent::assertNeverPrompted();
+})->with([
+    'too large' => [webImagePart(pngBytes().str_repeat("\0", 100)), 'messages.0.content.1.source.value'],
+    'disallowed type' => [['type' => 'video', 'source' => ['type' => 'data', 'value' => base64_encode('1'), 'mimeType' => 'video/mp4']], 'messages.0.content.1.source.mimeType'],
+    'undeclared type' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode(pngBytes())]], 'messages.0.content.1.source.mimeType'],
+    'remote source' => [['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png', 'mimeType' => 'image/png']], 'messages.0.content.1.source.type'],
+    'unknown source' => [['type' => 'image', 'source' => ['type' => 'file', 'value' => 'receipt.png', 'mimeType' => 'image/png']], 'messages.0.content.1.source.type'],
+    'invalid base64' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => 'not base64!', 'mimeType' => 'image/png']], 'messages.0.content.1.source.value'],
+    'contents of a disallowed type' => [webImagePart("\x7fELF\x02\x01\x01\0"), 'messages.0.content.1.source.value'],
+    'contents unlike the declared type' => [webImagePart('Just some text.'), 'messages.0.content.1.source.value'],
+    'declared type unlike the part' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode('%PDF-1.4'), 'mimeType' => 'application/pdf']], 'messages.0.content.1.source.mimeType'],
+    'unknown part' => [['type' => 'binary', 'data' => '1'], 'messages.0.content.1.type'],
+]);
+
+it('names the size limit an attachment exceeds', function (string $contents): void {
+    config()->set('converse.attachments.max_bytes', 100);
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->postJson('/converse/support/web', webTurnPayload([webImagePart($contents)]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['messages.0.content.0.source.value' => 'The attachment may not be larger than 100 B.']);
+})->with([
+    'by its encoded length' => [pngBytes().str_repeat("\0", 200)],
+    'by its decoded length' => [pngBytes().str_repeat("\0", 101 - strlen(pngBytes()))],
+]);
+
+it('accepts an attachment exactly at the upload size limit', function (): void {
+    config()->set('converse.attachments.max_bytes', strlen(pngBytes()));
+
+    PersistentMemoryAgent::fake();
+
+    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
+
+    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+        ['type' => 'text', 'text' => 'Look at this'],
+        webImagePart(),
+    ]]]]))->assertAccepted();
 });

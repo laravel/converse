@@ -18,6 +18,7 @@ use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\StreamErrorException;
+use Laravel\Ai\Files\Image;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -95,6 +96,30 @@ it('stores a different message as a new prompt', function (): void {
     webAgentTurn(new PersistentMemoryAgent, agentChatInput('second'))->recordPrompt();
 
     expect(userRows()->pluck('content')->all())->toBe(['first', 'second']);
+});
+
+it('prompts the agent with the files it was handed and stores them with the prompt once', function (): void {
+    PersistentMemoryAgent::fake(['Nice receipt.']);
+
+    $receipt = collect([Image::fromStorage('converse/attachments/receipt.png', 'attachments')]);
+    $turn = webAgentTurn(new PersistentMemoryAgent, attachments: $receipt);
+    $runner = app(TurnRunner::class);
+
+    $runner->recordPrompt($turn, 'run-1');
+    $runner->run($turn, 'run-1', 30, 30);
+
+    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Hi there' && $prompt->attachments->count() === 1);
+
+    expect(userRows())->toHaveCount(1)
+        ->and(json_decode(userRows()->sole()->attachments, true)[0]['path'])->toBe('converse/attachments/receipt.png');
+});
+
+it('stores the same text sent with other files as a new prompt', function (): void {
+    webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('a.png', 'attachments')]))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('b.png', 'attachments')]))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('b.png', 'attachments')]))->recordPrompt();
+
+    expect(userRows())->toHaveCount(2);
 });
 
 it('continues the conversation already mapped to the thread', function (): void {

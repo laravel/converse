@@ -46,8 +46,8 @@ function resumeEntries(decisions: Record<string, ApprovalDecision>): Record<stri
 }
 
 /**
- * Get the files a turn sends.
+ * Get the uploads a turn sends.
  */
-export function turnFiles(fields: TurnFields): File[] {
-  return 'files' in fields ? fields.files.map((upload) => upload.file) : []
+export function turnUploads(fields: TurnFields): ChatUpload[] {
+  return 'files' in fields ? fields.files : []
 }

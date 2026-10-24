@@ -10,6 +10,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
@@ -17,6 +18,7 @@ use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Messages\Message as AiMessage;
+use Laravel\Ai\Messages\MessageRole;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Responses\Data\TextUsage;
@@ -158,7 +160,7 @@ class WebTranscript
 
         return [
             'messages' => array_values($page->flatMap(fn (StoredMessage|Message $message): array => $this->clientMessages($thread, $message))->all()),
-            'interrupts' => AgentUserInteraction::toClientState($this->conversationMessages($stored))['interrupts'],
+            'interrupts' => AgentUserInteraction::toInterrupts($this->conversationMessages($stored)),
             'nextCursor' => $merged->count() > $perPage ? $this->nextCursor($thread, $page->all(), $cursor) : null,
         ];
     }
@@ -172,7 +174,7 @@ class WebTranscript
 
         return [
             'messages' => array_values($messages->flatMap(fn (AiMessage $message): array => $this->unpagedClientMessages($thread, $message))->all()),
-            'interrupts' => AgentUserInteraction::toClientState($messages->map($this->withoutAttachments(...)))['interrupts'],
+            'interrupts' => AgentUserInteraction::toInterrupts($messages),
             'nextCursor' => null,
         ];
     }
@@ -182,20 +184,13 @@ class WebTranscript
      */
     protected function unpagedClientMessages(Thread $thread, AiMessage $message): array
     {
-        $clientMessages = AgentUserInteraction::toClientState([$this->withoutAttachments($message)])['messages'];
-
-        if (! $message instanceof UserMessage) {
-            return $clientMessages;
+        if ($message->role !== MessageRole::User) {
+            return AgentUserInteraction::toClientState([$message])['messages'];
         }
 
-        $files = $this->fileParts($thread, $this->storedAttachments($message->attachments->toArray()));
+        $attachments = $message instanceof UserMessage ? $this->storedAttachments($message->attachments->toArray()) : [];
 
-        return array_map(fn (array $clientMessage): array => [...$clientMessage, 'content' => $this->content((string) ($clientMessage['content'] ?? ''), $files)], $clientMessages);
-    }
-
-    protected function withoutAttachments(AiMessage $message): AiMessage
-    {
-        return $message instanceof UserMessage ? new UserMessage($message->content ?? '', []) : $message;
+        return [$this->clientMessage($thread, (string) Str::ulid(), 'user', (string) $message->content, $attachments, null)];
     }
 
     /**
@@ -233,12 +228,28 @@ class WebTranscript
      */
     protected function handlerMessage(Thread $thread, Message $message): array
     {
-        return [
-            'id' => $message->id() ?? (string) $message->storageId(),
-            'role' => $message->user()->isSelf() ? 'assistant' : 'user',
-            'content' => $this->content($message->text(), $this->fileParts($thread, $message->attachments())),
-            'createdAt' => $message->sentAt()->format(DATE_ATOM),
-        ];
+        return $this->clientMessage(
+            thread: $thread,
+            id: $message->id() ?? (string) $message->storageId(),
+            role: $message->user()->isSelf() ? 'assistant' : 'user',
+            text: $message->text(),
+            attachments: $message->attachments(),
+            createdAt: $message->sentAt()->format(DATE_ATOM),
+        );
+    }
+
+    /**
+     * @param  iterable<Attachment>  $attachments
+     * @return array<string, mixed>
+     */
+    protected function clientMessage(Thread $thread, string $id, string $role, string $text, iterable $attachments, ?string $createdAt): array
+    {
+        return Arr::whereNotNull([
+            'id' => $id,
+            'role' => $role,
+            'content' => $this->content($text, $this->fileParts($thread, $attachments)),
+            'createdAt' => $createdAt,
+        ]);
     }
 
     /**
@@ -368,19 +379,19 @@ class WebTranscript
             return [$this->handlerMessage($thread, $message)];
         }
 
-        $createdAt = $message->createdAt instanceof CarbonInterface ? ['createdAt' => $message->createdAt->format(DATE_ATOM)] : [];
-        $assistant = $message->role === 'assistant' ? $this->assistantFields($message) : [];
-        $files = $message->role === 'user' ? $this->fileParts($thread, $this->storedAttachments($message->attachments)) : [];
+        $createdAt = $message->createdAt instanceof CarbonInterface ? $message->createdAt->format(DATE_ATOM) : null;
 
-        return array_map(function (array $clientMessage) use ($createdAt, $assistant, $files): array {
-            $clientMessage += $createdAt;
+        if ($message->role === 'user') {
+            return [$this->clientMessage($thread, $message->id, 'user', $message->content, $this->storedAttachments($message->attachments), $createdAt)];
+        }
+
+        $assistant = $message->role === 'assistant' ? $this->assistantFields($message) : [];
+
+        return array_map(function (array $clientMessage) use ($createdAt, $assistant): array {
+            $clientMessage += Arr::whereNotNull(['createdAt' => $createdAt]);
 
             if ($clientMessage['role'] === 'assistant') {
                 $clientMessage += $assistant;
-            }
-
-            if ($clientMessage['role'] === 'user' && $files !== []) {
-                $clientMessage['content'] = $this->content((string) ($clientMessage['content'] ?? ''), $files);
             }
 
             return $clientMessage;
@@ -551,7 +562,7 @@ class WebTranscript
      */
     protected function conversationMessages(array $stored): array
     {
-        return array_map(fn (StoredMessage $message): ConversationMessage => (new ConversationMessage)->forceFill([...$message->toArray(), 'attachments' => []]), $stored);
+        return array_map(fn (StoredMessage $message): ConversationMessage => (new ConversationMessage)->forceFill($message->toArray()), $stored);
     }
 
     /**

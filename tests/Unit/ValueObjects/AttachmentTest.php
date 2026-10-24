@@ -157,7 +157,9 @@ it('derives a new attachment instead of rewriting the one it was given', functio
 
     expect($attachment->unavailable())->toBeNull()
         ->and($derived)->not->toBe($attachment)
-        ->and($derived->unavailable())->toBe('the file is too large');
+        ->and($derived->unavailable())->toBe('the file is too large')
+        ->and($derived->contents())->toBe('hello')
+        ->and($derived->withUnavailable(null)->unavailable())->toBeNull();
 });
 
 it('copies its contents onto the configured disk when none is given', function (): void {

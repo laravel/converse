@@ -16,8 +16,6 @@ use Illuminate\Validation\Validator;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Approvals\Decisions;
-use Laravel\Ai\Contracts\Files\StorableFile;
-use Laravel\Ai\Files\File;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\UploadPolicy;
@@ -41,6 +39,7 @@ class WebChatRequest extends FormRequest
     public function rules(): array
     {
         $policy = UploadPolicy::fromConfig();
+        $content = $this->newestContentKey();
 
         return [
             'threadId' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
@@ -48,16 +47,16 @@ class WebChatRequest extends FormRequest
             'messages.*' => ['array'],
             'messages.*.id' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
             'messages.*.role' => ['required', 'string'],
-            'messages.*.content' => ['nullable'],
-            'messages.*.content.*' => ['array'],
-            'messages.*.content.*.type' => ['required', 'in:text,image,audio,video,document'],
-            'messages.*.content.*.text' => ['required_if:messages.*.content.*.type,text', 'string'],
-            'messages.*.content.*.source' => ['required_unless:messages.*.content.*.type,text', 'array'],
-            'messages.*.content.*.source.type' => ['required_unless:messages.*.content.*.type,text', 'in:data'],
-            'messages.*.content.*.source.value' => ['bail', 'required_unless:messages.*.content.*.type,text', 'string', 'max:'.intdiv($policy->maxBytes() + 2, 3) * 4, $this->attachmentContents($policy)],
-            'messages.*.content.*.source.mimeType' => ['required_unless:messages.*.content.*.type,text', 'string', $this->allowedMimeType($policy)],
-            'messages.*.content.*.metadata' => ['nullable', 'array'],
-            'files' => ['nullable', 'array'],
+            $content => ['nullable'],
+            "{$content}.*" => ['array'],
+            "{$content}.*.type" => ['required', 'in:text,image,audio,video,document'],
+            "{$content}.*.text" => ["required_if:{$content}.*.type,text", 'string'],
+            "{$content}.*.source" => ["required_unless:{$content}.*.type,text", 'array'],
+            "{$content}.*.source.type" => ["required_unless:{$content}.*.type,text", 'in:data'],
+            "{$content}.*.source.value" => ['bail', "required_unless:{$content}.*.type,text", 'string', 'max:'.intdiv($policy->maxBytes() + 2, 3) * 4, $this->attachmentContents($policy)],
+            "{$content}.*.source.mimeType" => ["required_unless:{$content}.*.type,text", 'string', $this->allowedMimeType($policy)],
+            "{$content}.*.metadata" => ['nullable', 'array'],
+            'files' => ['nullable', 'array', 'prohibits:resume'],
             'files.*' => ['bail', 'file', $this->allowedUpload($policy)],
             'resume' => ['nullable', 'array'],
             'resume.*' => ['array'],
@@ -73,7 +72,7 @@ class WebChatRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'messages.*.content.*.source.value.max' => $this->tooLarge(UploadPolicy::fromConfig()),
+            $this->newestContentKey().'.*.source.value.max' => $this->tooLarge(UploadPolicy::fromConfig()),
         ];
     }
 
@@ -124,12 +123,14 @@ class WebChatRequest extends FormRequest
 
     public function messageId(): ?string
     {
-        return $this->safe()->collect('messages')->pluck('id')->last();
+        $id = $this->newestMessages()[0]['id'] ?? null;
+
+        return is_string($id) ? $id : null;
     }
 
     public function chat(): Chat
     {
-        return $this->chat ??= AgentUserInteraction::chat($this->chatInputWithFiles());
+        return $this->chat ??= AgentUserInteraction::chat($this->chatInput());
     }
 
     /**
@@ -137,20 +138,24 @@ class WebChatRequest extends FormRequest
      */
     public function chatInput(): array
     {
-        return [...$this->chatInputWithFiles(), 'messages' => array_map($this->withoutFiles(...), $this->newestMessages())];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function chatInputWithFiles(): array
-    {
         return [
             ...$this->safe()->only(['resume']),
-            'messages' => $this->newestMessages(),
+            'messages' => array_map($this->withoutFiles(...), $this->newestMessages()),
             'threadId' => $this->threadId(),
             'runId' => $this->runId(),
         ];
+    }
+
+    protected function newestMessageKey(): int|string
+    {
+        $messages = $this->input('messages');
+
+        return is_array($messages) ? array_key_last($messages) ?? 0 : 0;
+    }
+
+    protected function newestContentKey(): string
+    {
+        return 'messages.'.$this->newestMessageKey().'.content';
     }
 
     /**
@@ -158,7 +163,9 @@ class WebChatRequest extends FormRequest
      */
     protected function newestMessages(): array
     {
-        return array_slice(array_values($this->safe()->array('messages')), -1);
+        $messages = $this->safe()->array('messages');
+
+        return array_key_exists($this->newestMessageKey(), $messages) ? [$messages[$this->newestMessageKey()]] : [];
     }
 
     protected function withoutFiles(mixed $message): mixed
@@ -175,43 +182,57 @@ class WebChatRequest extends FormRequest
      */
     public function attachments(): Collection
     {
-        return $this->sentFiles()
-            ->concat($this->uploadedFiles())
-            ->values()
-            ->map(fn (array $file): Attachment => new Attachment(
-                type: AttachmentType::fromMimeType($file['mimeType']),
-                mimeType: $file['mimeType'],
-                name: $file['name'],
-                size: strlen($file['contents']),
-                id: hash('sha256', $file['contents']),
-                contents: $file['contents'],
-            ));
+        return $this->sentParts()
+            ->map($this->sentAttachment(...))
+            ->filter()
+            ->concat($this->uploads()->map($this->uploadedAttachment(...)))
+            ->values();
     }
 
     /**
-     * @return Collection<int, array{contents: string, mimeType: string, name: ?string}>
+     * @return Collection<int, array<array-key, mixed>>
      */
-    protected function sentFiles(): Collection
+    protected function sentParts(): Collection
     {
-        return collect($this->chat()->message()->attachments ?? [])
-            ->filter(fn (mixed $file): bool => $file instanceof File && $file instanceof StorableFile)
-            ->map(fn (File&StorableFile $file): array => [
-                'contents' => $file->content(),
-                'mimeType' => $file->mimeType() ?? Attachment::DEFAULT_MIME_TYPE,
-                'name' => $file->name(),
-            ]);
+        if (! $this->chat()->message() instanceof UserMessage) {
+            return collect();
+        }
+
+        $content = $this->newestMessages()[0]['content'] ?? null;
+
+        return collect(is_array($content) ? $content : [])->filter($this->isFilePart(...))->values();
     }
 
     /**
-     * @return Collection<int, array{contents: string, mimeType: string, name: ?string}>
+     * @param  array<array-key, mixed>  $part
      */
-    protected function uploadedFiles(): Collection
+    protected function sentAttachment(array $part): ?Attachment
     {
-        return $this->uploads()->map(fn (UploadedFile $file): array => [
-            'contents' => $file->get() ?: '',
-            'mimeType' => $file->getMimeType() ?? Attachment::DEFAULT_MIME_TYPE,
-            'name' => $file->getClientOriginalName() ?: null,
-        ]);
+        $contents = base64_decode((string) data_get($part, 'source.value'), strict: true);
+        $name = data_get($part, 'metadata.filename');
+
+        if ($contents === false) {
+            return null;
+        }
+
+        return $this->attachment($contents, Str::lower((string) data_get($part, 'source.mimeType')), is_string($name) ? $name : null);
+    }
+
+    protected function uploadedAttachment(UploadedFile $file): Attachment
+    {
+        return $this->attachment($file->get() ?: '', $file->getMimeType() ?? Attachment::DEFAULT_MIME_TYPE, $file->getClientOriginalName() ?: null);
+    }
+
+    protected function attachment(string $contents, string $mimeType, ?string $name): Attachment
+    {
+        return new Attachment(
+            type: AttachmentType::fromMimeType($mimeType),
+            mimeType: $mimeType,
+            name: $name,
+            size: strlen($contents),
+            id: hash('sha256', $contents),
+            contents: $contents,
+        );
     }
 
     /**
@@ -224,7 +245,7 @@ class WebChatRequest extends FormRequest
 
     protected function fileCount(): int
     {
-        return count($this->chat()->message()->attachments ?? []) + $this->uploads()->count();
+        return $this->sentParts()->count() + $this->uploads()->count();
     }
 
     /**

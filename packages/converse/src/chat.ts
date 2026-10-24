@@ -1,6 +1,6 @@
 import { ChatRequestError, ChatThreadBusyError } from './errors'
 import { createUserMessage, StreamedMessage } from './message'
-import { runAgentInput, turnFiles, type TurnFields } from './runAgentInput'
+import { runAgentInput, turnUploads, type TurnFields } from './runAgentInput'
 import { frameSequence, SessionTracker } from './session'
 import { pausedMessage, Transcript, type LiveTurn } from './transcript'
 import type {
@@ -26,7 +26,7 @@ import type {
   RunFinishedEvent,
   TextMessageStartEvent,
 } from './types'
-import { createUploads, uploadsFromParts, type ChatUpload } from './upload'
+import { createUploads, uploadsFromParts } from './upload'
 
 /**
  * The state a chat renders from.
@@ -128,6 +128,8 @@ type RunRender = {
  * server to be read off the thread's stream, or ended there and not yet unwound.
  */
 type LocalRunState =
+  // Fetching the files a turn rebuilt from the transcript sends again, before anything has gone out.
+  | { kind: 'preparing' }
   | { kind: 'submitting'; waiting: ((run: ChatRunRef | null) => void)[] }
   | { kind: 'inline'; run: ChatRunRef }
   | {
@@ -405,7 +407,7 @@ export class ChatEngine implements ChatStore {
 
     const uploads = createUploads(files)
     const messageId = this.localId('user')
-    const turn = this.transcript.openTurn()
+    const turn = this.transcript.openTurn(uploads)
 
     turn.messages = [
       createUserMessage(
@@ -510,25 +512,13 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    let files: ChatUpload[]
-
-    try {
-      files = await uploadsFromParts(prompt.parts)
-    } catch (thrown) {
-      this.fail(thrown instanceof Error ? thrown : new Error('The files could not be fetched again.'), null)
-
-      return
-    }
-
-    // Fetching the files gave another send the chance to start a run first.
-    if (this.isBusy()) {
-      return
-    }
-
     this.transcript.discardStoppedAnswers()
 
     // The prompt is on screen already, stored or off the thread's stream, so the turn carries the answer alone.
-    await this.run({ message: prompt.content, messageId: prompt.id, files }, this.transcript.openTurn())
+    await this.run(
+      { message: prompt.content, messageId: prompt.id, files: uploadsFromParts(prompt.parts) },
+      this.transcript.openTurn(),
+    )
   }
 
   /**
@@ -607,8 +597,8 @@ export class ChatEngine implements ChatStore {
       return
     }
 
-    // A transport with nowhere to send a durable stop can only drop the read.
-    if (cancel === undefined) {
+    // A transport with nowhere to send a durable stop can only drop the read, as a turn still fetching its files can.
+    if (cancel === undefined || active.state.kind === 'preparing') {
       active.controller.abort()
 
       return
@@ -653,7 +643,7 @@ export class ChatEngine implements ChatStore {
     const active: LocalRun = {
       render: this.renderRun(turn, options.resolving),
       controller: new AbortController(),
-      state: { kind: 'submitting', waiting: [] },
+      state: turnUploads(input).length > 0 ? { kind: 'preparing' } : { kind: 'submitting', waiting: [] },
     }
 
     this.clearErrors()
@@ -798,13 +788,30 @@ export class ChatEngine implements ChatStore {
   }
 
   /**
+   * Get the files a turn sends, fetching the ones it rebuilt from the transcript while the run can still be stopped.
+   */
+  protected async resolveFiles(input: TurnFields, active: LocalRun): Promise<File[]> {
+    const files = await Promise.all(turnUploads(input).map((upload) => upload.file(active.controller.signal)))
+
+    // A stop or a move to another thread while fetching aborts the run, which must not then send to the new thread.
+    active.controller.signal.throwIfAborted()
+
+    active.state = { kind: 'submitting', waiting: [] }
+
+    return files
+  }
+
+  /**
    * Send the turn, and wait for its run to settle on the thread's stream where the transport did not stream it.
    */
   protected async transport(input: TurnFields, active: LocalRun): Promise<void> {
+    // Awaited only while fetching, so a turn with nothing to fetch reaches the connection in the same tick.
+    const files = active.state.kind === 'preparing' ? await this.resolveFiles(input, active) : []
+
     const accepted = await this.config.connection({
       signal: active.controller.signal,
       body: runAgentInput(input, { threadId: this.threadId }),
-      files: turnFiles(input),
+      files,
       onEvent: (event, frame) => {
         if (this.isFresh(frame, active.render)) {
           this.handleEvent(event, active)
@@ -1305,6 +1312,8 @@ export class ChatEngine implements ChatStore {
       kept.filter((turn) => turn !== undefined),
     )
 
+    this.transcript.release(render.turn)
+
     render.turn.messages = []
     render.prompts.clear()
     render.storedReplies.clear()
@@ -1485,7 +1494,7 @@ export class ChatEngine implements ChatStore {
   /**
    * Move this browser's own turn on, handing its run to every cancel that waited to learn it.
    */
-  protected moveRun(active: LocalRun, state: Exclude<LocalRunState, { kind: 'submitting' }>): void {
+  protected moveRun(active: LocalRun, state: Exclude<LocalRunState, { kind: 'preparing' | 'submitting' }>): void {
     const previous = active.state
 
     active.state = state
@@ -1513,6 +1522,10 @@ export class ChatEngine implements ChatStore {
    */
   protected acceptedRun(active: LocalRun): Promise<ChatRunRef | null> {
     const state = active.state
+
+    if (state.kind === 'preparing') {
+      return Promise.resolve(null)
+    }
 
     if (state.kind !== 'submitting') {
       return Promise.resolve(state.run)

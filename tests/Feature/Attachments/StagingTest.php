@@ -116,6 +116,28 @@ it('reports an oversized attachment as too large', function (): void {
     expect($message->unavailableAttachments()[0]->unavailable())->toBe('the file is too large');
 });
 
+it('hands back a refused attachment without the bytes it arrived with', function (): void {
+    $message = stagedMessage(new Attachment(type: AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', size: 5, id: 'F1', contents: 'voice'));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments())->toBeEmpty()
+        ->and($message->unavailableAttachments()->sole()->hasContents())->toBeFalse()
+        ->and($message->unavailableAttachments()->sole()->name())->toBe('voice.ogg');
+});
+
+it('files a refused attachment that arrived already stored as unavailable', function (): void {
+    Storage::disk('attachments')->put('elsewhere/voice.ogg', 'voice');
+
+    $message = stagedMessage(new Attachment(type: AttachmentType::Audio, mimeType: 'audio/ogg', id: 'F1', disk: 'attachments', path: 'elsewhere/voice.ogg'));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments())->toBeEmpty()
+        ->and($message->unavailableAttachments()->sole()->isStored())->toBeFalse()
+        ->and($message->unavailableAttachments()->sole()->unavailable())->toBe('this bot cannot read audio files');
+});
+
 it('drops an attachment whose bytes are not what the platform declared', function (): void {
     $this->fake->withAttachmentContents('F1', '<html><body>phishing</body></html>');
     $message = stagedMessage(inbound('F1', 'image/png', name: 'kitten.png'));

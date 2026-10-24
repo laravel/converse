@@ -402,8 +402,7 @@ async function openTurn({
     requestInit({
       method: 'POST',
       accept: 'application/json',
-      body,
-      files,
+      body: files.length > 0 ? formData(body, files) : body,
       signal,
       headers,
       credentials,
@@ -417,6 +416,40 @@ async function openTurn({
   }
 
   return parseAcceptedTurn(await response.json())
+}
+
+/**
+ * Encode a body and its files as form data, naming nested values the way Laravel reads them back.
+ */
+function formData(body: Record<string, unknown>, files: File[]): FormData {
+  const form = new FormData()
+
+  appendFields(form, body)
+
+  for (const file of files) {
+    form.append('files[]', file)
+  }
+
+  return form
+}
+
+/**
+ * Append a value as form fields, as `messages[0][content]` for a nested one, leaving out what is null.
+ */
+function appendFields(form: FormData, value: unknown, name = ''): void {
+  if (value === null || value === undefined) {
+    return
+  }
+
+  if (typeof value !== 'object') {
+    form.append(name, String(value))
+
+    return
+  }
+
+  for (const [key, item] of Object.entries(value)) {
+    appendFields(form, item, name === '' ? key : `${name}[${key}]`)
+  }
 }
 
 /**

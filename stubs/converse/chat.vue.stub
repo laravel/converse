@@ -107,33 +107,29 @@ function pickedFiles(event: Event): File[] {
                                         v-for="(part, index) in message.parts"
                                         :key="index"
                                     >
-                                        <template v-if="part.type === 'file'">
-                                            <img
-                                                v-if="
-                                                    part.url &&
-                                                    part.mediaType?.startsWith(
-                                                        'image/',
-                                                    )
-                                                "
-                                                :src="part.url"
-                                                :alt="part.filename"
-                                                class="max-h-48 rounded-lg"
-                                            />
-                                            <span
-                                                v-else
-                                                class="rounded-lg border border-neutral-200 px-3 py-1 text-xs dark:border-neutral-800"
-                                            >
-                                                {{ part.filename }}
-                                            </span>
-                                        </template>
+                                        <div
+                                            v-if="part.type === 'text' && part.text"
+                                            class="rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                        >
+                                            {{ part.text }}
+                                        </div>
+                                        <img
+                                            v-else-if="
+                                                part.type === 'file' &&
+                                                part.url &&
+                                                part.mediaType?.startsWith('image/')
+                                            "
+                                            :src="part.url"
+                                            :alt="part.filename"
+                                            class="max-h-48 rounded-lg"
+                                        />
+                                        <span
+                                            v-else-if="part.type === 'file'"
+                                            class="rounded-lg border border-neutral-200 px-3 py-1 text-xs dark:border-neutral-800"
+                                        >
+                                            {{ part.filename }}
+                                        </span>
                                     </template>
-
-                                    <div
-                                        v-if="message.content"
-                                        class="rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
-                                    >
-                                        {{ message.content }}
-                                    </div>
                                 </div>
 
                                 <div

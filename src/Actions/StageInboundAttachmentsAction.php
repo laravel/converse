@@ -211,7 +211,15 @@ class StageInboundAttachmentsAction
 
     protected function rejected(Attachment $attachment, string $summary): Attachment
     {
-        return $attachment->withUnavailable($summary);
+        return new Attachment(
+            type: $attachment->type(),
+            mimeType: $attachment->mimeType(),
+            name: $attachment->name(),
+            size: $attachment->size(),
+            id: $attachment->id(),
+            url: $attachment->url(),
+            unavailable: $summary,
+        );
     }
 
     protected function failed(Attachment $attachment, Throwable $throwable): Attachment

@@ -80,46 +80,46 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                                     }}
                                                     className="flex max-w-[85%] flex-col items-end gap-2"
                                                 >
-                                                    {message.parts.map(
-                                                        (part, index) =>
-                                                            part.type ===
-                                                            'file' ? (
-                                                                part.url &&
-                                                                part.mediaType?.startsWith(
-                                                                    'image/',
-                                                                ) ? (
-                                                                    <img
-                                                                        key={
-                                                                            index
-                                                                        }
-                                                                        src={
-                                                                            part.url
-                                                                        }
-                                                                        alt={
-                                                                            part.filename
-                                                                        }
-                                                                        className="max-h-48 rounded-lg"
-                                                                    />
-                                                                ) : (
-                                                                    <span
-                                                                        key={
-                                                                            index
-                                                                        }
-                                                                        className="rounded-lg border border-neutral-200 px-3 py-1 text-xs dark:border-neutral-800"
-                                                                    >
-                                                                        {
-                                                                            part.filename
-                                                                        }
-                                                                    </span>
-                                                                )
-                                                            ) : null,
-                                                    )}
+                                                    {message.parts.map((part, index) => {
+                                                        if (part.type === 'text' && part.text) {
+                                                            return (
+                                                                <div
+                                                                    key={index}
+                                                                    className="rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900"
+                                                                >
+                                                                    {part.text}
+                                                                </div>
+                                                            );
+                                                        }
 
-                                                    {message.content && (
-                                                        <div className="rounded-2xl bg-neutral-900 px-4 py-2 text-sm whitespace-pre-wrap text-white dark:bg-neutral-100 dark:text-neutral-900">
-                                                            {message.content}
-                                                        </div>
-                                                    )}
+                                                        if (
+                                                            part.type === 'file' &&
+                                                            part.url &&
+                                                            part.mediaType?.startsWith('image/')
+                                                        ) {
+                                                            return (
+                                                                <img
+                                                                    key={index}
+                                                                    src={part.url}
+                                                                    alt={part.filename}
+                                                                    className="max-h-48 rounded-lg"
+                                                                />
+                                                            );
+                                                        }
+
+                                                        if (part.type === 'file') {
+                                                            return (
+                                                                <span
+                                                                    key={index}
+                                                                    className="rounded-lg border border-neutral-200 px-3 py-1 text-xs dark:border-neutral-800"
+                                                                >
+                                                                    {part.filename}
+                                                                </span>
+                                                            );
+                                                        }
+
+                                                        return null;
+                                                    })}
                                                 </div>
                                             ) : (
                                                 <div className="min-w-0 flex-1 space-y-3 text-sm">

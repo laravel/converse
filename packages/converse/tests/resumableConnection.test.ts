@@ -902,6 +902,17 @@ describe('stopping a run', () => {
     expect(fetch.mock.calls[0][1].signal).toBeUndefined()
   })
 
+  it('sends the cancel with no body to encode', async () => {
+    const fetch = vi.fn().mockResolvedValue(accepted())
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect().cancel?.({ threadId: 'conv-1', runId: 'run-1' })
+
+    expect(fetch.mock.calls[0][1].body).toBeUndefined()
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('Content-Type')
+  })
+
   it('keeps an absolute stream route absolute, and drops the offset off it', async () => {
     const fetch = vi.fn().mockResolvedValue(accepted())
 

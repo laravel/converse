@@ -7,12 +7,14 @@ namespace Laravel\Converse\Ai;
 use Closure;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
+use Laravel\Ai\Files\File;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Storage\StoredMessage;
@@ -33,6 +35,7 @@ class AgentTurn implements Turn
 
     /**
      * @param  Agent&RemembersConversations  $agent
+     * @param  Collection<int, File>  $attachments
      */
     public function __construct(
         protected Agent $agent,
@@ -45,6 +48,7 @@ class AgentTurn implements Turn
         protected ?string $conversationId = null,
         protected ?string $userMessageId = null,
         protected ?string $clientMessageId = null,
+        protected Collection $attachments = new Collection,
     ) {}
 
     /**
@@ -54,7 +58,7 @@ class AgentTurn implements Turn
     {
         $conversationId = $this->continueConversation();
 
-        $message = $this->input->message();
+        $message = $this->prompt();
 
         if (! $message instanceof UserMessage) {
             return [];
@@ -93,7 +97,7 @@ class AgentTurn implements Turn
 
     protected function streamTo(RunEventWriter $events): void
     {
-        foreach ($this->stream()->events($this->agent->stream($this->input)) as $event) {
+        foreach ($this->stream()->events($this->agent->stream($this->prompt() ?? $this->input)) as $event) {
             $events->write($event);
         }
     }
@@ -104,6 +108,17 @@ class AgentTurn implements Turn
     public function failed(Throwable $exception): array
     {
         return iterator_to_array($this->stream()->errorEvents($exception), false);
+    }
+
+    protected function prompt(): ?UserMessage
+    {
+        $message = $this->input->message();
+
+        if (! $message instanceof UserMessage) {
+            return null;
+        }
+
+        return new UserMessage($message->content ?? '', $message->attachments->concat($this->attachments));
     }
 
     protected function stream(): AgentEventStream
@@ -137,7 +152,7 @@ class AgentTurn implements Turn
 
     protected function startConversation(): string
     {
-        $title = Str::limit($this->input->message()->content ?? '', 50, preserveWords: true);
+        $title = Str::limit($this->prompt()->content ?? '', 50, preserveWords: true);
         $conversationId = $this->aiConversations()->storeConversation($this->participantType(), $this->participantKey(), $title);
 
         $this->conversations()->putAgentConversation($this->thread, $conversationId);
@@ -194,7 +209,7 @@ class AgentTurn implements Turn
         $shared = $container->isShared(AiConversationStore::class);
 
         $container->instance(AiConversationStore::class, new RecordedPromptConversationStore(
-            $store, $this->conversationId, $this->userMessageId, $this->input->message()->content ?? '',
+            $store, $this->conversationId, $this->userMessageId, $this->prompt()->content ?? '',
         ));
 
         try {

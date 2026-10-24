@@ -12,7 +12,6 @@ use Laravel\Converse\AgentBot;
 use Laravel\Converse\Ai\AgentAttachments;
 use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\AgentTurn;
-use Laravel\Converse\Ai\ChatWithAttachments;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -58,7 +57,7 @@ class WebTurnFactory
 
         return new AgentTurn(
             agent: $this->agent($bot, $event, $thread, $participant),
-            input: $this->withAttachments($input, $event),
+            input: $input,
             thread: $thread,
             runId: $runId,
             participant: $participant ?? $this->conversations->agentParticipant($thread),
@@ -67,6 +66,7 @@ class WebTurnFactory
             conversationId: $conversationId,
             userMessageId: $userMessageId,
             clientMessageId: $event instanceof Message ? $event->id() : null,
+            attachments: $event instanceof Message ? AgentAttachments::for(collect([$event])) : collect(),
         );
     }
 
@@ -105,15 +105,6 @@ class WebTurnFactory
         }
 
         return $this->router->matchMessage($bot, $event, $thread) !== null;
-    }
-
-    protected function withAttachments(Chat $input, Message|Command $event): Chat
-    {
-        if (! $event instanceof Message || ! $event->hasAttachments()) {
-            return $input;
-        }
-
-        return ChatWithAttachments::from($input, AgentAttachments::for(collect([$event])));
     }
 
     /**
