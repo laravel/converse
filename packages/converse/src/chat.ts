@@ -124,11 +124,10 @@ type RunRender = {
 }
 
 /**
- * Where this browser's own turn is: sent and not yet answered for, streamed by the transport itself, accepted by the
- * server to be read off the thread's stream, or ended there and not yet unwound.
+ * Where this browser's own turn is: resolving the files it sends, sent and not yet answered for, streamed by the
+ * transport itself, accepted by the server to be read off the thread's stream, or ended there and not yet unwound.
  */
 type LocalRunState =
-  // Resolving the turn's files, fetching any it rebuilt from the transcript, before anything has gone out.
   | { kind: 'preparing' }
   | { kind: 'submitting'; waiting: ((run: ChatRunRef | null) => void)[] }
   | { kind: 'inline'; run: ChatRunRef }
@@ -1320,7 +1319,7 @@ export class ChatEngine implements ChatStore {
       kept.filter((turn) => turn !== undefined),
     )
 
-    this.transcript.release(render.turn)
+    this.transcript.releaseTurn(render.turn)
 
     render.turn.messages = []
     render.prompts.clear()

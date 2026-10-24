@@ -118,7 +118,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
     {
         $text = (string) $input->message()?->content;
 
-        if (! $this->isCommand($text) || $bot->handlerFor(Command::class) === null) {
+        if (! $this->readsAsCommand($bot, $text)) {
             return $this->message($thread, $text, $user, $messageId)
                 ->withAttachments($attachments);
         }
@@ -249,6 +249,12 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         $name = data_get($user, 'name');
 
         return is_string($name) ? $name : null;
+    }
+
+    /** @internal */
+    public function readsAsCommand(Bot $bot, string $text): bool
+    {
+        return $this->isCommand($text) && $bot->handlerFor(Command::class) !== null;
     }
 
     protected function isCommand(string $text): bool

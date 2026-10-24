@@ -6,21 +6,26 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ChatState, ChatStore } from '../src/chat'
 import { createChatComposer } from '../src/composer'
 
-function chatStore(overrides: Partial<ChatState> = {}) {
+function chatStore(overrides: Partial<ChatState> = {}, { kept = true } = {}) {
   const sent: string[] = []
+  const sentFiles: (readonly File[])[] = []
   const state = { streaming: false, busy: false, ...overrides } as ChatState
   const chat = {
     getState: () => state,
-    send: async (message: string) => {
+    send: async (message: string, options: { files?: readonly File[] } = {}) => {
       sent.push(message)
-      state.streaming = true
-      state.busy = true
+      sentFiles.push(options.files ?? [])
 
-      return true
+      if (kept) {
+        state.streaming = true
+        state.busy = true
+      }
+
+      return kept
     },
   } as unknown as ChatStore
 
-  return { chat, sent, state }
+  return { chat, sent, sentFiles, state }
 }
 
 describe('submit', () => {
@@ -193,26 +198,13 @@ describe('a draft the store did not keep', () => {
   })
 })
 
-describe('files', () => {
-  function recorder(kept = true) {
-    const sent: { message: string; files: File[] }[] = []
-    const chat = {
-      getState: () => ({ busy: false }) as ChatState,
-      send: async (message: string, options: { files?: File[] } = {}) => {
-        sent.push({ message, files: options.files ?? [] })
-
-        return kept
-      },
-    } as unknown as ChatStore
-
-    return { chat, sent }
-  }
-
+describe('the files', () => {
   const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
   const invoice = new File(['2'], 'invoice.pdf', { type: 'application/pdf' })
 
   it('holds the files attached to the draft, once each', () => {
-    const composer = createChatComposer(recorder())
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
     const listener = vi.fn()
 
     composer.subscribe(listener)
@@ -224,7 +216,8 @@ describe('files', () => {
   })
 
   it('takes a file off the draft', () => {
-    const composer = createChatComposer(recorder())
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt, invoice])
     composer.removeFile(receipt)
@@ -233,7 +226,8 @@ describe('files', () => {
   })
 
   it('replaces the list rather than mutating it, so a reader can compare it by reference', () => {
-    const composer = createChatComposer(recorder())
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
 
@@ -246,56 +240,58 @@ describe('files', () => {
   })
 
   it('sends the draft’s files with it and empties both', () => {
-    const { chat, sent } = recorder()
+    const { chat, sent, sentFiles } = chatStore()
     const composer = createChatComposer({ chat })
 
     composer.setDraft('Look')
     composer.addFiles([receipt])
     composer.submit()
 
-    expect(sent).toEqual([{ message: 'Look', files: [receipt] }])
+    expect(sent).toEqual(['Look'])
+    expect(sentFiles).toEqual([[receipt]])
     expect(composer.getDraft()).toBe('')
     expect(composer.getFiles()).toEqual([])
   })
 
   it('sends files without any text', () => {
-    const { chat, sent } = recorder()
+    const { chat, sent, sentFiles } = chatStore()
     const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
     composer.submit()
 
-    expect(sent).toEqual([{ message: '', files: [receipt] }])
+    expect(sent).toEqual([''])
+    expect(sentFiles).toEqual([[receipt]])
   })
 
   it('sends an explicit message with only the files it was handed', () => {
-    const { chat, sent } = recorder()
+    const { chat, sent, sentFiles } = chatStore()
     const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
     composer.submit('A button’s prompt')
     composer.submit('With a file', { files: [invoice] })
 
-    expect(sent).toEqual([
-      { message: 'A button’s prompt', files: [] },
-      { message: 'With a file', files: [invoice] },
-    ])
+    expect(sent).toEqual(['A button’s prompt', 'With a file'])
+    expect(sentFiles).toEqual([[], [invoice]])
     expect(composer.getFiles()).toEqual([receipt])
   })
 
   it('sends the files a draft submit is handed along with the draft’s own, losing none', () => {
-    const { chat, sent } = recorder()
+    const { chat, sent, sentFiles } = chatStore()
     const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
     composer.submit(undefined, { files: [invoice, receipt] })
 
-    expect(sent).toEqual([{ message: '', files: [receipt, invoice] }])
+    expect(sent).toEqual([''])
+    expect(sentFiles).toEqual([[receipt, invoice]])
     expect(composer.getFiles()).toEqual([])
   })
 
   it('puts back only the draft’s own files when the store does not keep a draft submit it handed others', async () => {
-    const composer = createChatComposer(recorder(false))
+    const { chat } = chatStore({}, { kept: false })
+    const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
     composer.submit(undefined, { files: [invoice] })
@@ -306,7 +302,8 @@ describe('files', () => {
   })
 
   it('notifies once when a change touches both the text and the files', async () => {
-    const composer = createChatComposer(recorder(false))
+    const { chat } = chatStore({}, { kept: false })
+    const composer = createChatComposer({ chat })
     const listener = vi.fn()
 
     composer.setDraft('Look')
@@ -330,7 +327,8 @@ describe('files', () => {
   })
 
   it('notifies nothing for a change that changes nothing', () => {
-    const composer = createChatComposer(recorder())
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
     const listener = vi.fn()
 
     composer.subscribe(listener)
@@ -342,7 +340,8 @@ describe('files', () => {
   })
 
   it('keeps the same file list while only the text changes', () => {
-    const composer = createChatComposer(recorder())
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
 
@@ -355,7 +354,8 @@ describe('files', () => {
   })
 
   it('empties the files with the draft', () => {
-    const composer = createChatComposer(recorder())
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
 
     composer.addFiles([receipt])
     composer.clear()
@@ -364,7 +364,8 @@ describe('files', () => {
   })
 
   it('puts the files of a draft the store did not keep back, after any attached meanwhile', async () => {
-    const composer = createChatComposer(recorder(false))
+    const { chat } = chatStore({}, { kept: false })
+    const composer = createChatComposer({ chat })
 
     composer.setDraft('Dropped')
     composer.addFiles([receipt])

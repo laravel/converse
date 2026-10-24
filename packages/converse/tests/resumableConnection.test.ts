@@ -180,10 +180,10 @@ describe('sending a turn', () => {
 
     vi.stubGlobal('fetch', fetch)
 
-    await connect({ headers: { Authorization: 'Bearer token-1' }, credentials: 'include' }).fetchFile?.(
-      '/files/1',
+    await connect({ headers: { Authorization: 'Bearer token-1' }, credentials: 'include' }).fetchFile?.({
+      url: '/files/1',
       signal,
-    )
+    })
 
     expect(fetch).toHaveBeenCalledWith(
       '/files/1',

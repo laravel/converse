@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\BotEvents\Command;
@@ -121,14 +120,14 @@ it('runs a queued command on a worker', function (): void {
 it('refuses files sent with a slash command before claiming a run', function (array $payload): void {
     Converse::bot('helper', CommandsAndMessagesBot::class)->connection('web');
 
-    $this->withHeaders(['Accept' => 'application/json'])->post('/converse/helper/web', $payload)
+    $this->post('/converse/helper/web', $payload, ['Accept' => 'application/json'])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['files' => 'Files may not be sent with a command.']);
+        ->assertJsonValidationErrors(['files' => 'A command may not carry attachments.']);
 
     expect(Run::query()->count())->toBe(0)
         ->and(MessageModel::query()->count())->toBe(0);
 })->with([
-    'an upload' => fn (): array => webTurnPayload('/help billing', extra: ['files' => [UploadedFile::fake()->createWithContent('receipt.png', pngBytes())]]),
+    'an upload' => fn (): array => webTurnPayload('/help billing', extra: ['files' => [pngUpload()]]),
     'a sent file part' => fn (): array => webTurnPayload([['type' => 'text', 'text' => '/help billing'], webImagePart()]),
 ]);
 

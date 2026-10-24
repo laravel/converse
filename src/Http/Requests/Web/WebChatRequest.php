@@ -87,14 +87,19 @@ class WebChatRequest extends FormRequest
             },
             function (Validator $validator): void {
                 foreach ($this->misplacedFiles() as $key) {
-                    $validator->errors()->add($key, 'Files may only be sent in the [files] field.');
+                    $validator->errors()->add($key, 'The attachments must be sent in the files field.');
+                }
+            },
+            function (Validator $validator): void {
+                if ($validator->errors()->isEmpty() && $this->sendsCommandWithAttachments()) {
+                    $validator->errors()->add('files', 'A command may not carry attachments.');
                 }
             },
             function (Validator $validator): void {
                 $policy = UploadPolicy::fromConfig();
 
                 if ($validator->errors()->isEmpty() && $this->fileCount() > $policy->maxFiles()) {
-                    $validator->errors()->add('files', $this->tooManyFiles($policy));
+                    $validator->errors()->add('files', $this->tooManyAttachments($policy));
                 }
             },
         ];
@@ -144,6 +149,28 @@ class WebChatRequest extends FormRequest
         ];
     }
 
+    /**
+     * @return Collection<int, array<array-key, mixed>>
+     */
+    public function fileParts(): Collection
+    {
+        if (! $this->chat()->message() instanceof UserMessage) {
+            return collect();
+        }
+
+        $content = $this->newestMessages()[0]['content'] ?? null;
+
+        return collect(is_array($content) ? $content : [])->filter($this->isFilePart(...))->values();
+    }
+
+    /**
+     * @return Collection<int, UploadedFile>
+     */
+    public function uploads(): Collection
+    {
+        return collect(Arr::wrap($this->file('files')))->values();
+    }
+
     protected function newestMessageKey(): int|string
     {
         $messages = $this->input('messages');
@@ -175,18 +202,9 @@ class WebChatRequest extends FormRequest
         return [...$message, 'content' => collect($message['content'])->reject($this->isFilePart(...))->values()->all()];
     }
 
-    /**
-     * @return Collection<int, array<array-key, mixed>>
-     */
-    public function fileParts(): Collection
+    protected function isFilePart(mixed $part): bool
     {
-        if (! $this->chat()->message() instanceof UserMessage) {
-            return collect();
-        }
-
-        $content = $this->newestMessages()[0]['content'] ?? null;
-
-        return collect(is_array($content) ? $content : [])->filter($this->isFilePart(...))->values();
+        return ! is_array($part) || ($part['type'] ?? null) !== 'text';
     }
 
     /**
@@ -202,12 +220,19 @@ class WebChatRequest extends FormRequest
         return $this->fileParts()->count() + $this->uploads()->count();
     }
 
-    /**
-     * @return Collection<int, UploadedFile>
-     */
-    public function uploads(): Collection
+    protected function sendsCommandWithAttachments(): bool
     {
-        return collect(Arr::wrap($this->file('files')))->values();
+        return $this->fileCount() > 0 && $this->driver()->readsAsCommand($this->bot(), (string) $this->chat()->message()?->content);
+    }
+
+    protected function tooLarge(UploadPolicy $policy): string
+    {
+        return 'The attachment may not be larger than '.Number::fileSize($policy->maxBytes()).'.';
+    }
+
+    protected function tooManyAttachments(UploadPolicy $policy): string
+    {
+        return 'The turn may carry at most '.$policy->maxFiles().' '.Str::plural('attachment', $policy->maxFiles()).'.';
     }
 
     /**
@@ -226,21 +251,6 @@ class WebChatRequest extends FormRequest
                 $fail('The attachment type is not allowed.');
             }
         };
-    }
-
-    protected function isFilePart(mixed $part): bool
-    {
-        return ! is_array($part) || ($part['type'] ?? null) !== 'text';
-    }
-
-    protected function tooLarge(UploadPolicy $policy): string
-    {
-        return 'The attachment may not be larger than '.Number::fileSize($policy->maxBytes()).'.';
-    }
-
-    protected function tooManyFiles(UploadPolicy $policy): string
-    {
-        return 'The turn may carry at most '.$policy->maxFiles().' '.Str::plural('attachment', $policy->maxFiles()).'.';
     }
 
     /**

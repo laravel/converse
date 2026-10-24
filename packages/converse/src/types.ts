@@ -450,7 +450,15 @@ export type ChatAttachRequest = {
 export type ChatConnection = ((request: ChatConnectionRequest) => Promise<ChatAcceptedTurn | void>) & {
   attach?: (request: ChatAttachRequest) => Promise<void>
   cancel?: (request: ChatRunRef) => Promise<void>
-  fetchFile?: (url: string, signal: AbortSignal) => Promise<Response>
+  fetchFile?: (request: ChatFileRequest) => Promise<Response>
+}
+
+/**
+ * Fetching a file the transcript links to, which carries on until the signal is aborted.
+ */
+export type ChatFileRequest = {
+  url: string
+  signal: AbortSignal
 }
 
 /**

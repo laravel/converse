@@ -1951,17 +1951,24 @@ The composer may carry files along with the draft. You may attach the files a us
         multiple
         onChange={(event) => {
             composer.addFiles(event.target.files ?? []);
-            event.target.value = '';
+            event.target.value = "";
         }}
     />
 
     {composer.files.map((file, index) => (
-        <button key={`${file.name}-${index}`} type="button" onClick={() => composer.removeFile(file)}>
+        <button
+            key={`${file.name}-${index}`}
+            type="button"
+            onClick={() => composer.removeFile(file)}
+        >
             Remove {file.name}
         </button>
     ))}
 
-    <input value={composer.draft} onChange={(event) => composer.setDraft(event.target.value)} />
+    <input
+        value={composer.draft}
+        onChange={(event) => composer.setDraft(event.target.value)}
+    />
 
     <button type="submit">Send</button>
 </form>
@@ -1973,7 +1980,7 @@ function pickedFiles(event: Event): File[] {
     const input = event.target as HTMLInputElement;
     const files = Array.from(input.files ?? []);
 
-    input.value = '';
+    input.value = "";
 
     return files;
 }
@@ -1983,7 +1990,12 @@ function pickedFiles(event: Event): File[] {
     <form @submit.prevent="composer.submit()">
         <input type="file" multiple @change="composer.addFiles(pickedFiles($event))" />
 
-        <button v-for="(file, index) in composer.files" :key="`${file.name}-${index}`" type="button" @click="composer.removeFile(file)">
+        <button
+            v-for="(file, index) in composer.files"
+            :key="`${file.name}-${index}`"
+            type="button"
+            @click="composer.removeFile(file)"
+        >
             Remove {{ file.name }}
         </button>
 
@@ -1998,7 +2010,7 @@ Clearing the file input after each pick lets the user attach the same file again
 
 You may also pass files to the `send` function, and a message may consist of files alone:
 
-```js
+```ts
 send("Here is the receipt.", { files: [file] });
 ```
 

@@ -1,7 +1,7 @@
-import type { ChatConnection, ChatFilePart, ChatMessagePart } from './types'
+import type { ChatConnection, ChatFilePart, ChatFileRequest, ChatMessagePart } from './types'
 
 /**
- * Fetch a file from a URL, ready to be read.
+ * Fetches a file the transcript links to, ready to be read.
  */
 type FileFetcher = NonNullable<ChatConnection['fetchFile']>
 
@@ -47,7 +47,7 @@ export function uploadsFromParts(parts: ChatMessagePart[], fetcher: FileFetcher 
 /**
  * Fetch a file with the session cookie, for a transport that does not fetch files itself.
  */
-function fetchSameOrigin(url: string, signal: AbortSignal): Promise<Response> {
+function fetchSameOrigin({ url, signal }: ChatFileRequest): Promise<Response> {
   return fetch(url, { credentials: 'same-origin', signal })
 }
 
@@ -77,10 +77,10 @@ async function fetchFile(
   fetcher: FileFetcher,
   signal: AbortSignal,
 ): Promise<File> {
-  const response = await fetcher(part.url, signal)
+  const response = await fetcher({ url: part.url, signal })
 
   if (!response.ok) {
-    throw new Error(`The file [${part.filename}] could not be fetched again.`)
+    throw new Error(`The chat could not fetch "${part.filename}" again.`)
   }
 
   const blob = await response.blob()

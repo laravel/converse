@@ -165,6 +165,8 @@ describe('the prompt', () => {
 })
 
 describe('previews', () => {
+  const busy = new ChatThreadBusyError('conv-1', 'run-other', 3)
+
   it('keeps the preview of a message still on screen', async () => {
     const { connection } = transport()
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
@@ -214,10 +216,6 @@ describe('previews', () => {
     expect(revoke).toHaveBeenCalledTimes(1)
     expect(revoke).toHaveBeenCalledWith(file.type === 'file' ? file.url : null)
   })
-})
-
-describe('preview ownership', () => {
-  const busy = new ChatThreadBusyError('conv-1', 'run-other', 3)
 
   it('releases the preview of a message a busy thread refused under drop', async () => {
     const server = threadServer()
@@ -440,7 +438,10 @@ describe('retry', () => {
 
     await chat.retry()
 
-    expect(fetchFile).toHaveBeenCalledWith('/converse/support/web/conv-1/files?signature=abc', expect.any(AbortSignal))
+    expect(fetchFile).toHaveBeenCalledWith({
+      url: '/converse/support/web/conv-1/files?signature=abc',
+      signal: expect.any(AbortSignal),
+    })
     expect(fetch).not.toHaveBeenCalled()
     expect(requests[0].files.map((file) => file.name)).toEqual(['receipt.png'])
   })
@@ -456,7 +457,7 @@ describe('retry', () => {
 
     expect(requests).toEqual([])
     expect(chat.status).toBe('error')
-    expect(chat.error).toBe('The file [receipt.png] could not be fetched again.')
+    expect(chat.error).toBe('The chat could not fetch "receipt.png" again.')
     expect(chat.messages.at(-1)).toMatchObject({ role: 'assistant', status: 'error' })
   })
 

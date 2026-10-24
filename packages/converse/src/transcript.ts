@@ -85,13 +85,13 @@ export class Transcript {
   public discardTurn(turn: LiveTurn): void {
     this.turns = this.turns.filter((candidate) => candidate !== turn)
 
-    this.release(turn)
+    this.releaseTurn(turn)
   }
 
   /**
    * Release the previews a turn made, once its prompt is no longer what renders them.
    */
-  public release(turn: LiveTurn): void {
+  public releaseTurn(turn: LiveTurn): void {
     releaseUploads(turn.uploads)
 
     // Emptied, so a turn released twice revokes nothing the second time.
@@ -106,7 +106,7 @@ export class Transcript {
       const prompt = turn.messages.find((message) => message.role === 'user')
 
       if (prompt !== undefined && storedIds.has(prompt.id) && !inFlight.includes(turn)) {
-        this.release(turn)
+        this.releaseTurn(turn)
       }
     }
   }
@@ -275,7 +275,7 @@ export class Transcript {
     const kept = new Set(keep)
 
     for (const turn of this.turns.filter((candidate) => !kept.has(candidate))) {
-      this.release(turn)
+      this.releaseTurn(turn)
     }
 
     this.turns = this.turns.filter((turn) => kept.has(turn))
@@ -343,7 +343,7 @@ export class Transcript {
    */
   public forget(): void {
     for (const turn of this.turns) {
-      this.release(turn)
+      this.releaseTurn(turn)
     }
 
     this.turns = []

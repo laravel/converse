@@ -306,11 +306,11 @@ describe('the transport a chat is given options for', () => {
     })
     await transport.cancel?.({ threadId: 'conv-1', runId: 'run-1' })
 
-    await transport.fetchFile?.('/files/1', signal)
+    await transport.fetchFile?.({ url: '/files/1', signal })
 
     expect(attach).toHaveBeenCalledOnce()
     expect(cancel).toHaveBeenCalledWith({ threadId: 'conv-1', runId: 'run-1' })
-    expect(fetchFile).toHaveBeenCalledWith('/files/1', signal)
+    expect(fetchFile).toHaveBeenCalledWith({ url: '/files/1', signal })
   })
 
   it('refuses a connection handed options it will never read, as soon as it is built', () => {

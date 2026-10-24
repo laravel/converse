@@ -79,7 +79,14 @@ it('stages an allowed attachment onto the configured disk', function (): void {
 it('reads a stored attachment from its disk rather than downloading it', function (): void {
     Storage::disk('attachments')->put('exports/notes.txt', 'hello world');
 
-    $stored = new Attachment(type: AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', id: 'F1', disk: 'attachments', path: 'exports/notes.txt');
+    $stored = new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
+        name: 'notes.txt',
+        id: 'F1',
+        disk: 'attachments',
+        path: 'exports/notes.txt',
+    );
 
     $message = $this->action->handle($this->fake, stagedMessage($stored));
 
@@ -128,7 +135,14 @@ it('reports an oversized attachment as too large', function (): void {
 });
 
 it('hands back a refused attachment without the bytes it arrived with', function (): void {
-    $message = stagedMessage(new Attachment(type: AttachmentType::Audio, mimeType: 'audio/ogg', name: 'voice.ogg', size: 5, id: 'F1', contents: 'voice'));
+    $message = stagedMessage(new Attachment(
+        type: AttachmentType::Audio,
+        mimeType: 'audio/ogg',
+        name: 'voice.ogg',
+        size: 5,
+        id: 'F1',
+        contents: 'voice',
+    ));
 
     $message = $this->action->handle($this->fake, $message);
 
@@ -140,7 +154,13 @@ it('hands back a refused attachment without the bytes it arrived with', function
 it('files a refused attachment that arrived already stored as unavailable', function (): void {
     Storage::disk('attachments')->put('elsewhere/voice.ogg', 'voice');
 
-    $message = stagedMessage(new Attachment(type: AttachmentType::Audio, mimeType: 'audio/ogg', id: 'F1', disk: 'attachments', path: 'elsewhere/voice.ogg'));
+    $message = stagedMessage(new Attachment(
+        type: AttachmentType::Audio,
+        mimeType: 'audio/ogg',
+        id: 'F1',
+        disk: 'attachments',
+        path: 'elsewhere/voice.ogg',
+    ));
 
     $message = $this->action->handle($this->fake, $message);
 
@@ -264,7 +284,14 @@ it('reports the attachments a driver cannot download as unavailable, staging tho
         }
     };
 
-    $carried = new Attachment(type: AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', size: 11, id: 'F2', contents: 'hello world');
+    $carried = new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
+        name: 'notes.txt',
+        size: 11,
+        id: 'F2',
+        contents: 'hello world',
+    );
 
     $message = stagedMessage(inbound('F1', 'text/plain'), $carried);
 
@@ -279,7 +306,14 @@ it('reports the attachments a driver cannot download as unavailable, staging tho
 });
 
 it('stages an attachment that carries its contents without downloading it', function (): void {
-    $message = stagedMessage(new Attachment(type: AttachmentType::Document, mimeType: 'text/plain', name: 'notes.txt', size: 11, id: 'F1', contents: 'hello world'));
+    $message = stagedMessage(new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
+        name: 'notes.txt',
+        size: 11,
+        id: 'F1',
+        contents: 'hello world',
+    ));
 
     $message = $this->action->handle($this->fake, $message);
 

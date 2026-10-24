@@ -17,13 +17,13 @@ class WebChatFileController
     public function __invoke(WebChatFileRequest $request): StreamedResponse
     {
         $path = $request->filePath();
-        $disk = Storage::disk(Attachment::defaultDisk());
+        $storage = Storage::disk(Attachment::defaultDisk());
 
-        abort_unless($this->belongsTo($request->thread(), $path) && $disk->exists($path), 404);
+        abort_unless($this->belongsTo($request->thread(), $path) && $storage->exists($path), 404);
 
-        $mimeType = $disk->mimeType($path) ?: Attachment::DEFAULT_MIME_TYPE;
+        $mimeType = $storage->mimeType($path) ?: Attachment::DEFAULT_MIME_TYPE;
 
-        return $disk->response($path, $request->fileName(), [
+        return $storage->response($path, $request->fileName(), [
             'Content-Type' => $mimeType,
             'Cache-Control' => 'no-store',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",

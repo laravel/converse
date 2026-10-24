@@ -15,6 +15,7 @@ import type {
   ChatAttachRequest,
   ChatConnection,
   ChatConnectionRequest,
+  ChatFileRequest,
   ChatRunRef,
   ChatSession,
   ChatSource,
@@ -317,8 +318,8 @@ export function createResumableConnection({
   /**
    * Fetch a file the transcript links to, signed and sent the way the turns are.
    */
-  connection.fetchFile = (fileUrl: string, signal: AbortSignal): Promise<Response> =>
-    fetch(fileUrl, requestInit({ method: 'GET', accept: '*/*', signal, ...requestOptions(), csrf }))
+  connection.fetchFile = (request: ChatFileRequest): Promise<Response> =>
+    fetch(request.url, requestInit({ method: 'GET', accept: '*/*', signal: request.signal, ...requestOptions(), csrf }))
 
   /**
    * Follow a thread's stream from the offset, every run on it included.

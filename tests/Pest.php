@@ -6,6 +6,7 @@ use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -224,6 +225,15 @@ function webImagePart(?string $contents = null): array
     return ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode($contents ?? pngBytes()), 'mimeType' => 'image/png']];
 }
 
+function pngUpload(string $name = 'receipt.png', ?string $contents = null): UploadedFile
+{
+    $path = (string) tempnam(sys_get_temp_dir(), 'upload');
+
+    file_put_contents($path, $contents ?? pngBytes());
+
+    return new UploadedFile($path, $name, test: true);
+}
+
 function postWebTurn(string $text = 'Hi there', string $bot = 'support', string $messageId = 'm1', ?string $threadId = 'thread-1'): TestResponse
 {
     return test()->postJson("/converse/{$bot}/web", webTurnPayload($text, $messageId, $threadId));
@@ -319,6 +329,34 @@ function serverSentData(string $frame): array
 function streamFrames(TestResponse $response): Collection
 {
     return collect(serverSentEvents($response)['events'])->pluck('payload');
+}
+
+/**
+ * @param  class-string<Agent>  $agent
+ */
+function storePausedToolCall(string $agent, ?DateTimeInterface $at = null): void
+{
+    $at ??= now();
+
+    DB::table('agent_conversation_messages')->insert([
+        'id' => (string) Str::uuid7(),
+        'conversation_id' => DB::table('agent_conversations')->value('id'),
+        'agent' => $agent,
+        'role' => 'assistant',
+        'content' => '',
+        'attachments' => '[]',
+        'steps' => json_encode([['content' => '', 'tool_calls' => [[
+            'id' => 'tool-1',
+            'name' => 'deleteDeployment',
+            'arguments' => ['deployment' => 'production'],
+            'approval_reason' => 'Deletes the production deployment.',
+        ]]]]),
+        'usage' => '{}',
+        'meta' => '{}',
+        'status' => 'paused',
+        'created_at' => $at,
+        'updated_at' => $at,
+    ]);
 }
 
 function storeWebSearchAnswer(string $answer = 'Hello!'): void

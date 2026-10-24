@@ -190,7 +190,14 @@ class WebTranscript
 
         $attachments = $message instanceof UserMessage ? $this->storedAttachments($message->attachments->toArray()) : [];
 
-        return [$this->clientMessage($thread, (string) Str::ulid(), 'user', (string) $message->content, $attachments, null)];
+        return [$this->clientMessage(
+            thread: $thread,
+            id: (string) Str::uuid7(),
+            role: 'user',
+            text: (string) $message->content,
+            attachments: $attachments,
+            createdAt: null,
+        )];
     }
 
     /**
@@ -306,7 +313,11 @@ class WebTranscript
      */
     protected function storedAttachments(array $files): Collection
     {
-        return collect($files)->filter(fn (mixed $file): bool => is_array($file))->map($this->storedAttachment(...))->filter()->values();
+        return collect($files)
+            ->filter(fn (mixed $file): bool => is_array($file))
+            ->map($this->storedAttachment(...))
+            ->filter()
+            ->values();
     }
 
     /**
@@ -382,7 +393,14 @@ class WebTranscript
         $createdAt = $message->createdAt instanceof CarbonInterface ? $message->createdAt->format(DATE_ATOM) : null;
 
         if ($message->role === 'user') {
-            return [$this->clientMessage($thread, $message->id, 'user', $message->content, $this->storedAttachments($message->attachments), $createdAt)];
+            return [$this->clientMessage(
+                thread: $thread,
+                id: $message->id,
+                role: 'user',
+                text: $message->content,
+                attachments: $this->storedAttachments($message->attachments),
+                createdAt: $createdAt,
+            )];
         }
 
         $assistant = $message->role === 'assistant' ? $this->assistantFields($message) : [];

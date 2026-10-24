@@ -40,6 +40,9 @@ class BasicConversationStore implements ConversationStore
         return $this->store->getLatestConversationMessages($conversationId, $limit);
     }
 
+    /**
+     * @param  array<int, mixed>  $toolResults
+     */
     public function storeApprovalResults(string $conversationId, array $toolResults): void
     {
         $this->store->storeApprovalResults($conversationId, $toolResults);

@@ -36,7 +36,7 @@ Render `message.parts` in order: `text` and `reasoning` carry `text`; `dynamic-t
 - Retry: show `retry()` only while `can.retry` is true. The server grants it to agent bots only.
 - Cancel: `cancel()` stops whichever run is answering; show it while `streaming`.
 - Queue: `queue` is `queue` (default), `drop` (`send` resolves `false`), or `interrupt` (stops the run, then sends). `queued` lists waiting messages, which a reload loses.
-- Errors: show `error`, branch on `errorCode` (such as `approval_mismatch`), read `validationErrors` from a 422, where a refused file's errors are also under `files.N` and errors about the files as a whole under `files`, and offer `retry()` or `clearError()`.
+- Errors: show `error`, branch on `errorCode` (such as `approval_mismatch`), read `validationErrors` from a 422, where a refused file's errors are also under `files.0`, `files.1`, and so on, and errors about the files as a whole under `files`, and offer `retry()` or `clearError()`.
 
 This step is complete when every part type, approval, and error the bot can produce has a visible state.
 

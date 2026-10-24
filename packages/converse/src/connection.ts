@@ -128,7 +128,7 @@ export function transportFor(source: () => ChatSource, options: () => TransportO
     get: (): ChatConnection['fetchFile'] => {
       const fetchFile = resolve().fetchFile
 
-      return fetchFile === undefined ? undefined : (url, signal) => fetchFile(url, signal)
+      return fetchFile === undefined ? undefined : (request) => fetchFile(request)
     },
   })
 

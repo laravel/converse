@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Approvals\PendingApproval;
@@ -49,29 +48,6 @@ function pausedOn(array $pending): void
             return array_map(fn (string $id): PendingApproval => new PendingApproval($id, 'deleteDeployment', []), $this->ids);
         }
     });
-}
-
-function storePausedToolCall(): void
-{
-    DB::table('agent_conversation_messages')->insert([
-        'id' => (string) Str::uuid7(),
-        'conversation_id' => DB::table('agent_conversations')->value('id'),
-        'agent' => WebApprovalAgent::class,
-        'role' => 'assistant',
-        'content' => '',
-        'attachments' => '[]',
-        'steps' => json_encode([['content' => '', 'tool_calls' => [[
-            'id' => 'tool-1',
-            'name' => 'deleteDeployment',
-            'arguments' => ['deployment' => 'production'],
-            'approval_reason' => 'Deletes the production deployment.',
-        ]]]]),
-        'usage' => '{}',
-        'meta' => '{}',
-        'status' => 'paused',
-        'created_at' => now(),
-        'updated_at' => now(),
-    ]);
 }
 
 function decide(string $interruptId, bool $approved = true, string $bot = 'support'): TestResponse
@@ -155,7 +131,7 @@ it('refuses a decision the conversation is not paused on', function (array $pend
 it('hands a mismatched decision the approvals still pending', function (): void {
     postWebTurn('delete it')->assertAccepted();
 
-    storePausedToolCall();
+    storePausedToolCall(WebApprovalAgent::class);
 
     decide('tool-9')
         ->assertStatus(409)
@@ -173,7 +149,7 @@ it('hands a mismatched decision the approvals still pending', function (): void 
 
 it('hands a reloaded chat the approvals it is paused on', function (): void {
     postWebTurn('delete it')->assertAccepted();
-    storePausedToolCall();
+    storePausedToolCall(WebApprovalAgent::class);
 
     expect(Converse::chat('support')->toArray()['interrupts'][0])->toMatchArray(['id' => 'tool-1', 'reason' => 'approval_required', 'toolCallId' => 'tool-1']);
 

@@ -121,7 +121,8 @@ return [
     |
     | Keep that disk private: these are files your users uploaded. Media types
     | outside the allow-list below are discarded rather than staged. A web
-    | chat shows them through signed links that expire after `url_ttl` seconds.
+    | chat shows staged files through signed links that expire after "url_ttl"
+    | seconds.
     |
     */
 

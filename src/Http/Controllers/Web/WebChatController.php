@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Controllers\Web;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Validation\ValidationException;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
@@ -37,7 +36,7 @@ class WebChatController
         protected EventRouter $router,
         protected WebTranscript $transcript,
         protected RunWriters $writers,
-        protected StageInboundAttachmentsAction $attachments,
+        protected StageInboundAttachmentsAction $stageInboundAttachmentsAction,
     ) {}
 
     public function __invoke(WebChatRequest $request): JsonResponse
@@ -46,27 +45,21 @@ class WebChatController
         $thread = $request->thread();
         $options = $request->driver()->options();
 
-        $attachments = $request->driver()->attachmentsFrom($request->fileParts(), $request->uploads());
-
         $event = $request->driver()->event(
             bot: $bot,
             thread: $thread,
             input: $request->chat(),
             user: $request->participant(),
             messageId: $request->messageId(),
-            attachments: $attachments,
+            attachments: $request->driver()->attachmentsFrom($request->fileParts(), $request->uploads()),
         );
-
-        if ($event instanceof Command && $attachments->isNotEmpty()) {
-            throw ValidationException::withMessages(['files' => 'Files may not be sent with a command.']);
-        }
 
         if (! $this->factory->answers($bot, $event, $thread, $request->chat())) {
             return $this->noStore(['message' => 'Nothing on this bot answers that message.'], 422);
         }
 
         if ($event instanceof Message) {
-            $event = $this->attachments->handle($request->driver(), $event);
+            $event = $this->stageInboundAttachmentsAction->handle($request->driver(), $event);
         }
 
         $chatInput = $request->chatInput();

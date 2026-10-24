@@ -41,18 +41,24 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
     }
   })
 
-  // Shallow, so `files` is the very list the composer holds rather than a deep proxy of it.
-  const files = shallowRef(composer.getFiles())
+  // A counter, since the composer's files are not reactive and only its notifications say they moved.
+  const revision = shallowRef(0)
 
   onScopeDispose(
     composer.subscribe(() => {
-      files.value = composer.getFiles()
+      revision.value += 1
     }),
   )
 
+  const files = computed(() => {
+    void revision.value
+
+    return composer.getFiles()
+  })
+
   return {
     draft,
-    files: computed(() => files.value),
+    files,
     addFiles: composer.addFiles,
     removeFile: composer.removeFile,
     submit: composer.submit,
