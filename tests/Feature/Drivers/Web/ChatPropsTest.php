@@ -54,7 +54,7 @@ it('hands a handler bot the payload as an array', function (): void {
 
     $chat = Converse::chat('helper')->toArray();
 
-    expect(array_keys($chat))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities'])
+    expect(array_keys($chat))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities', 'attachments'])
         ->and($chat)->toMatchArray([
             'threadId' => 'thread-1',
             'endpoint' => '/converse/helper/web',
@@ -69,12 +69,24 @@ it('hands a handler bot the payload as an array', function (): void {
 it('hands an agent bot the payload as an array', function (): void {
     postWebTurn('first');
 
-    expect(array_keys(Converse::chat('support')->toArray()))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities'])
+    expect(array_keys(Converse::chat('support')->toArray()))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities', 'attachments'])
         ->and(Converse::chat('support')->toArray())->toMatchArray([
             'threadId' => 'thread-1',
             'transcriptPath' => null,
             'capabilities' => ['streaming' => true, 'approvals' => true, 'retry' => true],
         ]);
+});
+
+it('hands the page the upload policy, so the browser may refuse a file before sending it', function (): void {
+    config()->set('converse.attachments.max_files', 3);
+    config()->set('converse.attachments.max_bytes', 2048);
+    config()->set('converse.attachments.mime_types', ['image/*', 'application/pdf']);
+
+    expect(Converse::chat('support')->toArray()['attachments'])->toBe([
+        'maxFiles' => 3,
+        'maxBytes' => 2048,
+        'mimeTypes' => ['image/*', 'application/pdf'],
+    ]);
 });
 
 it('serializes the payload to JSON', function (): void {

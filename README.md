@@ -2008,6 +2008,31 @@ function pickedFiles(event: Event): File[] {
 
 Clearing the file input after each pick lets the user attach the same file again.
 
+The composer checks each file against your [attachment limits](#attachments) as it is attached, so a file the server would reject never leaves the browser. The composer's `rejectedFiles` value lists the files it set aside, each with the `reason` it was refused, and its `accept` value contains the allowed MIME types for the file input's `accept` attribute:
+
+```tsx tab=React
+<input type="file" multiple accept={composer.accept} />
+
+{composer.rejectedFiles.map(({ file, reason }, index) => (
+    <p key={`${file.name}-${index}`}>
+        {file.name}: {reason}
+    </p>
+))}
+```
+
+```vue tab=Vue
+<input type="file" multiple :accept="composer.accept" />
+
+<p
+    v-for="({ file, reason }, index) in composer.rejectedFiles"
+    :key="`${file.name}-${index}`"
+>
+    {{ file.name }}: {{ reason }}
+</p>
+```
+
+The browser only knows the type a file's name suggests, so the composer leaves text files and files without a type to the server, which reads each file's contents.
+
 You may also pass files to the `send` function, and a message may consist of files alone:
 
 ```ts
@@ -2018,7 +2043,7 @@ The files appear on the user's message right away as `file` parts. Their `url` p
 
 Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt.
 
-The server applies your [attachment limits](#attachments) and rejects a message that exceeds them with a `422` status code. The chat's `validationErrors` value then lists each file's errors under `files.0`, `files.1`, and so on, and the errors about the files as a whole, such as a message carrying too many, under `files`. Files may only accompany a message, so a request that answers an [approval](#approving-tools-in-the-browser) or sends a slash command and carries files is rejected the same way.
+The server applies the same [attachment limits](#attachments) and rejects a message that exceeds them with a `422` status code. The chat's `validationErrors` value then lists each file's errors under `files.0`, `files.1`, and so on, and the errors about the files as a whole, such as a message carrying too many, under `files`. Files may only accompany a message, so a request that answers an [approval](#approving-tools-in-the-browser) or sends a slash command and carries files is rejected the same way.
 
 The browser sends a message carrying files as a multipart request. Your PHP `upload_max_filesize` setting must allow the largest file you accept, and your `post_max_size` setting the largest message, since PHP drops a larger file and Laravel rejects a larger request with a `413` status code.
 

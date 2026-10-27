@@ -338,6 +338,18 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                 </ul>
                             )}
 
+                            {composer.rejectedFiles.length > 0 && (
+                                <ul className="mb-2 space-y-1 text-xs text-red-600 dark:text-red-400">
+                                    {composer.rejectedFiles.map(
+                                        ({ file, reason }, index) => (
+                                            <li key={`${file.name}-${index}`}>
+                                                {file.name}: {reason}
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
+                            )}
+
                             <div className="flex gap-2">
                                 <div className="flex flex-1 items-center rounded-md border border-neutral-300 focus-within:border-neutral-500 dark:border-neutral-700 dark:focus-within:border-neutral-400">
                                     <label
@@ -364,6 +376,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                         <input
                                             type="file"
                                             multiple
+                                            accept={composer.accept}
                                             className="sr-only"
                                             onChange={(event) => {
                                                 composer.addFiles(

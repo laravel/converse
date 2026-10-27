@@ -9,7 +9,7 @@ import { createChatComposer } from '../src/composer'
 function chatStore(overrides: Partial<ChatState> = {}, { kept = true } = {}) {
   const sent: string[] = []
   const sentFiles: (readonly File[])[] = []
-  const state = { streaming: false, busy: false, ...overrides } as ChatState
+  const state = { streaming: false, busy: false, attachments: null, ...overrides } as ChatState
   const chat = {
     getState: () => state,
     send: async (message: string, options: { files?: readonly File[] } = {}) => {
@@ -195,6 +195,128 @@ describe('a draft the store did not keep', () => {
     await Promise.resolve()
 
     expect(composer.getDraft()).toBe('')
+  })
+})
+
+describe('the upload policy', () => {
+  const policy = { maxFiles: 2, maxBytes: 1024, mimeTypes: ['image/*', 'application/pdf'] }
+  const png = (name = 'receipt.png') => new File(['1'], name, { type: 'image/png' })
+
+  it('sets aside a file of a type the policy refuses, attaching the rest', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const receipt = png()
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    composer.addFiles([receipt, archive])
+
+    expect(composer.getFiles()).toEqual([receipt])
+    expect(composer.getRejectedFiles()).toEqual([{ file: archive, reason: 'The attachment type is not allowed.' }])
+  })
+
+  it('sets aside a file larger than the policy allows, naming the limit as the server does', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const large = new File([new Uint8Array(2000)], 'large.png', { type: 'image/png' })
+
+    composer.addFiles([large])
+
+    expect(composer.getFiles()).toEqual([])
+    expect(composer.getRejectedFiles()).toEqual([
+      { file: large, reason: 'The attachment may not be larger than 1 KB.' },
+    ])
+  })
+
+  it('sets aside the files past the number a message may carry, counting the ones already attached', () => {
+    const { chat } = chatStore({ attachments: { ...policy, maxFiles: 1 } })
+    const composer = createChatComposer({ chat })
+    const first = png('first.png')
+    const second = png('second.png')
+
+    composer.addFiles([first])
+    composer.addFiles([second])
+
+    expect(composer.getFiles()).toEqual([first])
+    expect(composer.getRejectedFiles()).toEqual([{ file: second, reason: 'The turn may carry at most 1 attachment.' }])
+  })
+
+  it('leaves text and files without a type to the server, which reads their contents', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const readme = new File(['# Hi'], 'README.md', { type: 'text/markdown' })
+    const data = new File(['{}'], 'data.json', { type: 'application/json' })
+    const unknown = new File(['?'], 'notes')
+
+    composer.addFiles([readme, data])
+    composer.removeFile(readme)
+    composer.addFiles([unknown])
+
+    expect(composer.getFiles()).toEqual([data, unknown])
+    expect(composer.getRejectedFiles()).toEqual([])
+  })
+
+  it('matches types the way the server does, ignoring case and parameters', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const shouting = new File(['1'], 'SCAN.PNG', { type: 'IMAGE/PNG' })
+    const pdf = new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf; version=1.7' })
+
+    composer.addFiles([shouting, pdf])
+
+    expect(composer.getFiles()).toEqual([shouting, pdf])
+  })
+
+  it('attaches anything where the page names no policy', () => {
+    const { chat } = chatStore()
+    const composer = createChatComposer({ chat })
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    composer.addFiles([archive])
+
+    expect(composer.getFiles()).toEqual([archive])
+    expect(composer.getAccept()).toBe('')
+  })
+
+  it('lists the allowed types for a file input', () => {
+    const { chat } = chatStore({ attachments: policy })
+
+    expect(createChatComposer({ chat }).getAccept()).toBe('image/*,application/pdf')
+  })
+
+  it('replaces what it set aside on the next attach, and forgets it once the draft is sent', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    composer.addFiles([archive])
+    composer.addFiles([png()])
+
+    expect(composer.getRejectedFiles()).toEqual([])
+
+    composer.addFiles([archive])
+    composer.setDraft('Look')
+    composer.submit()
+
+    expect(composer.getRejectedFiles()).toEqual([])
+  })
+
+  it('notifies once for an attach that sets a file aside, and not at all for one that changes nothing', () => {
+    const { chat } = chatStore({ attachments: policy })
+    const composer = createChatComposer({ chat })
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+    const listener = vi.fn()
+
+    composer.subscribe(listener)
+    composer.addFiles([archive, png()])
+
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    const rejected = composer.getRejectedFiles()
+
+    composer.addFiles([archive])
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(composer.getRejectedFiles()).toBe(rejected)
   })
 })
 

@@ -57,6 +57,8 @@ export function Chat({
       draft: composer.draft,
       setDraft: composer.setDraft,
       files: composer.files,
+      rejectedFiles: composer.rejectedFiles,
+      accept: composer.accept,
       addFiles: composer.addFiles,
       removeFile: composer.removeFile,
       spacerStyle: scroll.spacerStyle,

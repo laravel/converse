@@ -4,6 +4,7 @@ import type {
   ChatConnection,
   ChatMessage,
   ChatQueue,
+  ChatRejectedFile,
   ChatSession,
   ChatSource,
 } from '@laravel/converse'
@@ -61,6 +62,14 @@ export type ChatComposerBindings = {
    */
   spacerStyle: CSSProperties
   files: readonly File[]
+  /**
+   * The files the last attach set aside, each with the reason the upload policy gave.
+   */
+  rejectedFiles: readonly ChatRejectedFile[]
+  /**
+   * Bind to the file input: `<input type="file" accept={composer.accept}>`.
+   */
+  accept: string
   addFiles: ChatComposer['addFiles']
   removeFile: ChatComposer['removeFile']
   submit: ChatComposer['submit']

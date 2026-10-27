@@ -130,6 +130,23 @@ describe('the files', () => {
 
     expect(latest.files).toEqual([])
   })
+
+  it('re-renders with the files the upload policy set aside, and lists the types a file input may offer', () => {
+    const chat = createChat({
+      source: () => ({ endpoint: '/chat', attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*'] } }),
+      connection: neverResolves,
+    })
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    render(<Harness chat={chat} />)
+
+    expect(latest.accept).toBe('image/*')
+
+    act(() => latest.addFiles([archive]))
+
+    expect(latest.files).toEqual([])
+    expect(latest.rejectedFiles).toEqual([{ file: archive, reason: 'The attachment type is not allowed.' }])
+  })
 })
 
 describe('beginning a turn', () => {

@@ -180,7 +180,7 @@ return (
 
 Submitting clears the draft and its files automatically. The hook also returns the `clear` method, which empties both without sending them.
 
-The draft may carry files. The `files` value lists them, `addFiles` attaches files from a file input or a paste, `removeFile` takes one off, and submitting sends them with the draft. You may also send files with an explicit message, `submit("Here is the receipt.", { files: [file] })`, or through the store, `send("Here is the receipt.", { files: [file] })`. A refused file's validation errors are listed under `validationErrors["files.0"]`, `validationErrors["files.1"]`, and so on, and the errors about the files as a whole under `validationErrors["files"]`.
+The draft may carry files. The `files` value lists them, `addFiles` attaches files from a file input or a paste, `removeFile` takes one off, and submitting sends them with the draft. You may also send files with an explicit message, `submit("Here is the receipt.", { files: [file] })`, or through the store, `send("Here is the receipt.", { files: [file] })`. A refused file's validation errors are listed under `validationErrors["files.0"]`, `validationErrors["files.1"]`, and so on, and the errors about the files as a whole under `validationErrors["files"]`. The composer checks each file against the server's upload limits as it is attached: `rejectedFiles` lists the files it set aside, each with its `reason`, and `accept` contains the allowed types for a file input's `accept` attribute.
 
 ## Anchoring The Transcript
 

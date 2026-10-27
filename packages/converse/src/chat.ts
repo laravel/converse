@@ -8,6 +8,7 @@ import type {
   ApprovalDecision,
   ChatAbilities,
   ChatAcceptedTurn,
+  ChatAttachmentPolicy,
   ChatConnection,
   ChatMessage,
   ChatQueue,
@@ -46,6 +47,7 @@ export type ChatState = {
   queued: ChatQueuedMessage[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
+  attachments: ChatAttachmentPolicy | null
 }
 
 /**
@@ -303,6 +305,7 @@ export class ChatEngine implements ChatStore {
       source.interrupts,
       source.transcriptPath,
       source.capabilities,
+      source.attachments,
       history,
     ]
 
@@ -334,6 +337,7 @@ export class ChatEngine implements ChatStore {
       can: this.abilities(messages),
       infiniteScrollProps:
         path === null ? null : { data: path, reverse: true, buffer: SCROLL_BUFFER, preserveUrl: true },
+      attachments: source.attachments ?? null,
     }
 
     return this.snapshot

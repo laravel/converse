@@ -110,6 +110,15 @@ describe('the request', () => {
   })
 })
 
+describe('the upload policy', () => {
+  it('hands the page’s upload policy to the composer through the state', () => {
+    const attachments = { maxFiles: 5, maxBytes: 10485760, mimeTypes: ['image/*'] }
+
+    expect(chatWith(sourceRef({ attachments })).store.getState().attachments).toEqual(attachments)
+    expect(chatWith(sourceRef()).store.getState().attachments).toBeNull()
+  })
+})
+
 describe('the prompt', () => {
   it('renders the files on the prompt as soon as it is sent', async () => {
     const { connection, next } = transport()

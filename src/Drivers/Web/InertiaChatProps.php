@@ -17,7 +17,7 @@ use Laravel\Converse\Thread;
 class InertiaChatProps extends ChatProps implements ProvidesInertiaProperty
 {
     /**
-     * @return array{threadId?: string, offset?: int, endpoint?: string, streamEndpoint?: string, messages: ScrollProp<mixed>, interrupts?: list<array<string, mixed>>, transcriptPath?: string, capabilities?: array<string, bool>}
+     * @return array{threadId?: string, offset?: int, endpoint?: string, streamEndpoint?: string, messages: ScrollProp<mixed>, interrupts?: list<array<string, mixed>>, transcriptPath?: string, capabilities?: array<string, bool>, attachments?: array{maxFiles: int, maxBytes: int, mimeTypes: list<string>}}
      */
     public function toInertiaProperty(PropertyContext $prop): array
     {

@@ -290,6 +290,18 @@ function pastedFiles(event: ClipboardEvent): File[] {
                         </li>
                     </ul>
 
+                    <ul
+                        v-if="composer.rejectedFiles.length"
+                        class="mb-2 space-y-1 text-xs text-red-600 dark:text-red-400"
+                    >
+                        <li
+                            v-for="({ file, reason }, index) in composer.rejectedFiles"
+                            :key="`${file.name}-${index}`"
+                        >
+                            {{ file.name }}: {{ reason }}
+                        </li>
+                    </ul>
+
                     <div class="flex gap-2">
                         <div
                             class="flex flex-1 items-center rounded-md border border-neutral-300 focus-within:border-neutral-500 dark:border-neutral-700 dark:focus-within:border-neutral-400"
@@ -316,6 +328,7 @@ function pastedFiles(event: ClipboardEvent): File[] {
                                 <input
                                     type="file"
                                     multiple
+                                    :accept="composer.accept"
                                     class="sr-only"
                                     @change="composer.addFiles(pickedFiles($event))"
                                 />

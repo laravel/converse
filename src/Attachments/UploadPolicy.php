@@ -39,6 +39,14 @@ class UploadPolicy
         return $this->maxFiles;
     }
 
+    /**
+     * @return list<string>
+     */
+    public function mimeTypes(): array
+    {
+        return array_values($this->mimeTypes);
+    }
+
     public function isDisabled(): bool
     {
         return $this->maxBytes === 0 || $this->maxFiles === 0 || $this->mimeTypes === [];

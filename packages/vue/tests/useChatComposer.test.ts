@@ -5,9 +5,9 @@
  * `customRef` so `v-model` reads and writes the composer itself rather than a mirror of it.
  */
 
-import { createChat, type ChatConnection } from '@laravel/converse'
+import { createChat, type ChatConnection, type ChatSource } from '@laravel/converse'
 import { describe, expect, it } from 'vitest'
-import { effectScope, watch } from 'vue'
+import { effectScope, shallowRef, watch } from 'vue'
 import { useChatComposer } from '../src/composables/useChatComposer'
 
 const neverResolves: ChatConnection = () => new Promise(() => {})
@@ -85,5 +85,29 @@ describe('the files', () => {
     composer.removeFile(receipt)
 
     expect(seen).toEqual([[receipt], []])
+  })
+
+  it('tracks the files the upload policy set aside, and the types a file input may offer as the page changes', () => {
+    const payload = shallowRef<ChatSource>({
+      endpoint: '/chat',
+      attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*'] },
+    })
+    const chat = createChat({ source: () => payload.value, connection: neverResolves })
+    const composer = effectScope().run(() => useChatComposer(chat))!
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    expect(composer.accept.value).toBe('image/*')
+
+    composer.addFiles([archive])
+
+    expect(composer.files.value).toEqual([])
+    expect(composer.rejectedFiles.value).toEqual([{ file: archive, reason: 'The attachment type is not allowed.' }])
+
+    payload.value = {
+      ...payload.value,
+      attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*', 'application/zip'] },
+    }
+
+    expect(composer.accept.value).toBe('image/*,application/zip')
   })
 })

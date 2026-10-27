@@ -370,6 +370,25 @@ export type ChatPayload = {
   // Where the transcript lives in the page props when it is paged, e.g. `chat.messages`.
   transcriptPath: string | null
   capabilities: ChatCapabilities
+  // The upload limits the server enforces, which the composer checks before a file is sent.
+  attachments?: ChatAttachmentPolicy
+}
+
+/**
+ * The files a message may carry: how many, how large in bytes, and which media types, `*` standing for any run.
+ */
+export type ChatAttachmentPolicy = {
+  maxFiles: number
+  maxBytes: number
+  mimeTypes: string[]
+}
+
+/**
+ * A file the composer would not attach, and why.
+ */
+export type ChatRejectedFile = {
+  file: File
+  reason: string
 }
 
 /**
