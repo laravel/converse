@@ -2188,7 +2188,7 @@ Converse dispatches the `WebApprovalRequested` event when a turn pauses for appr
 <a name="reacting-to-the-chat"></a>
 ### Reacting to the Chat
 
-The `Chat` component accepts callbacks that run as the chat progresses. The `onToolResult` callback receives a tool call's part as soon as its result arrives. For example, since an agent's tools may change your application's data, you may reload the affected props of your Inertia page after each tool call:
+The `Chat` component's `onToolResult` callback receives a tool call's part as soon as the tool returns its result. Since an agent's tools may change your application's data, you may use this callback to reload the affected props of your Inertia page:
 
 ```tsx tab=React
 <Chat chat={chat} onToolResult={() => router.reload({ only: ["todos"] })}>
@@ -2198,9 +2198,9 @@ The `Chat` component accepts callbacks that run as the chat progresses. The `onT
 <Chat :chat :on-tool-result="() => router.reload({ only: ['todos'] })">
 ```
 
-The part's `toolName` property contains the name of the tool, and its `state` property is `complete`, `error`, or `denied`. A tool call that paused for [approval](#approving-tools-in-the-browser) is reported once the user approves it and its result arrives.
+The part contains the tool call's `toolName`, `input`, and `output`, and its `state` is `complete`, `error`, or `denied`. For a tool call that paused for [approval](#approving-tools-in-the-browser), the callback runs after the user answers the approval.
 
-The `onFinish` callback receives the bot's message once a turn finishes. A turn that pauses for approval finishes as well, so the message's `status` property may be `awaiting_approval`:
+The `onFinish` callback receives the bot's message after each turn. A turn that pauses for approval also ends, so the message's `status` may be `awaiting_approval`:
 
 ```tsx tab=React
 <Chat chat={chat} onFinish={(message) => console.log(message.content)}>
@@ -2210,7 +2210,9 @@ The `onFinish` callback receives the bot's message once a turn finishes. A turn 
 <Chat :chat :on-finish="(message) => console.log(message.content)">
 ```
 
-Both callbacks also run for a turn the user sends from another tab or device, once the chat [reads it](#sending-messages-from-the-browser). For anything else, the `onEvent` callback receives the AG-UI events of each answer as they arrive.
+Both callbacks also run for the turns the user sends from another tab or device, once the chat reads them, such as after you invoke its [`sync` function](#sending-messages-from-the-browser).
+
+Finally, the `onEvent` callback receives each AG-UI event of the bot's answer as it arrives, so you may react to anything the other callbacks do not cover.
 
 <a name="handling-errors"></a>
 ### Handling Errors
