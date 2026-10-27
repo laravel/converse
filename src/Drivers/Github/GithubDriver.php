@@ -7,6 +7,7 @@ namespace Laravel\Converse\Drivers\Github;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Http\Request;
@@ -24,6 +25,7 @@ use Laravel\Converse\Cards\CardElement;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
+use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
@@ -35,6 +37,7 @@ use Laravel\Converse\Contracts\Drivers\SupportsGetUsers;
 use Laravel\Converse\Contracts\Drivers\SupportsListMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Github\Concerns\ConfiguresGithubApp;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
@@ -44,9 +47,12 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
+class GithubDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsRemoveReactions
 {
     use BuildsCacheKeys;
+    use ConfiguresGithubApp;
+
+    public const string STATE_PATTERN = '[A-Za-z0-9]{40}';
 
     protected const string BASE_URL = 'https://api.github.com';
 
@@ -571,17 +577,21 @@ class GithubDriver extends Driver implements ReceivesWebhooks, SupportsAddReacti
     /**
      * @param  array<string, mixed>  $payload
      */
-    protected function request(string $method, string $path, array $payload, string $token): Response
+    protected function request(string $method, string $path, array $payload, ?string $token): Response
     {
         try {
-            return Http::withToken($token)
-                ->withHeaders([
-                    'Accept' => 'application/vnd.github+json',
-                    'X-GitHub-Api-Version' => static::API_VERSION,
-                ])
+            return Http::withHeaders([
+                'Accept' => 'application/vnd.github+json',
+                'X-GitHub-Api-Version' => static::API_VERSION,
+            ])
+                ->when($token !== null, fn (PendingRequest $http): PendingRequest => $http->withToken((string) $token))
                 ->timeout(static::API_TIMEOUT)
                 ->setHandler($this->handler())
-                ->send($method, $this->url($path), $method === 'GET' ? ['query' => $payload] : ['json' => $payload])
+                ->send($method, $this->url($path), match (true) {
+                    $method === 'GET' => ['query' => $payload],
+                    $payload === [] => [],
+                    default => ['json' => $payload],
+                })
                 ->throw();
         } catch (RequestException $requestException) {
             if (static::isTooLong($requestException->response)) {

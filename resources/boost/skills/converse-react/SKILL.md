@@ -43,10 +43,10 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                 <>
                     {messages.map((message) =>
                         isAwaitingContent(message) ? (
-                            <p key={message.id}>Thinking...</p>
+                            <p key={message.key}>Thinking...</p>
                         ) : (
                             <div
-                                key={message.id}
+                                key={message.key}
                                 dangerouslySetInnerHTML={{ __html: renderStreamingMarkdown(message.content) }}
                             />
                         ),

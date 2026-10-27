@@ -96,7 +96,7 @@ Each message's `content` property holds the answer as one string. The `parts` pr
 ```tsx
 <section>
     {messages.map((message) => (
-        <article key={message.id}>
+        <article key={message.key}>
             {message.parts.map((part, index) => {
                 switch (part.type) {
                     case "text":

@@ -43,12 +43,19 @@ it('keeps package defaults for nested keys the published config omits', function
         ->and(config('converse.processing.approval_ttl'))->toBe(3600);
 });
 
-it('registers the webhook route', function (): void {
+it('registers the webhook route under a name the application can resolve without refreshing its routes', function (): void {
+    Route::setRoutes(new RouteCollection);
+
+    $this->app->register(new ConverseServiceProvider($this->app), true);
+
     $route = Route::getRoutes()->getByName('converse.webhook');
 
     expect($route)->not->toBeNull()
         ->and($route->uri())->toBe('converse/{bot}/{connection}')
-        ->and($route->methods())->toContain('POST');
+        ->and($route->methods())->toContain('POST')
+        ->and(Route::getRoutes()->getByName('converse.web.send'))->not->toBeNull()
+        ->and(Route::getRoutes()->getByName('converse.web.stream'))->not->toBeNull()
+        ->and(Route::getRoutes()->getByName('converse.web.cancel'))->not->toBeNull();
 });
 
 it('registers the publishable config and routes stub', function (): void {

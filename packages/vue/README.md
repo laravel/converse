@@ -95,7 +95,7 @@ Each message's `content` property holds the answer as one string. The `parts` pr
 
 ```vue
 <template>
-    <article v-for="message in messages" :key="message.id">
+    <article v-for="message in messages" :key="message.key">
         <template v-for="(part, index) in message.parts" :key="index">
             <div
                 v-if="part.type === 'text'"
