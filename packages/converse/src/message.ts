@@ -890,6 +890,7 @@ function parseArguments(raw: string | undefined): Record<string, unknown> {
 function emptyMessage(id: string, role: 'user' | 'assistant'): ChatMessage {
   return {
     id,
+    key: id,
     role,
     content: '',
     reasoning: '',

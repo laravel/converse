@@ -32,6 +32,7 @@ function renderChat(
 function storedMessage(id: string): ChatMessage {
   return {
     id,
+    key: id,
     role: 'assistant',
     content: 'Stored.',
     reasoning: '',

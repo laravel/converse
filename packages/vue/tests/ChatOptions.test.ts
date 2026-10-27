@@ -38,6 +38,7 @@ function mount(props: Props | (() => Props)): { app: App; slot: () => ChatSlotPr
 function storedMessage(id: string): ChatMessage {
   return {
     id,
+    key: id,
     role: 'assistant',
     content: 'Stored.',
     reasoning: '',
