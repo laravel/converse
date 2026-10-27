@@ -375,7 +375,7 @@ export type ChatPayload = {
 }
 
 /**
- * The files a message may carry: how many, how large in bytes, and which media types, `*` standing for any run.
+ * The files a message may carry: how many, how large in bytes, and which media types, where `*` matches anything.
  */
 export type ChatAttachmentPolicy = {
   maxFiles: number
@@ -384,7 +384,7 @@ export type ChatAttachmentPolicy = {
 }
 
 /**
- * A file the composer would not attach, and why.
+ * A file the composer rejected, and why.
  */
 export type ChatRejectedFile = {
   file: File

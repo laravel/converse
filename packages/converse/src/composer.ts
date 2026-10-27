@@ -1,4 +1,4 @@
-import { acceptedTypes, refusalOf } from './attachmentPolicy'
+import { acceptedTypes, rejectionOf } from './attachmentPolicy'
 import type { ChatStore } from './chat'
 import type { ChatRejectedFile, ChatSendOptions } from './types'
 
@@ -49,7 +49,7 @@ export class Composer implements ChatComposer {
   protected draft: Draft = { text: '', files: [] }
 
   /**
-   * The files the last attach set aside, kept apart from the draft since they are never sent.
+   * The files the last attach rejected, kept apart from the draft since they are never sent.
    */
   protected rejected: readonly ChatRejectedFile[] = []
 
@@ -92,7 +92,7 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Get the files the last attach set aside, with the reason the chat's upload policy gave for each.
+   * Get the files the last attach rejected, each with the reason the upload policy gave.
    */
   public getRejectedFiles(): readonly ChatRejectedFile[] {
     return this.rejected
@@ -106,7 +106,7 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Attach files to the draft, skipping any it already carries and setting aside any the upload policy refuses.
+   * Attach files to the draft, skipping any it already carries and rejecting any the upload policy does not allow.
    */
   public addFiles(files: Iterable<File> | ArrayLike<File>): void {
     const policy = this.config.chat.getState().attachments
@@ -118,7 +118,7 @@ export class Composer implements ChatComposer {
         continue
       }
 
-      const reason = policy === null ? null : refusalOf(file, kept.length, policy)
+      const reason = policy === null ? null : rejectionOf(file, kept.length, policy)
 
       if (reason === null) {
         kept.push(file)
@@ -197,14 +197,14 @@ export class Composer implements ChatComposer {
   }
 
   /**
-   * Empty the draft, its files, and the files set aside.
+   * Empty the draft, its files, and the rejected files.
    */
   public clear(): void {
     this.update({ text: '', files: [] }, [])
   }
 
   /**
-   * Replace the draft and the files set aside, notifying the listeners once and only when either changed.
+   * Replace the draft and the rejected files, notifying the listeners once and only when either changed.
    */
   protected update(next: Partial<Draft>, rejected: readonly ChatRejectedFile[] = this.rejected): void {
     const text = next.text ?? this.draft.text
@@ -258,7 +258,7 @@ function sameFiles(files: readonly File[], others: readonly File[]): boolean {
 }
 
 /**
- * Determine if two lists set aside the same files for the same reasons.
+ * Determine if two lists reject the same files for the same reasons.
  */
 function sameRejections(rejected: readonly ChatRejectedFile[], others: readonly ChatRejectedFile[]): boolean {
   return (

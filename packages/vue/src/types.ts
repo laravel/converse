@@ -62,7 +62,7 @@ export type ChatComposerBindings = {
   spacerStyle: CSSProperties
   files: readonly File[]
   /**
-   * The files the last attach set aside, each with the reason the upload policy gave.
+   * The files the last attach rejected, each with the reason the upload policy gave.
    */
   rejectedFiles: readonly ChatRejectedFile[]
   /**

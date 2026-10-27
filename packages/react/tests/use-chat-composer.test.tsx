@@ -131,7 +131,7 @@ describe('the files', () => {
     expect(latest.files).toEqual([])
   })
 
-  it('re-renders with the files the upload policy set aside, and lists the types a file input may offer', () => {
+  it('re-renders with the files the upload policy rejected, and lists the types a file input may offer', () => {
     const chat = createChat({
       source: () => ({ endpoint: '/chat', attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*'] } }),
       connection: neverResolves,

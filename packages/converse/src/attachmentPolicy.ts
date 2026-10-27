@@ -1,9 +1,9 @@
 import type { ChatAttachmentPolicy } from './types'
 
 /**
- * Get why the policy refuses a file the browser can judge, or null where it allows it or only the server can tell.
+ * Get why the policy rejects a file the browser can judge, or null where it allows it or only the server can tell.
  */
-export function refusalOf(file: File, attached: number, policy: ChatAttachmentPolicy): string | null {
+export function rejectionOf(file: File, attached: number, policy: ChatAttachmentPolicy): string | null {
   if (attached >= policy.maxFiles) {
     return `The turn may carry at most ${policy.maxFiles} ${policy.maxFiles === 1 ? 'attachment' : 'attachments'}.`
   }

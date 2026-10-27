@@ -202,7 +202,7 @@ describe('the upload policy', () => {
   const policy = { maxFiles: 2, maxBytes: 1024, mimeTypes: ['image/*', 'application/pdf'] }
   const png = (name = 'receipt.png') => new File(['1'], name, { type: 'image/png' })
 
-  it('sets aside a file of a type the policy refuses, attaching the rest', () => {
+  it('rejects a file of a type the policy does not allow, attaching the rest', () => {
     const { chat } = chatStore({ attachments: policy })
     const composer = createChatComposer({ chat })
     const receipt = png()
@@ -214,7 +214,7 @@ describe('the upload policy', () => {
     expect(composer.getRejectedFiles()).toEqual([{ file: archive, reason: 'The attachment type is not allowed.' }])
   })
 
-  it('sets aside a file larger than the policy allows, naming the limit as the server does', () => {
+  it('rejects a file larger than the policy allows, naming the limit as the server does', () => {
     const { chat } = chatStore({ attachments: policy })
     const composer = createChatComposer({ chat })
     const large = new File([new Uint8Array(2000)], 'large.png', { type: 'image/png' })
@@ -227,7 +227,7 @@ describe('the upload policy', () => {
     ])
   })
 
-  it('sets aside the files past the number a message may carry, counting the ones already attached', () => {
+  it('rejects the files past the number a message may carry, counting the ones already attached', () => {
     const { chat } = chatStore({ attachments: { ...policy, maxFiles: 1 } })
     const composer = createChatComposer({ chat })
     const first = png('first.png')
@@ -283,7 +283,7 @@ describe('the upload policy', () => {
     expect(createChatComposer({ chat }).getAccept()).toBe('image/*,application/pdf')
   })
 
-  it('replaces what it set aside on the next attach, and forgets it once the draft is sent', () => {
+  it('replaces the rejected files on the next attach, and forgets them once the draft is sent', () => {
     const { chat } = chatStore({ attachments: policy })
     const composer = createChatComposer({ chat })
     const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
@@ -300,7 +300,7 @@ describe('the upload policy', () => {
     expect(composer.getRejectedFiles()).toEqual([])
   })
 
-  it('notifies once for an attach that sets a file aside, and not at all for one that changes nothing', () => {
+  it('notifies once for an attach that rejects a file, and not at all for one that changes nothing', () => {
     const { chat } = chatStore({ attachments: policy })
     const composer = createChatComposer({ chat })
     const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })

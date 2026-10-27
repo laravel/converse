@@ -154,7 +154,7 @@ const { draft, submit } = useChatComposer(chat.store);
 
 Submitting clears the draft and its files automatically. The composable also returns the `clear` method, which empties both without sending them.
 
-The draft may carry files. The `files` value lists them, `addFiles` attaches files from a file input or a paste, `removeFile` takes one off, and submitting sends them with the draft. You may also send files with an explicit message, `submit("Here is the receipt.", { files: [file] })`, or through the store, `send("Here is the receipt.", { files: [file] })`. A refused file's validation errors are listed under `validationErrors["files.0"]`, `validationErrors["files.1"]`, and so on, and the errors about the files as a whole under `validationErrors["files"]`. The composer checks each file against the server's upload limits as it is attached: `rejectedFiles` lists the files it set aside, each with its `reason`, and `accept` contains the allowed types for a file input's `accept` attribute.
+The draft may carry files. The `files` value lists them, `addFiles` attaches files from a file input or a paste, `removeFile` takes one off, and submitting sends them with the draft. You may also send files with an explicit message, `submit("Here is the receipt.", { files: [file] })`, or through the store, `send("Here is the receipt.", { files: [file] })`. A refused file's validation errors are listed under `validationErrors["files.0"]`, `validationErrors["files.1"]`, and so on, and the errors about the files as a whole under `validationErrors["files"]`. The composer checks each file against the server's upload limits as it is attached: `rejectedFiles` lists the files it rejected, each with its `reason`, and `accept` contains the allowed types for a file input's `accept` attribute.
 
 ## Anchoring The Transcript
 
@@ -198,6 +198,8 @@ useChat(source, {
     },
 });
 ```
+
+A retried prompt fetches its stored files again before sending them. A connection may define a `fetchFile` function, which receives each file's `url` and a `signal`, so those requests carry the connection's own credentials. Otherwise, the chat fetches the files with the session cookie.
 
 A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This way, you may drive a turn over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, or `credentials` options, so pass those to the connection instead.
 

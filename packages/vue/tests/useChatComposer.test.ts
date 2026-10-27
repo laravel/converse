@@ -87,7 +87,7 @@ describe('the files', () => {
     expect(seen).toEqual([[receipt], []])
   })
 
-  it('tracks the files the upload policy set aside, and the types a file input may offer as the page changes', () => {
+  it('tracks the files the upload policy rejected, and the types a file input may offer as the page changes', () => {
     const payload = shallowRef<ChatSource>({
       endpoint: '/chat',
       attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*'] },
