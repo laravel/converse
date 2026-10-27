@@ -79,6 +79,7 @@ describe('the default slot', () => {
         'errorCode',
         'validationErrors',
         'pendingApprovals',
+        'decisions',
         'queued',
         'can',
         'infiniteScrollProps',

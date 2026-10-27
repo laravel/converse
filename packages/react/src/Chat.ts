@@ -79,6 +79,7 @@ export function Chat({
     errorCode: thread.errorCode,
     validationErrors: thread.validationErrors,
     pendingApprovals: thread.pendingApprovals,
+    decisions: thread.decisions,
     queued: thread.queued,
     can: thread.can,
     infiniteScrollProps: thread.infiniteScrollProps,

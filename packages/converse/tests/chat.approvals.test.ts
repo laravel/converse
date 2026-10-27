@@ -18,6 +18,8 @@ import {
   threadServer,
   transcriptOf,
   settleAttach,
+  changes,
+  type Script,
 } from './chatHarness'
 
 describe('approvals', () => {
@@ -335,6 +337,92 @@ describe('approvals', () => {
 
     held.resolve()
     await resuming
+  })
+
+  describe('with several calls pending', () => {
+    const pausesTwice: Script = (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'SaveNote' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-2', toolCallName: 'DeleteNote' })
+      emit({
+        type: 'RUN_FINISHED',
+        threadId: 'conv-1',
+        runId: 'run-1',
+        outcome: {
+          type: 'interrupt',
+          interrupts: [
+            { id: 'int-1', reason: 'approval', toolCallId: 'call-1', message: 'Save notes.txt?' },
+            { id: 'int-2', reason: 'approval', toolCallId: 'call-2', message: 'Delete old.txt?' },
+          ],
+        },
+      })
+    }
+
+    it('holds an answer until every pending call has one', async () => {
+      const { connection, next, requests } = transport()
+
+      next(pausesTwice)
+
+      const chat = chatWith(sourceRef(), { connection })
+
+      await chat.send('Tidy my notes')
+
+      const announced = changes(chat.store)
+
+      await chat.approve('call-1')
+
+      expect(requests).toHaveLength(1)
+      expect(chat.decisions).toEqual({ 'call-1': { action: 'approve' } })
+      expect(chat.pendingApprovals.map(({ id }) => id)).toEqual(['call-1', 'call-2'])
+      expect(announced()).toBe(1)
+    })
+
+    it('resumes with every answer once the last call has one', async () => {
+      const { connection, next, requests } = transport()
+
+      next(pausesTwice)
+
+      const chat = chatWith(sourceRef(), { connection })
+
+      await chat.send('Tidy my notes')
+      await chat.approve('call-1')
+      await chat.reject('call-2')
+
+      expect(requests).toHaveLength(2)
+      expect(requests[1].body.resume).toEqual([
+        { interruptId: 'call-1', status: 'resolved', payload: { approved: true } },
+        { interruptId: 'call-2', status: 'resolved', payload: { approved: false } },
+      ])
+      expect(chat.decisions).toEqual({})
+    })
+
+    it('lets a later answer to the same call replace the first', async () => {
+      const { connection, next, requests } = transport()
+
+      next(pausesTwice)
+
+      const chat = chatWith(sourceRef(), { connection })
+
+      await chat.send('Tidy my notes')
+      await chat.approve('call-2')
+      await chat.reject('call-2')
+
+      expect(requests).toHaveLength(1)
+      expect(chat.decisions).toEqual({ 'call-2': { action: 'reject' } })
+    })
+
+    it('still resumes with the decisions given straight to respond', async () => {
+      const { connection, next, requests } = transport()
+
+      next(pausesTwice)
+
+      const chat = chatWith(sourceRef(), { connection })
+
+      await chat.send('Tidy my notes')
+      await chat.respond({ 'call-1': { action: 'approve' } })
+
+      expect(requests).toHaveLength(2)
+    })
   })
 
   it('encodes a rejection as an unapproved resume entry', async () => {

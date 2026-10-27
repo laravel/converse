@@ -187,6 +187,9 @@ export function chatWith(source: Payload | ChatSource, options: Options = { conn
     get pendingApprovals() {
       return store.getState().pendingApprovals
     },
+    get decisions() {
+      return store.getState().decisions
+    },
     get queued() {
       return store.getState().queued
     },
