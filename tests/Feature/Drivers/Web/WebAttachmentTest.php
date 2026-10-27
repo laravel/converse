@@ -17,6 +17,7 @@ use Laravel\Converse\Attachment;
 use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
+use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\Message as MessageModel;
@@ -105,6 +106,29 @@ it('hands a handler bot a message of files alone', function (Closure $send): voi
 
     expect($this->received->text())->toBe('')
         ->and($this->received->attachments())->toHaveCount(1);
+})->with(sendingFiles());
+
+it('stages no files for a turn sent to a busy thread', function (Closure $send): void {
+    app(RunStore::class)->claim(webThread(bot: 'helper'), 'live-run', 30);
+
+    $send('Look', 'helper')
+        ->assertStatus(409)
+        ->assertJson(['message' => 'This chat thread is already answering.']);
+
+    expect(Storage::disk('attachments')->allFiles())->toBeEmpty()
+        ->and($this->received)->toBeNull();
+})->with(sendingFiles());
+
+it('stages no files for a message sent again after it was answered', function (Closure $send): void {
+    $send('Look', 'helper')->assertAccepted();
+
+    Storage::fake('attachments');
+
+    $send('Look', 'helper')
+        ->assertStatus(409)
+        ->assertJson(['message' => 'This message was already sent.']);
+
+    expect(Storage::disk('attachments')->allFiles())->toBeEmpty();
 })->with(sendingFiles());
 
 it('prompts a web agent with the staged copies of its files rather than their bytes', function (Closure $send): void {

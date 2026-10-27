@@ -58,6 +58,22 @@ class WebChatController
             return $this->noStore(['message' => 'Nothing on this bot answers that message.'], 422);
         }
 
+        $options->assertQueueOutlastsTurn();
+
+        $live = $this->runs->liveRun($thread);
+
+        if ($live instanceof RunState) {
+            return $this->busy($request, $live);
+        }
+
+        if ($this->alreadyAnswered($request)) {
+            return $this->duplicate($request);
+        }
+
+        if (! $this->approvalsMatch($request)) {
+            return $this->approvalMismatch($thread);
+        }
+
         if ($event instanceof Message) {
             $event = $this->stageInboundAttachmentsAction->handle($request->driver(), $event);
         }
@@ -82,22 +98,6 @@ class WebChatController
             if ($passed instanceof Message) {
                 $event = $passed;
             }
-        }
-
-        $options->assertQueueOutlastsTurn();
-
-        $live = $this->runs->liveRun($thread);
-
-        if ($live instanceof RunState) {
-            return $this->busy($request, $live);
-        }
-
-        if ($this->alreadyAnswered($request)) {
-            return $this->duplicate($request);
-        }
-
-        if (! $this->approvalsMatch($request)) {
-            return $this->approvalMismatch($thread);
         }
 
         if (! $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId())) {
