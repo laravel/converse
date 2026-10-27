@@ -10,6 +10,8 @@ use Laravel\Converse\Thread;
 
 class StagingDirectory
 {
+    public const string FILE_PATTERN = '[0-9a-f]{32}/file\.[a-z0-9]+';
+
     public static function forThread(Thread $thread): string
     {
         return implode('/', [

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Requests\Web;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Http\Requests\Web\Concerns\InteractsWithWebChat;
 
@@ -27,14 +28,13 @@ class WebChatFileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'path' => ['required', 'string'],
             'name' => ['nullable', 'string', 'max:255'],
         ];
     }
 
     public function filePath(): string
     {
-        return $this->string('path')->toString();
+        return StagingDirectory::forThread($this->thread()).'/'.$this->route('path');
     }
 
     public function fileName(): ?string

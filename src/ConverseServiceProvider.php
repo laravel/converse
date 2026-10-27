@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Actions\GetUserAction;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
@@ -135,12 +136,12 @@ class ConverseServiceProvider extends ServiceProvider
         Route::prefix("converse/{bot}/{$connection}")
             ->name("converse.{$connection}.")
             ->middleware([ExpectsJsonOrEventStream::class, ...$middleware])
-            ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN])
+            ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN, 'path' => StagingDirectory::FILE_PATTERN])
             ->group(function () use ($connection): void {
                 Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
                 Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'))->name('stream');
                 Route::post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection)->name('cancel');
-                Route::get('{thread}/files', WebChatFileController::class)->defaults('connection', $connection)->name('file');
+                Route::get('{thread}/files/{path}', WebChatFileController::class)->defaults('connection', $connection)->name('file');
             });
     }
 

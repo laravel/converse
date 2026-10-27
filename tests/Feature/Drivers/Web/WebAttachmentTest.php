@@ -14,6 +14,7 @@ use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
 use Laravel\Ai\Files\StoredImage;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Facades\Converse;
@@ -162,7 +163,8 @@ it('renders the files of a handler message on reload as signed links', function 
             'metadata' => ['filename' => 'receipt.png'],
         ])
         ->and($content[1]['source'])->toMatchArray(['type' => 'url', 'mimeType' => 'image/png'])
-        ->and($content[1]['source']['value'])->toStartWith('/converse/helper/web/thread-1/files?');
+        ->and($content[1]['source']['value'])->toMatch('#^/converse/helper/web/thread-1/files/[0-9a-f]{32}/file\.png\?#')
+        ->and($content[1]['source']['value'])->not->toContain('converse/attachments');
 
     $response = $this->get($content[1]['source']['value'])->assertOk();
 
@@ -221,21 +223,38 @@ it("hides a file from anyone but the thread's owner, link or not", function (): 
     $this->actingAs(new GenericUser(['id' => 8]))->get($url)->assertNotFound();
 });
 
-it("serves nothing outside the thread's own files, even through a signed link", function (string $path): void {
-    postWebUploads([pngUpload()])->assertAccepted();
-
+it("signs no link to a file outside the thread's own files", function (string $path): void {
     $driver = app(BotRegistrar::class)->webConnection('helper', 'web');
-    parse_str((string) parse_url(fileLink('helper'), PHP_URL_QUERY), $query);
 
-    $owned = $query['path'];
+    expect($driver->fileUrl(webThread(bot: 'helper'), $path))->toBeNull();
+})->with([
+    'another directory' => ['secrets.txt'],
+    'another thread' => ['converse/attachments/web/'.str_repeat('0', 32).'/'.str_repeat('a', 32).'/file.png'],
+    'a traversal out of the thread' => [fn (): string => StagingDirectory::forThread(webThread(bot: 'helper')).'/'.str_repeat('a', 32).'/../../../../secrets.txt'],
+]);
+
+it("serves nothing outside the thread's own files, however the path is spelled", function (string $path): void {
+    postWebUploads([pngUpload()])->assertAccepted();
 
     Storage::disk('attachments')->put('secrets.txt', 'secret');
 
-    $this->get($driver->fileUrl(webThread(bot: 'helper'), str_replace('{owned}', $owned, $path)))->assertNotFound();
+    $this->get('/converse/helper/web/thread-1/files/'.$path)->assertNotFound();
 })->with([
-    'another directory' => ['secrets.txt'],
-    'a traversal out of the thread' => ['{owned}/../../../../../secrets.txt'],
+    'a traversal' => ['../../../../secrets.txt'],
+    'an encoded traversal' => ['%2e%2e%2F%2e%2e%2Fsecrets.txt'],
+    'a backslash' => [str_repeat('a', 32).'%5Cfile.png'],
+    'an absolute path' => ['%2Fsecrets.txt'],
 ]);
+
+it('serves the file the signed link names, whatever path the query adds', function (): void {
+    postWebUploads([pngUpload()])->assertAccepted();
+
+    Storage::disk('attachments')->put('secrets.txt', 'secret');
+
+    $this->get(fileLink('helper').'&path=secrets.txt')->assertNotFound();
+
+    expect($this->get(fileLink('helper'))->assertOk()->streamedContent())->toBe(pngBytes());
+});
 
 it('keeps the bytes of a file that could not be staged out of the queued turn', function (): void {
     Queue::fake();
@@ -356,11 +375,13 @@ it('renders stored audio and video on reload, skipping files it cannot link to',
 
     postWebUploads([pngUpload()], 'Listen', 'support')->assertAccepted();
 
-    $directory = dirname(json_decode(DB::table('agent_conversation_messages')->where('role', 'user')->value('attachments'), true)[0]['path']);
+    $directory = StagingDirectory::forThread(webThread());
 
     DB::table('agent_conversation_messages')->where('role', 'user')->update(['attachments' => json_encode([
-        ['type' => 'stored-audio', 'path' => $directory.'/voice.ogg', 'disk' => 'attachments', 'name' => 'voice.ogg'],
-        ['type' => 'stored-video', 'path' => $directory.'/clip.mp4', 'disk' => 'attachments', 'name' => 'clip.mp4'],
+        ['type' => 'stored-audio', 'path' => $directory.'/'.str_repeat('a', 32).'/file.ogg', 'disk' => 'attachments', 'name' => 'voice.ogg'],
+        ['type' => 'stored-video', 'path' => $directory.'/'.str_repeat('b', 32).'/file.mp4', 'disk' => 'attachments', 'name' => 'clip.mp4'],
+        ['type' => 'stored-image', 'path' => 'elsewhere/photo.png', 'disk' => 'attachments', 'name' => 'photo.png'],
+        ['type' => 'stored-image', 'path' => $directory.'/'.str_repeat('c', 32).'/file.png', 'name' => 'diskless.png'],
         ['type' => 'remote-image', 'url' => 'https://example.com/receipt.png'],
         ['type' => 'stored-document', 'name' => 'notes.pdf'],
     ])]);

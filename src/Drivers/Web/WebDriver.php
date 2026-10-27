@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -85,12 +86,18 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
     }
 
     /** @internal */
-    public function fileUrl(Thread $thread, string $path, ?string $name = null): string
+    public function fileUrl(Thread $thread, string $path, ?string $name = null): ?string
     {
+        $file = Str::after($path, StagingDirectory::forThread($thread).'/');
+
+        if ($file === $path || preg_match('#^'.StagingDirectory::FILE_PATTERN.'\z#', $file) !== 1) {
+            return null;
+        }
+
         return URL::temporarySignedRoute(
             "converse.{$this->connection()}.file",
             Date::now()->addSeconds(max(1, (int) config('converse.attachments.url_ttl'))),
-            ['bot' => $thread->bot(), 'thread' => $thread->id(), 'path' => $path, 'name' => $name],
+            ['bot' => $thread->bot(), 'thread' => $thread->id(), 'path' => $file, 'name' => $name],
             absolute: false,
         );
     }

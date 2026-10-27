@@ -285,8 +285,10 @@ class WebTranscript
         $parts = [];
 
         foreach ($attachments as $attachment) {
-            if ($attachment->isStored()) {
-                $parts[] = $this->filePart($thread, $attachment);
+            $part = $this->filePart($thread, $attachment);
+
+            if ($part !== null) {
+                $parts[] = $part;
             }
         }
 
@@ -294,11 +296,19 @@ class WebTranscript
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<string, mixed>|null
      */
-    protected function filePart(Thread $thread, Attachment $attachment): array
+    protected function filePart(Thread $thread, Attachment $attachment): ?array
     {
+        if (! $attachment->isStored()) {
+            return null;
+        }
+
         $url = $this->registrar->webConnection((string) $thread->bot(), $thread->connection())->fileUrl($thread, (string) $attachment->path(), $attachment->name());
+
+        if ($url === null) {
+            return null;
+        }
 
         return Arr::whereNotNull([
             'type' => $attachment->type()->value,
