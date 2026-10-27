@@ -20,6 +20,7 @@ import type {
   ChatStatus,
   ChatStreamFrame,
   ChatStreamPosition,
+  ChatToolPart,
   InfiniteScrollProps,
   MessagesSnapshotEvent,
   PendingApproval,
@@ -61,6 +62,7 @@ export type ChatStoreConfig = {
   scope?: string
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
+  onToolResult?: (part: ChatToolPart) => void
   onError?: (error: Error) => void
   onSessionChange?: (session: ChatSession | null) => void
 }
@@ -1285,6 +1287,10 @@ export class ChatEngine implements ChatStore {
 
     this.config.onEvent?.(event)
 
+    if (event.type === 'TOOL_CALL_RESULT') {
+      this.reportToolResult(event.toolCallId)
+    }
+
     if (isTokenDelta(event)) {
       this.notifyStreamed()
 
@@ -1645,6 +1651,22 @@ export class ChatEngine implements ChatStore {
   protected recordResolvedCall(event: AgUiEvent): void {
     if (event.type === 'TOOL_CALL_RESULT') {
       this.transcript.recordResolvedCall(event)
+    }
+  }
+
+  /**
+   * Hand the page the tool call a result just settled.
+   */
+  protected reportToolResult(toolCallId: string): void {
+    const part = this.messages(this.config.history?.())
+      .flatMap((message) => message.parts)
+      .find(
+        (candidate): candidate is ChatToolPart =>
+          candidate.type === 'dynamic-tool' && candidate.toolCallId === toolCallId,
+      )
+
+    if (part !== undefined) {
+      this.config.onToolResult?.(part)
     }
   }
 

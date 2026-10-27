@@ -85,6 +85,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     scope,
     onEvent: options.onEvent,
     onFinish: options.onFinish,
+    onToolResult: options.onToolResult,
     onError: options.onError,
     onSessionChange: options.onSessionChange,
   })

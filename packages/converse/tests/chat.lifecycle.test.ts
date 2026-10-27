@@ -1,7 +1,7 @@
 /** What the markup is told, who hears about a change, and mounting. */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChatAttachRequest, ChatMessage } from '../src/types'
+import type { ChatAttachRequest, ChatMessage, ChatToolPart } from '../src/types'
 import {
   transport,
   deferred,
@@ -11,6 +11,8 @@ import {
   sourceRef,
   chatWith,
   settle,
+  pauses,
+  resumes,
 } from './chatHarness'
 
 afterEach(() => {
@@ -79,6 +81,65 @@ describe('callbacks', () => {
     expect(seen).toEqual(['TEXT_MESSAGE_CONTENT', 'RUN_FINISHED'])
     expect(finished).toHaveLength(1)
     expect(finished[0].content).toBe('Hi')
+  })
+
+  it('reports each tool call once its result arrives', async () => {
+    const { connection, next } = transport()
+    const results: ChatToolPart[] = []
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'AddTodo' })
+      emit({ type: 'TOOL_CALL_ARGS', toolCallId: 'call-1', delta: '{"title":"Milk"}' })
+      emit({ type: 'TOOL_CALL_END', toolCallId: 'call-1' })
+      emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Added.' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-2', toolCallName: 'AddTodo' })
+      emit({ type: 'TOOL_CALL_END', toolCallId: 'call-2' })
+      emit({
+        type: 'TOOL_CALL_RESULT',
+        messageId: 'tool-2',
+        toolCallId: 'call-2',
+        content: 'The list is full.',
+        metadata: { error: 'The list is full.' },
+      })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-1', delta: 'Done.' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection, onToolResult: (part) => results.push(part) })
+
+    await chat.send('Add milk')
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        toolCallId: 'call-1',
+        toolName: 'AddTodo',
+        state: 'complete',
+        input: { title: 'Milk' },
+        output: 'Added.',
+      }),
+      expect.objectContaining({ toolCallId: 'call-2', state: 'error', errorText: 'The list is full.' }),
+    ])
+  })
+
+  it('reports a paused tool call once an approval resumes it', async () => {
+    const { connection, next } = transport()
+    const results: ChatToolPart[] = []
+
+    next(pauses)
+    next(resumes())
+
+    const chat = chatWith(sourceRef(), { connection, onToolResult: (part) => results.push(part) })
+
+    await chat.send('Save a note')
+
+    expect(results).toEqual([])
+
+    await chat.approve('call-1')
+
+    expect(results).toEqual([
+      expect.objectContaining({ toolCallId: 'call-1', state: 'complete', output: 'Saved notes.txt.' }),
+    ])
   })
 })
 

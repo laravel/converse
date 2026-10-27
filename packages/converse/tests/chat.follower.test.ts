@@ -600,6 +600,39 @@ describe('the thread follower', () => {
     expect(chat.messages[0].toolCalls[0]).toMatchObject({ state: 'complete', result: 'Saved.' })
     expect(chat.messages.map((message) => message.content)).toEqual(['Stored.', 'Done.'])
   })
+
+  it('reports the tool calls and the answer of another tab’s turn', async () => {
+    const server = threadServer()
+    const onToolResult = vi.fn()
+    const onFinish = vi.fn()
+    const chat = chatWith(sourceRef({ threadId: 'conv-1', offset: 3 }), {
+      connection: server.connection,
+      onToolResult,
+      onFinish,
+    })
+
+    await settleAttach(chat.store, server)
+
+    const other = turnEvents('run-other', { id: 'other-user', text: 'Add milk' }, 'Added.')
+
+    void chat.store.sync()
+    server.write(4, [
+      ...other.prompt,
+      { type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-other' },
+      { type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'AddTodo' },
+      { type: 'TOOL_CALL_END', toolCallId: 'call-1' },
+      { type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Added milk.' },
+      { type: 'TEXT_MESSAGE_CONTENT', messageId: 'run-other-answer', delta: 'Added.' },
+      other.finished,
+    ])
+    server.upToDate(11, false)
+
+    await vi.waitFor(() => expect(onFinish).toHaveBeenCalledWith(expect.objectContaining({ content: 'Added.' })))
+    expect(onToolResult).toHaveBeenCalledOnce()
+    expect(onToolResult).toHaveBeenCalledWith(
+      expect.objectContaining({ toolCallId: 'call-1', state: 'complete', output: 'Added milk.' }),
+    )
+  })
 })
 
 describe('a thread another run is answering', () => {

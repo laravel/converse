@@ -2185,6 +2185,33 @@ await respond({
 
 Converse dispatches the `WebApprovalRequested` event when a turn pauses for approval, and the `WebApprovalResolved` event when the browser sends its decisions. Both events provide the `thread` and the pending `approvals`. In addition, the `WebApprovalResolved` event's `decisionFor` method returns the decision on a given approval.
 
+<a name="reacting-to-the-chat"></a>
+### Reacting to the Chat
+
+The `Chat` component accepts callbacks that run as the chat progresses. The `onToolResult` callback receives a tool call's part as soon as its result arrives. For example, since an agent's tools may change your application's data, you may reload the affected props of your Inertia page after each tool call:
+
+```tsx tab=React
+<Chat chat={chat} onToolResult={() => router.reload({ only: ["todos"] })}>
+```
+
+```vue tab=Vue
+<Chat :chat :on-tool-result="() => router.reload({ only: ['todos'] })">
+```
+
+The part's `toolName` property contains the name of the tool, and its `state` property is `complete`, `error`, or `denied`. A tool call that paused for [approval](#approving-tools-in-the-browser) is reported once the user approves it and its result arrives.
+
+The `onFinish` callback receives the bot's message once a turn finishes. A turn that pauses for approval finishes as well, so the message's `status` property may be `awaiting_approval`:
+
+```tsx tab=React
+<Chat chat={chat} onFinish={(message) => console.log(message.content)}>
+```
+
+```vue tab=Vue
+<Chat :chat :on-finish="(message) => console.log(message.content)">
+```
+
+Both callbacks also run for a turn the user sends from another tab or device, once the chat [reads it](#sending-messages-from-the-browser). For anything else, the `onEvent` callback receives the AG-UI events of each answer as they arrive.
+
 <a name="handling-errors"></a>
 ### Handling Errors
 

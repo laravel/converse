@@ -23,6 +23,7 @@ export function Chat({
   credentials,
   onEvent,
   onFinish,
+  onToolResult,
   onError,
   hasPrevious = false,
   loadPrevious = loadNothing,
@@ -40,6 +41,7 @@ export function Chat({
     credentials,
     onEvent,
     onFinish,
+    onToolResult,
     onError,
   })
 

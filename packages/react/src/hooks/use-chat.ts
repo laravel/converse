@@ -100,6 +100,7 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
       scope,
       onEvent: (event) => current().options.onEvent?.(event),
       onFinish: (message) => current().options.onFinish?.(message),
+      onToolResult: (part) => current().options.onToolResult?.(part),
       onError: (error) => current().options.onError?.(error),
       onSessionChange: (session) => current().options.onSessionChange?.(session),
     }),
