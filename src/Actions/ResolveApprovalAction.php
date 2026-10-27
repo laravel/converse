@@ -22,7 +22,7 @@ class ResolveApprovalAction extends Action
         $driver = $thread->driver();
         $text = Approval::decisionSummary($decisions);
 
-        $sent = $this->send($thread, fn (): SentMessage => $driver->resolveApproval($thread, $request, $decisions));
+        $sent = $this->send($thread, fn (): SentMessage => $driver->resolveApproval($thread, $approval, $request, $decisions));
 
         $sent->id() === $request->id()
             ? $this->conversations->updateBotMessage($thread, $request->id(), $text)

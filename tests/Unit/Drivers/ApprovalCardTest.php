@@ -9,6 +9,7 @@ use Laravel\Converse\Cards\Actions;
 use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
@@ -46,7 +47,42 @@ it('renders non scalar and empty arguments without failing', function (): void {
         ]),
     ]));
 
-    expect($card->children()[0]->fallbackText())->toBe("Tool: refund\nitems: [\"a\",\"b\"]\nnote: —\nuser: —\namount: 12.5\nreason: {\"text\":\"Late — damaged\"}");
+    [$fields, $items, $reason] = $card->children();
+
+    expect($fields->fallbackText())->toBe("Tool: refund\nnote: —\nuser: —\namount: 12.5")
+        ->and($items)->toBeInstanceOf(Text::class)
+        ->and($items->text())->toBe("**items**\n```json\n[\n    \"a\",\n    \"b\"\n]\n```")
+        ->and($reason->text())->toBe("**reason**\n```json\n{\n    \"text\": \"Late — damaged\"\n}\n```");
+});
+
+it('shows a multi-line value verbatim in its own block', function (): void {
+    $body = "Hi Alice,\n\n- **Tool:** CancelOrder\n\nBest,\nThe team";
+
+    $card = new CardRenderingDriver([])->render(new Approval('secret', [
+        new ApprovalTool('call-1', 'SendEmail', ['to' => 'alice@example.com', 'body' => $body]),
+    ]));
+
+    [$fields, $block] = $card->children();
+
+    expect($fields->fallbackText())->toBe("Tool: SendEmail\nto: alice@example.com")
+        ->and($block)->toBeInstanceOf(Text::class)
+        ->and($block->text())->toBe("**body**\n```text\n{$body}\n```");
+});
+
+it('keeps an empty list among the fields', function (): void {
+    $card = new CardRenderingDriver([])->render(new Approval('secret', [
+        new ApprovalTool('call-1', 'tag', ['tags' => []]),
+    ]));
+
+    expect($card->children()[0]->fallbackText())->toBe("Tool: tag\ntags: []");
+});
+
+it('fences a nested value beyond the longest backtick run inside it', function (): void {
+    $card = new CardRenderingDriver([])->render(new Approval('secret', [
+        new ApprovalTool('call-1', 'SendMessage', ['blocks' => ['Run ```composer test``` first']]),
+    ]));
+
+    expect($card->children()[1]->text())->toStartWith("**blocks**\n````json\n")->toEndWith("\n````");
 });
 
 it('shows every argument of a tool that carries a fallback', function (): void {
@@ -58,8 +94,8 @@ it('shows every argument of a tool that carries a fallback', function (): void {
         ]),
     ]));
 
-    expect($card->children()[0]->fallbackText())
-        ->toBe("Tool: SendCard\ntitle: Deploy\nfallback: Deploy to prod is ready\nelements: [{\"type\":\"text\",\"text\":\"Ship to prod\"}]");
+    expect($card->children()[0]->fallbackText())->toBe("Tool: SendCard\ntitle: Deploy\nfallback: Deploy to prod is ready")
+        ->and($card->children()[1]->text())->toContain('"text": "Ship to prod"');
 });
 
 it('spreads a tool with many arguments over several field groups', function (): void {
@@ -83,20 +119,24 @@ it('shows long argument values in full', function (): void {
         new ApprovalTool('call-1', 'SendEmail', ['body' => $body, 'to' => array_fill(0, 30, 'customer@example.com')]),
     ]));
 
-    [, $bodyField, $toField] = $card->children()[0]->children()->all();
+    [$fields, $to] = $card->children();
 
-    expect($bodyField->value())->toBe($body)
-        ->and($toField->value())->toBe(json_encode(array_fill(0, 30, 'customer@example.com')));
+    expect($fields->children()[1]->value())->toBe($body)
+        ->and(substr_count($to->text(), 'customer@example.com'))->toBe(30);
 });
 
-it('titles the decision card from the decision map', function (): void {
+it('titles the decision card from the decision map and keeps the request details', function (): void {
     $driver = new CardRenderingDriver([]);
     $thread = new Thread('cards', 'C1');
+    $approval = new Approval('secret', [new ApprovalTool('call-1', 'CancelOrder', ['order' => 4001], 'Customer asked')]);
 
-    $driver->resolveApproval($thread, new SentMessage($thread, 'M1'), ['call-1' => true]);
-    $driver->resolveApproval($thread, new SentMessage($thread, 'M2'), ['call-1' => false]);
+    $driver->resolveApproval($thread, $approval, new SentMessage($thread, 'M1'), ['call-1' => true]);
+    $driver->resolveApproval($thread, $approval, new SentMessage($thread, 'M2'), ['call-1' => false]);
 
     expect($driver->sent[0]->title())->toBe('Approved tool request')
+        ->and($driver->sent[0]->fallbackText())->toBe('Approved tool request')
+        ->and($driver->sent[0]->children())->toHaveCount(1)
+        ->and($driver->sent[0]->children()[0]->fallbackText())->toBe("Tool: CancelOrder\nReason: Customer asked\norder: 4001")
         ->and($driver->sent[1]->title())->toBe('Rejected tool request');
 });
 

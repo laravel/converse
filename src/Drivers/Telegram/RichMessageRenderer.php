@@ -54,7 +54,9 @@ class RichMessageRenderer extends KeyboardRenderer
 
     public function renderText(Text $text): string
     {
-        return '<p>'.static::format($text->text()).'</p>';
+        $html = '<p>'.static::format($text->text()).'</p>';
+
+        return str_replace('<p></p>', '', preg_replace('/[\r\n]*(<pre>.*?<\/pre>)[\r\n]*/s', '</p>$1<p>', $html) ?? $html);
     }
 
     public function renderImage(Image $image): string

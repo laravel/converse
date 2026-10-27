@@ -13,6 +13,8 @@ class PlaceholderTokens
 
     public const string STRIKE = '/~~(.+?)~~/s';
 
+    public const string FENCE = '/(`{3,})([\w+-]*)\r?\n(.*?)\r?\n?\1(?!`)/s';
+
     protected const string MARKER = "\x1D";
 
     public static function strip(string $text): string

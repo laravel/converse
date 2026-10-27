@@ -22,6 +22,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
+use Laravel\Converse\Contracts\Drivers\RegistersWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsDownloadAttachments;
@@ -45,7 +46,7 @@ use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Throwable;
 
-class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
+class TelegramDriver extends Driver implements ReceivesWebhooks, RegistersWebhooks, SupportsAddReactions, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsGetChannels, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsUpdateStatuses
 {
     /** @var array<string, string> */
     protected const array MEDIA = [
@@ -59,12 +60,26 @@ class TelegramDriver extends Driver implements ReceivesWebhooks, SupportsAddReac
         'animation' => Attachment::DEFAULT_MIME_TYPE,
     ];
 
+    /** @var array<int, string> */
+    protected const array UPDATES = ['message', 'edited_message', 'channel_post', 'edited_channel_post', 'callback_query', 'message_reaction'];
+
     public function verify(Request $request): bool
     {
         $secret = $this->token('webhook_secret');
 
         return $secret !== ''
             && hash_equals($secret, (string) $request->header('X-Telegram-Bot-Api-Secret-Token'));
+    }
+
+    public function registerWebhook(string $url): void
+    {
+        $secret = $this->token('webhook_secret');
+
+        if ($secret === '') {
+            throw new DriverException("Telegram connection [{$this->connection()}] has no webhook secret. Generate one with [php artisan converse:webhook-secret {$this->connection()}].");
+        }
+
+        $this->api('setWebhook', ['url' => $url, 'secret_token' => $secret, 'allowed_updates' => static::UPDATES]);
     }
 
     /**

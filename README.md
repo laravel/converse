@@ -293,14 +293,15 @@ Converse verifies each Telegram webhook using a secret that you register with Te
 php artisan converse:webhook-secret telegram
 ```
 
-Next, register the bot's webhook URL and secret with Telegram, replacing the token, the URL, and the secret with your own values:
+Next, register the bot's [webhook URL](#webhooks) and secret with Telegram using the `converse:webhook-register` Artisan command, which accepts the bot's name and the connection:
 
 ```shell
-curl -X POST "https://api.telegram.org/bot<your-bot-token>/setWebhook" \
-    -d "url=https://example.com/converse/support/telegram" \
-    -d "secret_token=<your-webhook-secret>" \
-    -d "allowed_updates=[\"message\",\"edited_message\",\"channel_post\",\"edited_channel_post\",\"callback_query\",\"message_reaction\"]"
+php artisan converse:webhook-register support telegram
 ```
+
+The command registers the webhook URL of the environment it runs in, based on that environment's `APP_URL`. Therefore, you should run the command in every environment your bot runs on. For example, if your application is deployed on Laravel Cloud, run the command from your environment's **Commands** tab. Since Telegram allows only one webhook URL per bot, each environment should use its own bot token.
+
+If you later regenerate the webhook secret, run the `converse:webhook-register` command again so that Telegram sends the new secret.
 
 By default, Telegram's privacy mode limits a bot to the group messages meant for it, such as commands and replies to the bot's messages. To receive every group message, send `/setprivacy` to BotFather, choose "Disable", and then remove the bot from each group and add it back. In addition, Telegram sends reaction events only to bots that are group administrators.
 
@@ -766,7 +767,7 @@ public function boot(): void
 }
 ```
 
-On the `web` connection, the browser displays and answers approval requests instead, as described in the [web chat documentation](#approving-tools-in-the-browser).
+On the `web` connection, the browser displays and answers approval requests instead, and Converse dispatches the `WebApprovalRequested` and `WebApprovalResolved` events, as described in the [web chat documentation](#approving-tools-in-the-browser).
 
 <a name="scheduled-turns"></a>
 ### Scheduled Turns
@@ -1932,7 +1933,27 @@ function onThreadChanged() {
 </template>
 ```
 
-Such an event needs no payload, since the `sync` function reads the changes from the thread's stream. To broadcast the event on a channel per thread, you may use the chat's `threadId` value, which contains the ID of the thread the chat is displaying.
+Converse dispatches the `WebTurnAccepted` and `WebTurnFinished` events as each turn starts and finishes. Both events provide the turn's `thread` and the thread's `owner`, so you may broadcast them on the owner's private channel. The broadcast needs no payload, since the `sync` function reads the changes from the thread's stream:
+
+```php
+use App\Models\User;
+use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Event;
+use Laravel\Converse\Events\WebTurnAccepted;
+use Laravel\Converse\Events\WebTurnFinished;
+
+Event::listen(function (WebTurnAccepted|WebTurnFinished $event) {
+    $owner = $event->owner();
+
+    if ($owner instanceof User) {
+        Broadcast::private("App.Models.User.{$owner->id}")->as('ChatUpdated')->send();
+    }
+});
+```
+
+Your page may then invoke the `onThreadChanged` function above from an Echo listener for the `.ChatUpdated` event. Since the `owner` method returns `null` for a guest's thread, this example reaches only signed-in users.
+
+The `WebTurnAccepted` event's `isFirstTurn` method returns `true` for the first turn on a thread, so you may also refresh a list of the user's conversations.
 
 <a name="sending-files-from-the-browser"></a>
 ### Sending Files From the Browser
@@ -2110,6 +2131,8 @@ await respond({
     "call-2": { action: "reject" },
 });
 ```
+
+Converse dispatches the `WebApprovalRequested` event when a turn pauses for approval, and the `WebApprovalResolved` event when the browser sends its decisions. Both events provide the `thread` and the pending `approvals`. In addition, the `WebApprovalResolved` event's `decisionFor` method returns the decision on a given approval.
 
 <a name="handling-errors"></a>
 ### Handling Errors
@@ -2394,6 +2417,7 @@ For each feature the platform supports, a driver implements the matching interfa
 <div class="content-list" markdown="1">
 
 - `SupportsCreateInlineResponses`: The platform expects an immediate answer to some webhooks, such as a verification challenge. The driver's `createInlineResponse` method may return the response to send.
+- `RegistersWebhooks`: The platform accepts its webhook URL through an API call. The driver's `registerWebhook` method receives the URL, so the `converse:webhook-register` Artisan command can register it.
 - `SuppliesAgentHistory`: Agents receive their history from elsewhere, such as their remembered conversation, so Converse will not provide them with the `ListMessages` tool.
 
 </div>
