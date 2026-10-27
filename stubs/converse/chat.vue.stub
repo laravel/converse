@@ -17,6 +17,17 @@ function pickedFiles(event: Event): File[] {
 
     return files;
 }
+
+function pastedFiles(event: ClipboardEvent): File[] {
+    const files = Array.from(event.clipboardData?.files ?? []);
+
+    // A copied file also carries its name as text.
+    if (files.length > 0) {
+        event.preventDefault();
+    }
+
+    return files;
+}
 </script>
 
 <template>
@@ -314,9 +325,7 @@ function pickedFiles(event: Event): File[] {
                                 v-model="composer.draft"
                                 class="flex-1 bg-transparent py-2 pr-3 text-sm outline-none"
                                 placeholder="Message"
-                                @paste="
-                                    composer.addFiles($event.clipboardData?.files ?? [])
-                                "
+                                @paste="composer.addFiles(pastedFiles($event))"
                             />
                         </div>
 

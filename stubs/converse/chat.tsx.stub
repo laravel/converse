@@ -381,11 +381,16 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                                 event.target.value,
                                             )
                                         }
-                                        onPaste={(event) =>
-                                            composer.addFiles(
-                                                event.clipboardData.files,
-                                            )
-                                        }
+                                        onPaste={(event) => {
+                                            const { files } =
+                                                event.clipboardData;
+
+                                            // A copied file also carries its name as text.
+                                            if (files.length > 0) {
+                                                event.preventDefault();
+                                                composer.addFiles(files);
+                                            }
+                                        }}
                                         className="flex-1 bg-transparent py-2 pr-3 text-sm outline-none"
                                         placeholder="Message"
                                     />
