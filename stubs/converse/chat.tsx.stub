@@ -5,8 +5,11 @@ import {
     renderStreamingMarkdown,
     type ChatPayload,
 } from '@laravel/converse-react';
+import { useRef } from 'react';
 
 export default function ChatPage({ chat }: { chat: ChatPayload }) {
+    const messageInput = useRef<HTMLInputElement>(null);
+
     return (
         <Chat chat={chat}>
             {({
@@ -383,11 +386,13 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                                     event.target.files ?? [],
                                                 );
                                                 event.target.value = '';
+                                                messageInput.current?.focus();
                                             }}
                                         />
                                     </label>
 
                                     <input
+                                        ref={messageInput}
                                         value={composer.draft}
                                         onChange={(event) =>
                                             composer.setDraft(

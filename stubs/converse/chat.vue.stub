@@ -6,8 +6,11 @@ import {
     renderStreamingMarkdown,
     type ChatPayload,
 } from '@laravel/converse-vue';
+import { useTemplateRef } from 'vue';
 
 defineProps<{ chat: ChatPayload }>();
+
+const messageInput = useTemplateRef<HTMLInputElement>('message-input');
 
 function pickedFiles(event: Event): File[] {
     const input = event.target as HTMLInputElement;
@@ -330,11 +333,15 @@ function pastedFiles(event: ClipboardEvent): File[] {
                                     multiple
                                     :accept="composer.accept"
                                     class="sr-only"
-                                    @change="composer.addFiles(pickedFiles($event))"
+                                    @change="
+                                        composer.addFiles(pickedFiles($event));
+                                        messageInput?.focus()
+                                    "
                                 />
                             </label>
 
                             <input
+                                ref="message-input"
                                 v-model="composer.draft"
                                 class="flex-1 bg-transparent py-2 pr-3 text-sm outline-none"
                                 placeholder="Message"
