@@ -2174,9 +2174,17 @@ Since handler bots do not pause for approval, the `can.approve` value is `false`
 
 The chat's `pendingApprovals` value contains the approvals of the newest message that is awaiting approval, so you may also render them outside of the transcript, such as above the form.
 
-A turn may pause on several tool calls at once. The `approve` and `reject` functions then hold each answer until every tool call has one, and send all of them together. Until then, the chat's `decisions` value contains the answers given so far, keyed by approval ID, so you may mark those approvals as answered.
+A turn may pause on several tool calls at once. In that case, the `approve` and `reject` functions hold each decision until every tool call has one, then send all of the decisions in a single request. Until then, the chat's `decisions` value contains the decisions made so far, keyed by approval ID, so you may show which approvals the user has answered:
 
-You may also answer every tool call in one request using the chat's `respond` function:
+```tsx tab=React
+{decisions[approval.id] && <p>Waiting for the other approvals...</p>}
+```
+
+```vue tab=Vue
+<p v-if="decisions[approval.id]">Waiting for the other approvals...</p>
+```
+
+You may also send every decision at once using the chat's `respond` function, which accepts the decisions keyed by approval ID:
 
 ```ts
 await respond({
