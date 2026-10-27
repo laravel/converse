@@ -42,7 +42,7 @@ defineProps<{ chat: ChatPayload }>();
 
 <template>
     <Chat :chat v-slot="{ messages, composer, isAwaitingContent }">
-        <div v-for="message in messages" :key="message.id">
+        <div v-for="message in messages" :key="message.key">
             <p v-if="isAwaitingContent(message)">Thinking...</p>
             <div v-else v-html="renderStreamingMarkdown(message.content)" />
         </div>

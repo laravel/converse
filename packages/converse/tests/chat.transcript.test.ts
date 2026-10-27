@@ -524,3 +524,101 @@ describe('a history getter that answers nothing', () => {
     expect(chat.messages.map((message) => message.id)).toEqual(['stored-1'])
   })
 })
+
+describe('message keys', () => {
+  function storesTurn(held = deferred()) {
+    const { connection, next } = transport()
+
+    next(async (emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TEXT_MESSAGE_START', messageId: 'm-1', role: 'assistant' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'm-1', delta: 'Live answer.' })
+      emit({ type: 'TEXT_MESSAGE_END', messageId: 'm-1' })
+
+      await held.promise
+
+      emit({
+        type: 'RUN_FINISHED',
+        threadId: 'conv-1',
+        runId: 'run-1',
+        messageId: 'stored-answer',
+        userMessageId: 'stored-prompt',
+      })
+    })
+
+    const source = sourceRef({ threadId: 'conv-1', messages: [] })
+
+    return { chat: chatWith(source, { connection }), source, held }
+  }
+
+  it('keys a stored message by its id', () => {
+    const chat = chatWith(sourceRef({ messages: [payloadMessage({ id: 'newest' })] }))
+
+    expect(chat.messages[0].key).toBe('newest')
+  })
+
+  it('keeps the keys a live turn rendered with once the run stores it', async () => {
+    const { chat, held } = storesTurn()
+
+    const sent = chat.send('Live prompt')
+
+    await settle()
+
+    const keys = chat.messages.map((message) => message.key)
+
+    held.resolve()
+    await sent
+
+    expect(chat.messages.map((message) => message.id)).toEqual(['stored-prompt', 'stored-answer'])
+    expect(chat.messages.map((message) => message.key)).toEqual(keys)
+    expect(keys).not.toContain('stored-prompt')
+  })
+
+  it('keeps the keys of a live turn once the payload carries its stored rows', async () => {
+    const { chat, source, held } = storesTurn()
+
+    held.resolve()
+    await chat.send('Live prompt')
+
+    const keys = chat.messages.map((message) => message.key)
+
+    source.current = {
+      ...source.current,
+      messages: [
+        payloadMessage({ id: 'stored-prompt', role: 'user', content: 'Live prompt' }),
+        payloadMessage({ id: 'stored-answer', content: 'Live answer.' }),
+      ],
+    }
+
+    expect(transcriptOf(chat.messages)).toEqual([
+      ['user', 'Live prompt'],
+      ['assistant', 'Live answer.'],
+    ])
+    expect(chat.messages.map((message) => message.key)).toEqual(keys)
+  })
+
+  it('keeps the key of a paused message the approval resumes', async () => {
+    const { connection, next } = transport()
+
+    next(resumes({ messageId: 'stored-1' }))
+
+    const source = sourceRef({
+      threadId: 'conv-1',
+      messages: [{ ...pausedPayloadMessage(), content: '' }],
+      interrupts: [saveNoteInterrupt],
+    })
+    const chat = chatWith(source, { connection })
+
+    await chat.approve('call-1')
+
+    expect(chat.messages.map((message) => message.key)).toEqual(['stored-1'])
+
+    source.current = {
+      ...source.current,
+      messages: [payloadMessage({ id: 'stored-1', content: 'Saved!' })],
+      interrupts: [],
+    }
+
+    expect(chat.messages.map((message) => message.key)).toEqual(['stored-1'])
+  })
+})

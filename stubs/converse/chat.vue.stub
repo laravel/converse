@@ -83,7 +83,7 @@ defineProps<{ chat: ChatPayload }>();
 
                             <article
                                 v-for="message in messages"
-                                :key="message.id"
+                                :key="message.key"
                                 class="flex"
                                 :class="
                                     message.role === 'user' ? 'justify-end' : ''

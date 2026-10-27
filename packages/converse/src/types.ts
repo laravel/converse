@@ -256,6 +256,8 @@ export type ChatStatus = 'ready' | 'submitted' | 'streaming' | 'resuming' | 'err
 
 export type ChatMessage = {
   id: string
+  // Fixed when the message is first rendered, while `id` turns into the stored row's once the run persists it.
+  key: string
   role: 'user' | 'assistant'
   content: string
   reasoning: string

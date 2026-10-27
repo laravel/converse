@@ -1554,7 +1554,7 @@ export class ChatEngine implements ChatStore {
    */
   protected adoptStoredIds(messageId: string | undefined, userMessageId: string | undefined, render: RunRender): void {
     if (typeof messageId === 'string') {
-      render.answer.message.id = messageId
+      this.transcript.adoptStoredId(render.answer.message, messageId)
       this.transcript.continueStored(render.answer.message)
     }
 
@@ -1565,7 +1565,7 @@ export class ChatEngine implements ChatStore {
     const prompt = render.turn.messages.find((message) => message.role === 'user')
 
     if (prompt !== undefined) {
-      prompt.id = userMessageId
+      this.transcript.adoptStoredId(prompt, userMessageId)
     }
   }
 
