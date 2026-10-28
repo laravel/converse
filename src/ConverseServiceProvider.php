@@ -108,11 +108,16 @@ class ConverseServiceProvider extends ServiceProvider
         }
 
         if (RateLimiter::limiter('converse-send') === null) {
-            RateLimiter::for('converse-send', fn (WebChatRequest $request): Limit => Limit::perMinute(10)->by(implode('|', [
-                $request->driver()->owner($request, $request->participant(), $request->bot()),
-                $request->bot()->name(),
-                $request->connectionName(),
-            ])));
+            RateLimiter::for('converse-send', function (WebChatRequest $request): array {
+                $scope = $request->bot()->name().'|'.$request->connectionName();
+                $limits = [Limit::perMinute(10)->by($request->driver()->owner($request, $request->participant(), $request->bot()).'|'.$scope)];
+
+                if ($request->participant() === null) {
+                    $limits[] = Limit::perMinute(30)->by('ip:'.$request->ip().'|'.$scope);
+                }
+
+                return $limits;
+            });
         }
     }
 

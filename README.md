@@ -1830,7 +1830,7 @@ Your limiter receives every request for a thread's stream, so you should return 
 <a name="limiting-turns"></a>
 #### Limiting Turns
 
-Each turn may prompt your AI provider, so Converse limits each user to starting 10 turns per minute with each bot, across all of their threads. Messages that Converse refuses, such as a duplicate or a message sent while the thread is busy, do not count toward this limit. You may change this limit by defining the `converse-send` [rate limiter](/docs/{{version}}/routing#rate-limiting) within the `boot` method of your application's `AppServiceProvider`:
+Each turn may prompt your AI provider, so Converse limits each user to starting 10 turns per minute with each bot, across all of their threads. Since a [guest](#allowing-guests) may start a new session to get a fresh limit, Converse also limits all guests on one IP address to 30 turns per minute with each bot. Messages that Converse refuses, such as a duplicate or a message sent while the thread is busy, do not count toward this limit. You may change this limit by defining the `converse-send` [rate limiter](/docs/{{version}}/routing#rate-limiting) within the `boot` method of your application's `AppServiceProvider`:
 
 ```php
 use Illuminate\Cache\RateLimiting\Limit;
@@ -1843,6 +1843,19 @@ RateLimiter::for('converse-send', function (Request $request) {
 ```
 
 Like the default, this limiter keys each limit by the user and the bot, so each bot keeps its own limit. For a `web` connection with its own [`guard`](#identifying-web-users), you should read the user from that guard, such as `$request->user('admin')`. You may remove the limit by returning `Limit::none()` from your limiter. Since Converse counts a turn before the turn has a response, it does not support limits that use the `after` method.
+
+Your limiter may also return several limits. For example, a daily limit bounds how much one user may spend on your AI provider, while the per-minute limit still stops bursts:
+
+```php
+RateLimiter::for('converse-send', function (Request $request) {
+    $key = ($request->user()?->id ?: $request->ip()).'|'.$request->route('bot');
+
+    return [
+        Limit::perMinute(10)->by($key),
+        Limit::perDay(200)->by($key),
+    ];
+});
+```
 
 Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. The chat queues that message again, along with any the user sends in the meantime, and sends them once those seconds have passed. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, so you may show the user how long is left.
 

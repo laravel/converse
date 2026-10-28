@@ -76,6 +76,33 @@ it('counts each user and bot on its own', function (): void {
     postWebTurn('another user', 'helper', 'm-user', 'thread-user')->assertAccepted();
 });
 
+it('limits guests by their IP as well, since a guest may start a new session', function (): void {
+    config()->set('converse.connections.web.guests', true);
+    auth()->forgetUser();
+
+    foreach (range(1, 30) as $turn) {
+        session()->forget('converse.session');
+
+        postWebTurn("guest {$turn}", 'helper', "guest-{$turn}", "guest-thread-{$turn}")->assertAccepted();
+    }
+
+    session()->forget('converse.session');
+
+    postWebTurn('one more', 'helper', 'guest-31', 'guest-thread-31')
+        ->assertTooManyRequests()
+        ->assertJsonPath('code', 'rate_limited');
+});
+
+it('does not limit signed-in users by the IP they share', function (): void {
+    foreach (range(7, 10) as $user) {
+        $this->actingAs(new GenericUser(['id' => $user]));
+
+        foreach (range(1, 10) as $turn) {
+            postWebTurn("message {$turn}", 'helper', "user-{$user}-{$turn}", "user-{$user}-thread-{$turn}")->assertAccepted();
+        }
+    }
+});
+
 it('does not count a message the server refuses', function (): void {
     postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
 
