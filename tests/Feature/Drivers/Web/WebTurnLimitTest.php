@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Testing\TestResponse;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\RunStore;
@@ -332,7 +333,7 @@ it('refuses a limit that only counts once the turn has a response', function ():
 
     $this->withoutExceptionHandling();
 
-    expect(fn () => postWebTurn('hello', 'helper'))->toThrow(ConverseException::class, 'may not use [after]');
+    expect(fn (): TestResponse => postWebTurn('hello', 'helper'))->toThrow(ConverseException::class, 'may not use [after]');
 });
 
 it('frees the slot of a run that finished before it would have expired', function (): void {
