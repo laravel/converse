@@ -39,6 +39,7 @@ use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
+use Laravel\Converse\Http\Middleware\VerifyCallbackSignature;
 use Laravel\Converse\Http\Requests\Web\WebChatStreamRequest;
 use Laravel\Converse\Routing\CallbackRegistry;
 use Laravel\Converse\Runs\RunWriters;
@@ -69,7 +70,7 @@ class ConverseServiceProvider extends ServiceProvider
         $this->app->singleton(RunWriters::class);
         $this->app->singleton(TerminalOutput::class, fn (): TerminalOutput => new TerminalOutput(new ConsoleOutput));
 
-        $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class])
+        $this->app->when([ThreadCoordinator::class, CallbackRegistry::class, DestinationResolver::class, GetUserAction::class, VerifyCallbackSignature::class])
             ->needs(Repository::class)
             ->give(fn (Application $app): Repository => $app->make('cache')->store(config('converse.cache.store')));
     }
@@ -77,6 +78,7 @@ class ConverseServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->registerRateLimiters();
+        $this->registerMiddleware();
         $this->registerRoutes();
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'converse');
         $this->registerBots();
@@ -127,6 +129,11 @@ class ConverseServiceProvider extends ServiceProvider
             && $this->app->make(BotRegistrar::class)->has((string) $request->route('bot'))
             && $request->bot()->hasConnection($request->connectionName())
             && $request->options()->transport() === WebTransport::Stream;
+    }
+
+    protected function registerMiddleware(): void
+    {
+        Route::aliasMiddleware('converse.signed', VerifyCallbackSignature::class);
     }
 
     protected function registerRoutes(): void

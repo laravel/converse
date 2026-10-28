@@ -103,6 +103,17 @@ export function isAwaitingContent(message: ChatMessage): boolean {
 }
 
 /**
+ * A turn that is waiting on its next part, before its first part arrives or after a tool call returned.
+ */
+export function isAwaitingNextPart(message: ChatMessage): boolean {
+  const last = message.parts.at(-1)
+
+  return (
+    message.status === 'streaming' && (last === undefined || (last.type === 'dynamic-tool' && last.state !== 'running'))
+  )
+}
+
+/**
  * Create the message for a turn this browser is sending.
  */
 export function createUserMessage(id: string, content: string, files: ChatFilePart[] = []): ChatMessage {

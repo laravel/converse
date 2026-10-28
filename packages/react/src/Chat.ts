@@ -1,4 +1,4 @@
-import { isAwaitingContent } from '@laravel/converse'
+import { isAwaitingContent, isAwaitingNextPart } from '@laravel/converse'
 import { type ReactNode, useImperativeHandle, useMemo } from 'react'
 import { useChat } from './hooks/use-chat'
 import { useChatComposer } from './hooks/use-chat-composer'
@@ -96,6 +96,7 @@ export function Chat({
     clearError: thread.clearError,
     composer: composerBindings,
     isAwaitingContent,
+    isAwaitingNextPart,
   }
 
   useImperativeHandle(ref, () => renderProps)

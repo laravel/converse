@@ -121,7 +121,7 @@ Each message's `content` property holds the answer as one string. The `parts` pr
 </template>
 ```
 
-A part is added when its content arrives, so a message that is still thinking has none at all. The [Laravel Converse documentation](https://github.com/laravel/converse#rendering-the-chat) covers the `isAwaitingContent` and `renderStreamingMarkdown` helpers. The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
+A part is added when its content arrives, so a message that is still thinking has none at all. The [Laravel Converse documentation](https://github.com/laravel/converse#rendering-the-chat) covers the `isAwaitingContent`, `isAwaitingNextPart`, and `renderStreamingMarkdown` helpers. The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
 
 Each message also carries its `status`, the `error` of a turn that failed, the `provider` and `model` that answered, its token `usage`, and `createdAt`. Besides the parts above, a part may be a `file` or a `data-*` extension part. A provider's own tools, such as web search, arrive as `data-provider-tool` parts, so you may show the search next to the answer it informed.
 

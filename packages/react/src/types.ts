@@ -87,6 +87,10 @@ export type ChatRenderProps = Omit<UseChatReturn, 'store'> & {
    * Determine if a message is waiting on its first content.
    */
   isAwaitingContent: (message: ChatMessage) => boolean
+  /**
+   * Determine if a message is waiting on its next part.
+   */
+  isAwaitingNextPart: (message: ChatMessage) => boolean
 }
 
 /**

@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Uri;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Exceptions\InvalidActionCallbackException;
+use Laravel\Converse\Support\CallbackSigner;
 
 class DeliverActionCallback implements ShouldQueue
 {
@@ -66,7 +67,7 @@ class DeliverActionCallback implements ShouldQueue
     public function handle(): void
     {
         try {
-            $secret = static::signingSecret();
+            static::signingSecret();
         } catch (InvalidActionCallbackException $invalidActionCallbackException) {
             $this->fail($invalidActionCallbackException);
 
@@ -87,14 +88,14 @@ class DeliverActionCallback implements ShouldQueue
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
         $timestamp = (string) time();
         $nonce = Str::random(32);
-        $signature = hash_hmac('sha256', $timestamp.'.'.$nonce.'.'.$body, $secret);
+        $signature = app(CallbackSigner::class)->sign($timestamp, $nonce, $body);
 
         Http::withBody($body, 'application/json')
             ->withHeaders([
                 'Converse-Delivery' => $this->deliveryId,
                 'Converse-Timestamp' => $timestamp,
                 'Converse-Nonce' => $nonce,
-                'Converse-Signature' => 'v1='.$signature,
+                'Converse-Signature' => $signature,
             ])
             ->withoutRedirecting()
             ->withOptions(['curl' => [CURLOPT_RESOLVE => [$resolution]]])

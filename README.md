@@ -1403,7 +1403,23 @@ Each request contains a JSON body with the `type`, `actionId`, `value`, `user`, 
 
 Converse stores each callback button in your cache for 30 days. After the first click on a `once` button, or after the button expires, a click will reach your bot as an ordinary `Action` event. Therefore, your `handleAction` method should ignore the actions it does not recognize.
 
-Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. Without this secret, sending a card with a callback button will throw an `InvalidActionCallbackException`. The receiving application should store the same secret, such as in a `services.converse.signing_secret` configuration value, and verify each request's `Converse-Signature` header. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods:
+Converse signs each request using the `CONVERSE_CALLBACKS_SIGNING_SECRET` environment variable, which must be set to a dedicated random value. Without this secret, sending a card with a callback button will throw an `InvalidActionCallbackException`. If the receiving application also uses Converse, you may verify each request by attaching the `converse.signed` middleware to the route. The middleware responds with a `403` status code when the signature is invalid, the request timestamp is more than five minutes from the current time, or the request repeats a nonce it has already accepted. You should define the route in your `routes/api.php` file, or exempt it from CSRF verification, because Converse does not send a CSRF token:
+
+```php
+use Illuminate\Support\Facades\Route;
+
+Route::post('/webhooks/refunds', function () {
+    // ...
+})->middleware('converse.signed');
+```
+
+You may change the number of seconds a request remains valid by passing it as a middleware parameter:
+
+```php
+->middleware('converse.signed:60');
+```
+
+If the receiving application does not use Converse, store the same secret, such as in a `services.converse.signing_secret` configuration value, and verify each request's `Converse-Signature` header yourself. The header contains `v1=` followed by an HMAC SHA-256 signature of the `Converse-Timestamp` header, the `Converse-Nonce` header, and the raw request body, joined by periods. You should also reject requests whose `Converse-Timestamp` header is too old:
 
 ```php
 use Illuminate\Http\Request;
@@ -1415,6 +1431,7 @@ Route::post('/webhooks/refunds', function (Request $request) {
     $signature = 'v1='.hash_hmac('sha256', $payload, config('services.converse.signing_secret'));
 
     abort_unless(hash_equals($signature, (string) $request->header('Converse-Signature')), 403);
+    abort_unless(abs(time() - (int) $request->header('Converse-Timestamp')) <= 300, 403);
 
     // ...
 });
@@ -1628,6 +1645,8 @@ defineProps<{ chat: ChatPayload }>();
 </template>
 ```
 
+Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived. Unlike `isAwaitingContent`, the `isAwaitingNextPart` function also returns `true` after each of the message's tool calls returns, so you may display the "Thinking..." indicator below the parts until the answer continues.
+
 To scroll each new prompt into view as the answer arrives, see the [scrolling the transcript](#scrolling-the-transcript) documentation.
 
 The chat's `status` value contains the chat's current state, which may be `ready`, `submitted`, `streaming`, `resuming`, or `error`. For example, you may display a loading indicator while the status is `submitted` or `streaming`:
@@ -1653,8 +1672,6 @@ The chat's `status` value contains the chat's current state, which may be `ready
 ```
 
 Since the messages a user sends during a turn are [queued](#sending-messages-from-the-browser) by default, you do not need to disable the form while the bot is answering.
-
-Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
 
 A message's `id` property changes to the stored message's ID once the turn finishes, while its `key` property stays the same. So, you should key each rendered message by its `key` property, which keeps the message from mounting again when the turn finishes.
 
