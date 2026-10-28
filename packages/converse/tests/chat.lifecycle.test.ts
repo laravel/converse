@@ -141,6 +141,56 @@ describe('callbacks', () => {
       expect.objectContaining({ toolCallId: 'call-1', state: 'complete', output: 'Saved notes.txt.' }),
     ])
   })
+
+  it('reports a paused tool call the user rejects as denied', async () => {
+    const { connection, next } = transport()
+    const results: ChatToolPart[] = []
+
+    next(pauses)
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-2' })
+      emit({
+        type: 'TOOL_CALL_RESULT',
+        messageId: 'tool-1',
+        toolCallId: 'call-1',
+        content: 'The user rejected this tool call.',
+        metadata: { error: 'The user rejected this tool call.', denied: true },
+      })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-2' })
+    })
+
+    const chat = chatWith(sourceRef(), { connection, onToolResult: (part) => results.push(part) })
+
+    await chat.send('Save a note')
+    await chat.reject('call-1')
+
+    expect(results).toEqual([expect.objectContaining({ toolCallId: 'call-1', state: 'denied' })])
+  })
+
+  it('reports a tool call after the rendered state carries its result', async () => {
+    const { connection, next } = transport()
+    const rendered: string[] = []
+
+    next((emit) => {
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-1' })
+      emit({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'AddTodo' })
+      emit({ type: 'TOOL_CALL_END', toolCallId: 'call-1' })
+      emit({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Added.' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    })
+
+    const chat = chatWith(sourceRef(), {
+      connection,
+      onToolResult: () =>
+        rendered.push(...chat.messages.flatMap((message) => message.toolCalls.map((call) => call.state))),
+    })
+
+    chat.store.subscribe(() => chat.store.getState())
+
+    await chat.send('Add milk')
+
+    expect(rendered).toEqual(['complete'])
+  })
 })
 
 describe('the snapshot', () => {

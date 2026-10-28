@@ -50,6 +50,7 @@
     - [Sending Messages From the Browser](#sending-messages-from-the-browser)
     - [Sending Files From the Browser](#sending-files-from-the-browser)
     - [Approving Tools in the Browser](#approving-tools-in-the-browser)
+    - [Reacting to the Chat](#reacting-to-the-chat)
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
     - [Allowing Guests](#allowing-guests)
@@ -2198,7 +2199,7 @@ The `Chat` component's `onToolResult` callback receives a tool call's part as so
 <Chat :chat :on-tool-result="() => router.reload({ only: ['todos'] })">
 ```
 
-The part contains the tool call's `toolName`, `input`, and `output`, and its `state` is `complete`, `error`, or `denied`. For a tool call that paused for [approval](#approving-tools-in-the-browser), the callback runs after the user answers the approval.
+The part contains the tool call's `toolName`, `input`, `output`, and `errorText`, and its `state` is `complete`, `error`, or `denied`. For a tool call that paused for [approval](#approving-tools-in-the-browser), the callback runs after the user answers the approval.
 
 The `onFinish` callback receives the bot's message after each turn. A turn that pauses for approval also ends, so the message's `status` may be `awaiting_approval`:
 
@@ -2210,7 +2211,7 @@ The `onFinish` callback receives the bot's message after each turn. A turn that 
 <Chat :chat :on-finish="(message) => console.log(message.content)">
 ```
 
-Both callbacks also run for the turns the user sends from another tab or device, once the chat reads them, such as after you invoke its [`sync` function](#sending-messages-from-the-browser).
+Both callbacks also run for the turns the user sends from another tab or device, once the chat reads them, such as after you invoke its [`sync` function](#sending-messages-from-the-browser). However, a chat that returns after the thread's events were [pruned](#pruning-threads) catches up from the thread's transcript instead, without running either callback.
 
 Finally, the `onEvent` callback receives each AG-UI event of the bot's answer as it arrives, so you may react to anything the other callbacks do not cover.
 

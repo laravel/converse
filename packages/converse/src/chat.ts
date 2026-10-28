@@ -1287,10 +1287,6 @@ export class ChatEngine implements ChatStore {
 
     this.config.onEvent?.(event)
 
-    if (event.type === 'TOOL_CALL_RESULT') {
-      this.reportToolResult(event.toolCallId)
-    }
-
     if (isTokenDelta(event)) {
       this.notifyStreamed()
 
@@ -1298,6 +1294,10 @@ export class ChatEngine implements ChatStore {
     }
 
     this.notify()
+
+    if (event.type === 'TOOL_CALL_RESULT') {
+      this.reportToolResult(event.toolCallId)
+    }
   }
 
   /**
