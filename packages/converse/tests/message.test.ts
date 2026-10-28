@@ -14,13 +14,15 @@ import {
   applySnapshotApprovals,
   createUserMessage,
   isAwaitingContent,
+  foldToolCalls,
   isAwaitingNextPart,
+  toolTitle,
   messagesFromSnapshot,
   patchToolCalls,
   StreamedMessage,
   transcriptFrom,
 } from '../src/message'
-import type { AgUiEvent } from '../src/types'
+import type { AgUiEvent, ChatToolCallState, ChatToolPart } from '../src/types'
 
 function accumulate(...events: AgUiEvent[]): StreamedMessage {
   return events.reduce((accumulator, event) => accumulator.apply(event), new StreamedMessage('assistant-1'))
@@ -37,6 +39,14 @@ function announcing(...toolCallIds: string[]) {
 
 function base(type: string, extra: Record<string, unknown> = {}) {
   return { type, ...extra } as AgUiEvent
+}
+
+function providerTool(itemId: string, type: string, status: string, data: Record<string, unknown> = {}) {
+  return base('CUSTOM', { name: 'provider-tool', value: { provider: 'openai', itemId, type, data, status } })
+}
+
+function toolPart(toolCallId: string, toolName: string, state: ChatToolCallState): ChatToolPart {
+  return { type: 'dynamic-tool', toolName, toolCallId, state, input: {}, output: null, errorText: null }
 }
 
 function textDelta(messageId: string, delta: string) {
@@ -202,8 +212,8 @@ describe('text', () => {
     )
 
     expect(message.citations).toEqual([
-      { title: 'Releasebot', url: 'https://releasebot.io' },
-      { title: 'Versionlog', url: 'https://versionlog.com' },
+      { title: 'Releasebot', url: 'https://releasebot.io', host: 'releasebot.io' },
+      { title: 'Versionlog', url: 'https://versionlog.com', host: 'versionlog.com' },
     ])
 
     // Every mention survives in `parts`, where position is the point.
@@ -559,13 +569,16 @@ describe('citations', () => {
       }),
     )
 
-    expect(message.citations).toEqual([{ title: 'Laravel MCP', url: 'https://laravel.com/docs/mcp' }])
+    expect(message.citations).toEqual([
+      { title: 'Laravel MCP', url: 'https://laravel.com/docs/mcp', host: 'laravel.com' },
+    ])
   })
 
   it('cites a source the server sent without a URL or a title as an empty one', () => {
     const { message } = accumulate(base('CUSTOM', { name: 'citation', value: {} }))
 
     expect(message.parts).toEqual([{ type: 'source-url', sourceId: '', url: '', title: null }])
+    expect(message.citations).toEqual([{ title: null, url: '', host: '' }])
   })
 })
 
@@ -1213,9 +1226,135 @@ describe('a turn awaiting its next part', () => {
     expect(isAwaitingNextPart(returned.message)).toBe(true)
   })
 
+  it('awaits the next part once a tool the provider runs finished, but not while it runs', () => {
+    const searching = providerTool('ws_1', 'web_search_call', 'searching')
+    const searched = providerTool('ws_1', 'web_search_call', 'completed')
+
+    expect(isAwaitingNextPart(accumulate(started, searching).message)).toBe(false)
+    expect(isAwaitingNextPart(accumulate(started, searching, searched).message)).toBe(true)
+  })
+
   it('awaits nothing on a turn that ended', () => {
     expect(isAwaitingNextPart(accumulate(base('RUN_ERROR', { message: 'Upstream is down.' })).message)).toBe(false)
     expect(isAwaitingNextPart(createUserMessage('u1', 'Hello.'))).toBe(false)
+  })
+})
+
+describe('a tool the provider runs itself', () => {
+  it('folds every step of a call into one part, named by the step', () => {
+    const query = { status: 'completed', action: { type: 'search', query: 'laravel 13' } }
+    const { message } = accumulate(
+      textDelta('m1', 'Let me look that up.'),
+      providerTool('ws_1', 'web_search_call', 'in_progress'),
+      providerTool('ws_1', 'web_search_call', 'searching'),
+      providerTool('ws_1', 'web_search_call', 'completed', query),
+      providerTool('ws_2', 'web_search_call', 'in_progress'),
+    )
+
+    expect(message.parts).toEqual([
+      { type: 'text', text: 'Let me look that up.' },
+      { type: 'provider-tool', id: 'ws_1', provider: 'openai', toolName: 'web_search', state: 'complete', data: query },
+      { type: 'provider-tool', id: 'ws_2', provider: 'openai', toolName: 'web_search', state: 'running', data: {} },
+    ])
+  })
+
+  it('names a call by the tool Anthropic used, and finishes it only once the result arrives', () => {
+    const use = { name: 'web_fetch', input: { url: 'https://laravel.com' } }
+    const started = accumulate(providerTool('srvtoolu_1', 'server_tool_use', 'started', use))
+    const sent = started.apply(providerTool('srvtoolu_1', 'server_tool_use', 'completed', use))
+
+    expect(sent.message.parts[0]).toMatchObject({ toolName: 'web_fetch', state: 'running' })
+
+    const fetched = sent.apply(
+      providerTool('srvtoolu_1', 'web_fetch_tool_result', 'result_received', { content: { type: 'web_fetch_result' } }),
+    )
+
+    expect(fetched.message.parts).toHaveLength(1)
+    expect(fetched.message.parts[0]).toMatchObject({ toolName: 'web_fetch', state: 'complete' })
+  })
+
+  it('fails a call the run stopped or failed before the provider finished it', () => {
+    const searching = providerTool('ws_1', 'web_search_call', 'searching')
+    const cancelled = accumulate(searching, base('RUN_CANCELLED', { threadId: 't1', runId: 'r1' }))
+    const failed = accumulate(searching, base('RUN_ERROR', { message: 'Upstream is down.' }))
+
+    expect(cancelled.message.parts[0]).toMatchObject({ state: 'error' })
+    expect(failed.message.parts[0]).toMatchObject({ state: 'error' })
+  })
+
+  it('fails a stored call the provider never finished', () => {
+    const [message] = messagesFromSnapshot([
+      {
+        id: 'assistant-1',
+        role: 'assistant',
+        content: '',
+        parts: [
+          {
+            type: 'custom',
+            name: 'provider-tool',
+            value: { provider: 'openai', itemId: 'ws_1', type: 'web_search_call', data: {}, status: 'searching' },
+          },
+        ],
+      },
+    ])
+
+    expect(message.parts).toEqual([
+      { type: 'provider-tool', id: 'ws_1', provider: 'openai', toolName: 'web_search', state: 'error', data: {} },
+    ])
+  })
+
+  it('fails a call the provider reports as failed', () => {
+    const openai = accumulate(providerTool('ws_1', 'web_search_call', 'completed', { status: 'failed' }))
+    const anthropic = accumulate(
+      providerTool('srvtoolu_1', 'web_search_tool_result', 'result_received', {
+        content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' },
+      }),
+    )
+
+    expect(openai.message.parts[0]).toMatchObject({ state: 'error' })
+    expect(anthropic.message.parts[0]).toMatchObject({ state: 'error' })
+  })
+})
+
+describe('a tool title', () => {
+  it.each([
+    ['SendEmail', 'Send Email'],
+    ['reschedule_todos', 'Reschedule Todos'],
+    ['web_search', 'Web Search'],
+    ['delete-file', 'Delete File'],
+    ['getURLForUser', 'Get URL For User'],
+    ['HTTPRequest', 'HTTP Request'],
+    ['Search', 'Search'],
+  ])('reads %s as %s', (name, title) => {
+    expect(toolTitle(name)).toBe(title)
+  })
+})
+
+describe('folding repeated tool calls', () => {
+  it('folds the consecutive calls of a tool into one group, showing the call still running', () => {
+    const first = toolPart('call-1', 'SaveNote', 'complete')
+    const second = toolPart('call-2', 'SaveNote', 'running')
+    const third = toolPart('call-3', 'SaveNote', 'complete')
+    const search = accumulate(
+      providerTool('ws_1', 'web_search_call', 'completed'),
+      providerTool('ws_2', 'web_search_call', 'completed'),
+    ).message.parts
+
+    expect(foldToolCalls([first, second, third, ...search])).toEqual([
+      { part: second, parts: [first, second, third] },
+      { part: search[1], parts: search },
+    ])
+  })
+
+  it('keeps apart the calls of other tools, calls with text between them, and calls that did not go through', () => {
+    const saved = toolPart('call-1', 'SaveNote', 'complete')
+    const deleted = toolPart('call-2', 'DeleteNote', 'complete')
+    const text = { type: 'text' as const, text: 'Done.' }
+    const failed = toolPart('call-3', 'DeleteNote', 'error')
+    const paused = toolPart('call-4', 'DeleteNote', 'awaiting_approval')
+    const parts = [saved, deleted, text, deleted, failed, paused]
+
+    expect(foldToolCalls(parts)).toEqual(parts.map((part) => ({ part, parts: [part] })))
   })
 })
 

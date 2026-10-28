@@ -86,7 +86,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                         </div>
                                     }
                                 >
-                                    {messages.map((message) => (
+                                    {messages.map((message, index) => (
                                         <ChatMessage
                                             key={message.key}
                                             message={message}
@@ -96,8 +96,15 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                             canApprove={can.approve}
                                             decisions={decisions}
                                             streaming={streaming}
+                                            canRetry={
+                                                can.retry &&
+                                                !error &&
+                                                waitingSeconds === null &&
+                                                index === messages.length - 1
+                                            }
                                             onApprove={approve}
                                             onReject={reject}
+                                            onRetry={() => retry()}
                                         />
                                     ))}
                                 </InfiniteScroll>

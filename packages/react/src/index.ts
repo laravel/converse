@@ -8,9 +8,11 @@ export {
   ChatRequestError,
   ChatStreamStalledError,
   ChatThreadBusyError,
+  foldToolCalls,
   isAwaitingContent,
   isAwaitingNextPart,
   promptAttribute,
   renderStreamingMarkdown,
+  toolTitle,
 } from '@laravel/converse'
 export type * from '@laravel/converse'

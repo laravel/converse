@@ -8,11 +8,13 @@ import type {
   ChatFilePart,
   ChatMessage,
   ChatMessagePart,
+  ChatPartGroup,
   ChatToolCall,
   ChatTranscript,
   ChatToolCallState,
   ChatUsage,
   ChatDataPart,
+  ChatProviderToolPart,
   ChatSourcePart,
   ChatToolPart,
   CustomEvent,
@@ -25,6 +27,17 @@ import type {
  * One run of text or reasoning, and the step of the run it belongs to.
  */
 type Segment = { step: number; text: string; closed: boolean }
+
+/**
+ * A step of a tool the provider runs itself, as the `provider-tool` event carries it.
+ */
+type ProviderToolStep = {
+  provider: string
+  itemId: string
+  type: string
+  data: Record<string, unknown>
+  status: string
+}
 
 /**
  * The two kinds of text a run streams.
@@ -109,9 +122,75 @@ export function isAwaitingContent(message: ChatMessage): boolean {
 export function isAwaitingNextPart(message: ChatMessage): boolean {
   const last = message.parts.at(-1)
 
+  if (message.status !== 'streaming') {
+    return false
+  }
+
   return (
-    message.status === 'streaming' && (last === undefined || (last.type === 'dynamic-tool' && last.state !== 'running'))
+    last === undefined || ((last.type === 'dynamic-tool' || last.type === 'provider-tool') && last.state !== 'running')
   )
+}
+
+/**
+ * Get a readable title for a tool's name, the way `Str::headline` writes it, though keeping an acronym whole.
+ */
+export function toolTitle(name: string): string {
+  return name
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[\s_-]+/)
+    .filter((word) => word !== '')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
+
+/**
+ * Fold the consecutive calls of the same tool, running or done, so a tool called again reads as one badge.
+ */
+export function foldToolCalls(parts: ChatMessagePart[]): ChatPartGroup[] {
+  return parts.reduce((groups: ChatPartGroup[], part) => {
+    const previous = groups.at(-1)
+
+    if (previous === undefined || !callsAgain(previous.part, part)) {
+      return [...groups, { part, parts: [part] }]
+    }
+
+    const folded = [...previous.parts, part]
+
+    return [...groups.slice(0, -1), { part: folded.findLast(isRunningCall) ?? part, parts: folded }]
+  }, [])
+}
+
+/**
+ * Determine if the part calls the same tool as the one before it, both calls running or done.
+ */
+function callsAgain(previous: ChatMessagePart, part: ChatMessagePart): boolean {
+  if (!isToolCall(previous) || !isToolCall(part)) {
+    return false
+  }
+
+  return previous.type === part.type && previous.toolName === part.toolName && isUnderway(previous) && isUnderway(part)
+}
+
+/**
+ * Determine if the part is a call of the application's tool or of the provider's own.
+ */
+function isToolCall(part: ChatMessagePart): part is ChatToolPart | ChatProviderToolPart {
+  return part.type === 'dynamic-tool' || part.type === 'provider-tool'
+}
+
+/**
+ * Determine if the call is running or went through, which a folded badge shows alike.
+ */
+function isUnderway(call: ChatToolPart | ChatProviderToolPart): boolean {
+  return call.state === 'running' || call.state === 'complete'
+}
+
+/**
+ * Determine if the part is a call still running.
+ */
+function isRunningCall(part: ChatMessagePart): boolean {
+  return isToolCall(part) && part.state === 'running'
 }
 
 /**
@@ -280,27 +359,31 @@ function assistantFromSnapshot(message: AgUiMessage): ChatMessage {
 function orderedParts(stored: AgUiStoredPart[], calls: ChatToolCall[]): ChatMessagePart[] {
   const named = new Set<string>()
 
-  const parts = stored.flatMap((part): ChatMessagePart[] => {
+  const parts = stored.reduce((rendered: ChatMessagePart[], part): ChatMessagePart[] => {
+    if (part.type === 'custom' && part.name === 'provider-tool') {
+      return withProviderToolStep(rendered, part.value as ProviderToolStep)
+    }
+
     if (part.type === 'custom') {
-      return [customPart(part)]
+      return [...rendered, customPart(part)]
     }
 
     if (part.type !== 'tool') {
-      return [{ type: part.type, text: part.text }]
+      return [...rendered, { type: part.type, text: part.text }]
     }
 
     const call = calls.find((candidate) => candidate.id === part.toolCallId)
 
     if (call === undefined) {
-      return []
+      return rendered
     }
 
     named.add(call.id)
 
-    return [toToolPart(call)]
-  })
+    return [...rendered, toToolPart(call)]
+  }, [])
 
-  return [...parts, ...calls.filter((call) => !named.has(call.id)).map(toToolPart)]
+  return [...settleProviderTools(parts), ...calls.filter((call) => !named.has(call.id)).map(toToolPart)]
 }
 
 /**
@@ -502,6 +585,8 @@ export class StreamedMessage {
         })
       }
     }
+
+    this.message.parts = settleProviderTools(this.message.parts)
   }
 
   /**
@@ -563,9 +648,15 @@ export class StreamedMessage {
   }
 
   /**
-   * Apply an extension event, which is a citation or a data part.
+   * Apply an extension event, which is a citation, a step of a provider's tool, or a data part.
    */
   protected applyCustom(event: CustomEvent): void {
+    if (event.name === 'provider-tool') {
+      this.message.parts = withProviderToolStep(this.message.parts, event.value as ProviderToolStep)
+
+      return
+    }
+
     const part = customPart(event)
 
     if (part.type !== 'source-url') {
@@ -771,6 +862,80 @@ export class StreamedMessage {
 }
 
 /**
+ * Apply a step of a tool the provider runs itself to the part of the call it belongs to.
+ */
+function withProviderToolStep(parts: ChatMessagePart[], step: ProviderToolStep): ChatMessagePart[] {
+  const previous = parts.find(
+    (part): part is ChatProviderToolPart => part.type === 'provider-tool' && part.id === step.itemId,
+  )
+
+  if (previous === undefined) {
+    return [...parts, providerToolPart(step)]
+  }
+
+  return parts.map((part) => (part === previous ? providerToolPart(step, previous) : part))
+}
+
+/**
+ * Fail the provider's tools a finished or stopped answer never saw finish, which would otherwise read as running forever.
+ */
+function settleProviderTools(parts: ChatMessagePart[]): ChatMessagePart[] {
+  return parts.map((part) =>
+    part.type === 'provider-tool' && part.state === 'running' ? { ...part, state: 'error' } : part,
+  )
+}
+
+/**
+ * Render a step of a provider's tool, keeping the name an earlier step of the call gave it.
+ */
+function providerToolPart(step: ProviderToolStep, previous?: ChatProviderToolPart): ChatProviderToolPart {
+  return {
+    type: 'provider-tool',
+    id: step.itemId,
+    provider: step.provider,
+    toolName: previous?.toolName ?? providerToolName(step),
+    state: providerToolState(step),
+    data: step.data,
+  }
+}
+
+/**
+ * Get the tool a step belongs to, which Anthropic names on the step and the other providers name by its type.
+ */
+function providerToolName(step: ProviderToolStep): string {
+  return typeof step.data.name === 'string' ? step.data.name : step.type.replace(/_call$/, '')
+}
+
+/**
+ * Determine how far the provider got running its tool.
+ */
+function providerToolState(step: ProviderToolStep): ChatProviderToolPart['state'] {
+  if (isFailedStep(step)) {
+    return 'error'
+  }
+
+  // Anthropic completes `server_tool_use` once its input has streamed, before the provider has run it.
+  if (step.status === 'result_received' || (step.status === 'completed' && step.type !== 'server_tool_use')) {
+    return 'complete'
+  }
+
+  return 'running'
+}
+
+/**
+ * Determine if the step reports the tool failed, which OpenAI marks on the call and Anthropic answers with an error.
+ */
+function isFailedStep(step: ProviderToolStep): boolean {
+  if (step.data.status === 'failed') {
+    return true
+  }
+
+  const content = step.data.content as { type?: unknown } | undefined
+
+  return typeof content?.type === 'string' && content.type.endsWith('_error')
+}
+
+/**
  * Render an extension event as its part, which is a source for a citation and a data part otherwise.
  */
 function customPart(event: Pick<CustomEvent, 'name' | 'value'>): ChatSourcePart | ChatDataPart {
@@ -803,10 +968,21 @@ function citationsFrom(parts: ChatMessagePart[]): ChatMessage['citations'] {
     }
 
     seen.add(part.url)
-    citations.push({ title: part.title, url: part.url })
+    citations.push({ title: part.title, url: part.url, host: hostOf(part.url) })
   }
 
   return citations
+}
+
+/**
+ * Get the site a URL is on, without its `www.`, or the URL itself where it is not one.
+ */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
 }
 
 /**

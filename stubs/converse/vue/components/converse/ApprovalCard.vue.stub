@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { ApprovalDecision, PendingApproval } from '@laravel/converse-vue';
+import {
+    toolTitle,
+    type ApprovalDecision,
+    type PendingApproval,
+} from '@laravel/converse-vue';
 
 defineProps<{
     approval: PendingApproval;
@@ -18,7 +22,7 @@ function display(value: unknown): string {
     <div class="space-y-3">
         <div class="space-y-1">
             <p class="font-medium text-neutral-900 dark:text-neutral-100">
-                {{ approval.tool }} needs approval
+                {{ toolTitle(approval.tool) }} needs approval
             </p>
             <p
                 v-if="approval.reason"

@@ -222,10 +222,15 @@ describe('the transcript', () => {
       provider: 'anthropic',
       itemId: 'srvtoolu_1',
       type: 'server_tool_use',
-      data: {},
+      data: { name: 'web_search', input: { query: 'laravel 13' } },
       status: 'completed',
     }
-    const results = { ...search, type: 'web_search_tool_result', status: 'result_received' }
+    const results = {
+      ...search,
+      type: 'web_search_tool_result',
+      data: { content: [{ url: 'https://laravel.com/docs/13.x' }] },
+      status: 'result_received',
+    }
     const docs = { url: 'https://laravel.com/docs/13.x', title: 'Laravel 13' }
     const news = { url: 'https://laravel-news.com' }
     const usage = {
@@ -282,12 +287,19 @@ describe('the transcript', () => {
 
     expect(pick(reloaded.messages[0])).toEqual(pick(live.messages[1]))
     expect(reloaded.messages[0].citations).toEqual([
-      { title: 'Laravel 13', url: 'https://laravel.com/docs/13.x' },
-      { title: null, url: 'https://laravel-news.com' },
+      { title: 'Laravel 13', url: 'https://laravel.com/docs/13.x', host: 'laravel.com' },
+      { title: null, url: 'https://laravel-news.com', host: 'laravel-news.com' },
     ])
+    expect(reloaded.messages[0].parts[0]).toEqual({
+      type: 'provider-tool',
+      id: 'srvtoolu_1',
+      provider: 'anthropic',
+      toolName: 'web_search',
+      state: 'complete',
+      data: results.data,
+    })
     expect(reloaded.messages[0].parts.map((part) => part.type)).toEqual([
-      'data-provider-tool',
-      'data-provider-tool',
+      'provider-tool',
       'text',
       'source-url',
       'source-url',

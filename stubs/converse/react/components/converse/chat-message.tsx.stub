@@ -1,4 +1,5 @@
 import {
+    foldToolCalls,
     isAwaitingNextPart,
     promptAttribute,
     type ApprovalDecision,
@@ -13,8 +14,10 @@ type ChatMessageProps = {
     canApprove: boolean;
     decisions: Record<string, ApprovalDecision>;
     streaming: boolean;
+    canRetry: boolean;
     onApprove: (id: string) => void;
     onReject: (id: string) => void;
+    onRetry: () => void;
 };
 
 export function ChatMessage({
@@ -23,8 +26,10 @@ export function ChatMessage({
     canApprove,
     decisions,
     streaming,
+    canRetry,
     onApprove,
     onReject,
+    onRetry,
 }: ChatMessageProps) {
     if (message.role === 'user') {
         return (
@@ -45,7 +50,12 @@ export function ChatMessage({
                                     {part.text}
                                 </div>
                             ) : (
-                                <MessagePart key={index} part={part} />
+                                <MessagePart
+                                    key={index}
+                                    part={part}
+                                    calls={[part]}
+                                    streaming={false}
+                                />
                             ),
                         )}
                     </div>
@@ -54,16 +64,53 @@ export function ChatMessage({
                             Queued
                         </span>
                     )}
+                    {canRetry && (
+                        <button
+                            type="button"
+                            className="px-1 text-xs text-neutral-500 font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                            onClick={onRetry}
+                        >
+                            Retry
+                        </button>
+                    )}
                 </div>
             </article>
         );
     }
 
+    const groups = foldToolCalls(message.parts);
+
     return (
         <article className="flex min-w-0 flex-col gap-3 text-sm">
-            {message.parts.map((part, index) => (
-                <MessagePart key={index} part={part} />
+            {groups.map((group, index) => (
+                <MessagePart
+                    key={index}
+                    part={group.part}
+                    calls={group.parts}
+                    streaming={
+                        message.status === 'streaming' &&
+                        index === groups.length - 1
+                    }
+                />
             ))}
+
+            {message.citations.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {message.citations.map((citation, index) => (
+                        <a
+                            key={citation.url}
+                            href={citation.url}
+                            title={citation.title ?? citation.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex max-w-56 items-center gap-1.5 rounded-full border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+                        >
+                            <span className="text-neutral-400">{index + 1}</span>
+                            <span className="truncate">{citation.host}</span>
+                        </a>
+                    ))}
+                </div>
+            )}
 
             {isAwaitingNextPart(message) && (
                 <p className="animate-pulse text-neutral-500">Thinking…</p>
@@ -88,6 +135,21 @@ export function ChatMessage({
                 <p className="text-red-600 dark:text-red-400">
                     {message.error}
                 </p>
+            )}
+
+            {(message.status === 'cancelled' || canRetry) && (
+                <div className="flex items-center gap-3 text-xs text-neutral-500">
+                    {message.status === 'cancelled' && <span>Stopped</span>}
+                    {canRetry && (
+                        <button
+                            type="button"
+                            className="font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                            onClick={onRetry}
+                        >
+                            Retry
+                        </button>
+                    )}
+                </div>
             )}
         </article>
     );

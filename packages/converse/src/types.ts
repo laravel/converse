@@ -239,7 +239,12 @@ export type ChatToolCall = {
  */
 export type ChatToolCallState = 'running' | 'complete' | 'error' | 'denied' | 'awaiting_approval' | 'approval_responded'
 
-export type ChatCitation = { title: string | null; url: string }
+export type ChatCitation = {
+  title: string | null
+  url: string
+  // The site the source is on, such as `laravel.com`, or the URL where it names none.
+  host: string
+}
 
 export type ChatMessageStatus =
   | 'streaming'
@@ -284,6 +289,7 @@ export type ChatMessagePart =
   | ChatSourcePart
   | ChatFilePart
   | ChatDataPart
+  | ChatProviderToolPart
 
 export type ChatTextPart = { type: 'text'; text: string }
 
@@ -319,6 +325,29 @@ export type ChatSourcePart = {
 export type ChatDataPart = {
   type: `data-${string}`
   id: string | null
+  data: Record<string, unknown>
+}
+
+/**
+ * Parts a page may render as one, the consecutive calls of a tool folded into the call it shows.
+ */
+export type ChatPartGroup = {
+  // The part to show: the folded call still running, or else the newest.
+  part: ChatMessagePart
+  // Every part the group folds, oldest first.
+  parts: ChatMessagePart[]
+}
+
+/**
+ * A tool the provider runs itself, such as its web search, folded from every step of the call into one part.
+ */
+export type ChatProviderToolPart = {
+  type: 'provider-tool'
+  id: string
+  provider: string
+  toolName: string
+  state: Extract<ChatToolCallState, 'running' | 'complete' | 'error'>
+  // The newest step's data, in the provider's own shape.
   data: Record<string, unknown>
 }
 

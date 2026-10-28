@@ -1650,6 +1650,10 @@ defineProps<{ chat: ChatPayload }>();
 
 Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived. Unlike `isAwaitingContent`, the `isAwaitingNextPart` function also returns `true` after each of the message's tool calls returns, so you may display the "Thinking..." indicator below the parts until the answer continues.
 
+A tool the AI provider runs itself, such as `WebSearch` or `WebFetch`, appears as a single `provider-tool` part for each call. Its `toolName` property contains the tool's name, its `state` property is `running` until the provider finishes the tool, then `complete` or `error`, and its `data` property contains the provider's latest details of the call, such as the search query.
+
+A message's `citations` property lists the sources its answer cites, each once, with the source's `title`, `url`, and `host`, such as `laravel.com`, so you may show them below the answer.
+
 To scroll each new prompt into view as the answer arrives, see the [scrolling the transcript](#scrolling-the-transcript) documentation.
 
 The chat's `status` value contains the chat's current state, which may be `ready`, `submitted`, `streaming`, `resuming`, or `error`. For example, you may display a loading indicator while the status is `submitted` or `streaming`:

@@ -104,7 +104,7 @@ defineProps<{ chat: ChatPayload }>();
                             </template>
 
                             <ChatMessage
-                                v-for="message in messages"
+                                v-for="(message, index) in messages"
                                 :key="message.key"
                                 :message
                                 :is-queued="
@@ -113,8 +113,15 @@ defineProps<{ chat: ChatPayload }>();
                                 :can-approve="can.approve"
                                 :decisions
                                 :streaming
+                                :can-retry="
+                                    can.retry &&
+                                    !error &&
+                                    waitingSeconds === null &&
+                                    index === messages.length - 1
+                                "
                                 @approve="approve"
                                 @reject="reject"
+                                @retry="retry()"
                             />
                         </InfiniteScroll>
                     </div>

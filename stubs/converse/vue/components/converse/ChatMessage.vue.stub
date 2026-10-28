@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import {
+    foldToolCalls,
     isAwaitingNextPart,
     promptAttribute,
     type ApprovalDecision,
     type ChatMessage,
 } from '@laravel/converse-vue';
+import { computed } from 'vue';
 import ApprovalCard from './ApprovalCard.vue';
 import MessagePart from './MessagePart.vue';
 
-defineProps<{
+const props = defineProps<{
     message: ChatMessage;
     isQueued: boolean;
     canApprove: boolean;
     decisions: Record<string, ApprovalDecision>;
     streaming: boolean;
+    canRetry: boolean;
 }>();
 
-defineEmits<{ approve: [id: string]; reject: [id: string] }>();
+defineEmits<{ approve: [id: string]; reject: [id: string]; retry: [] }>();
+
+const groups = computed(() => foldToolCalls(props.message.parts));
 </script>
 
 <template>
@@ -36,21 +41,53 @@ defineEmits<{ approve: [id: string]; reject: [id: string] }>();
                     >
                         {{ part.text }}
                     </div>
-                    <MessagePart v-else :part />
+                    <MessagePart
+                        v-else
+                        :part
+                        :calls="[part]"
+                        :streaming="false"
+                    />
                 </template>
             </div>
             <span v-if="isQueued" class="px-1 text-xs text-neutral-500">
                 Queued
             </span>
+            <button
+                v-if="canRetry"
+                type="button"
+                class="px-1 text-xs text-neutral-500 font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                @click="$emit('retry')"
+            >
+                Retry
+            </button>
         </div>
     </article>
 
     <article v-else class="flex min-w-0 flex-col gap-3 text-sm">
         <MessagePart
-            v-for="(part, index) in message.parts"
+            v-for="(group, index) in groups"
             :key="index"
-            :part
+            :part="group.part"
+            :calls="group.parts"
+            :streaming="
+                message.status === 'streaming' && index === groups.length - 1
+            "
         />
+
+        <div v-if="message.citations.length" class="flex flex-wrap gap-1.5">
+            <a
+                v-for="(citation, index) in message.citations"
+                :key="citation.url"
+                :href="citation.url"
+                :title="citation.title ?? citation.url"
+                target="_blank"
+                rel="noreferrer"
+                class="inline-flex max-w-56 items-center gap-1.5 rounded-full border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+            >
+                <span class="text-neutral-400">{{ index + 1 }}</span>
+                <span class="truncate">{{ citation.host }}</span>
+            </a>
+        </div>
 
         <p
             v-if="isAwaitingNextPart(message)"
@@ -77,5 +114,20 @@ defineEmits<{ approve: [id: string]; reject: [id: string] }>();
         <p v-if="message.error" class="text-red-600 dark:text-red-400">
             {{ message.error }}
         </p>
+
+        <div
+            v-if="message.status === 'cancelled' || canRetry"
+            class="flex items-center gap-3 text-xs text-neutral-500"
+        >
+            <span v-if="message.status === 'cancelled'">Stopped</span>
+            <button
+                v-if="canRetry"
+                type="button"
+                class="font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                @click="$emit('retry')"
+            >
+                Retry
+            </button>
+        </div>
     </article>
 </template>
