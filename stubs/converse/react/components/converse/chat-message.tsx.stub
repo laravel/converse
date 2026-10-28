@@ -1,0 +1,94 @@
+import {
+    isAwaitingNextPart,
+    promptAttribute,
+    type ApprovalDecision,
+    type ChatMessage as Message,
+} from '@laravel/converse-react';
+import { ApprovalCard } from './approval-card';
+import { MessagePart } from './message-part';
+
+type ChatMessageProps = {
+    message: Message;
+    isQueued: boolean;
+    canApprove: boolean;
+    decisions: Record<string, ApprovalDecision>;
+    streaming: boolean;
+    onApprove: (id: string) => void;
+    onReject: (id: string) => void;
+};
+
+export function ChatMessage({
+    message,
+    isQueued,
+    canApprove,
+    decisions,
+    streaming,
+    onApprove,
+    onReject,
+}: ChatMessageProps) {
+    if (message.role === 'user') {
+        return (
+            <article className="flex justify-end">
+                <div
+                    {...{ [promptAttribute]: '' }}
+                    className="flex max-w-[85%] flex-col items-end gap-1"
+                >
+                    <div
+                        className={`flex flex-col items-end gap-2 ${isQueued ? 'opacity-60' : ''}`}
+                    >
+                        {message.parts.map((part, index) =>
+                            part.type === 'text' ? (
+                                <div
+                                    key={index}
+                                    className="rounded-2xl bg-neutral-100 px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                                >
+                                    {part.text}
+                                </div>
+                            ) : (
+                                <MessagePart key={index} part={part} />
+                            ),
+                        )}
+                    </div>
+                    {isQueued && (
+                        <span className="px-1 text-xs text-neutral-500">
+                            Queued
+                        </span>
+                    )}
+                </div>
+            </article>
+        );
+    }
+
+    return (
+        <article className="flex min-w-0 flex-col gap-3 text-sm">
+            {message.parts.map((part, index) => (
+                <MessagePart key={index} part={part} />
+            ))}
+
+            {isAwaitingNextPart(message) && (
+                <p className="animate-pulse text-neutral-500">Thinking…</p>
+            )}
+
+            {canApprove && message.approvals.length > 0 && (
+                <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/60 dark:bg-amber-950/40">
+                    {message.approvals.map((approval) => (
+                        <ApprovalCard
+                            key={approval.id}
+                            approval={approval}
+                            decision={decisions[approval.id]}
+                            disabled={streaming}
+                            onApprove={() => onApprove(approval.id)}
+                            onReject={() => onReject(approval.id)}
+                        />
+                    ))}
+                </div>
+            )}
+
+            {message.error && (
+                <p className="text-red-600 dark:text-red-400">
+                    {message.error}
+                </p>
+            )}
+        </article>
+    );
+}

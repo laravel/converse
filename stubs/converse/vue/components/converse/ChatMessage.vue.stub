@@ -1,0 +1,81 @@
+<script setup lang="ts">
+import {
+    isAwaitingNextPart,
+    promptAttribute,
+    type ApprovalDecision,
+    type ChatMessage,
+} from '@laravel/converse-vue';
+import ApprovalCard from './ApprovalCard.vue';
+import MessagePart from './MessagePart.vue';
+
+defineProps<{
+    message: ChatMessage;
+    isQueued: boolean;
+    canApprove: boolean;
+    decisions: Record<string, ApprovalDecision>;
+    streaming: boolean;
+}>();
+
+defineEmits<{ approve: [id: string]; reject: [id: string] }>();
+</script>
+
+<template>
+    <article v-if="message.role === 'user'" class="flex justify-end">
+        <div
+            v-bind="{ [promptAttribute]: '' }"
+            class="flex max-w-[85%] flex-col items-end gap-1"
+        >
+            <div
+                class="flex flex-col items-end gap-2"
+                :class="{ 'opacity-60': isQueued }"
+            >
+                <template v-for="(part, index) in message.parts" :key="index">
+                    <div
+                        v-if="part.type === 'text'"
+                        class="rounded-2xl bg-neutral-100 px-4 py-2.5 text-sm break-words whitespace-pre-wrap text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                    >
+                        {{ part.text }}
+                    </div>
+                    <MessagePart v-else :part />
+                </template>
+            </div>
+            <span v-if="isQueued" class="px-1 text-xs text-neutral-500">
+                Queued
+            </span>
+        </div>
+    </article>
+
+    <article v-else class="flex min-w-0 flex-col gap-3 text-sm">
+        <MessagePart
+            v-for="(part, index) in message.parts"
+            :key="index"
+            :part
+        />
+
+        <p
+            v-if="isAwaitingNextPart(message)"
+            class="animate-pulse text-neutral-500"
+        >
+            Thinking…
+        </p>
+
+        <div
+            v-if="canApprove && message.approvals.length"
+            class="space-y-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/60 dark:bg-amber-950/40"
+        >
+            <ApprovalCard
+                v-for="approval in message.approvals"
+                :key="approval.id"
+                :approval
+                :decision="decisions[approval.id]"
+                :disabled="streaming"
+                @approve="$emit('approve', approval.id)"
+                @reject="$emit('reject', approval.id)"
+            />
+        </div>
+
+        <p v-if="message.error" class="text-red-600 dark:text-red-400">
+            {{ message.error }}
+        </p>
+    </article>
+</template>

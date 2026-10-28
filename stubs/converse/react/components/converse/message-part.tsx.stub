@@ -1,0 +1,96 @@
+import {
+    renderStreamingMarkdown,
+    type ChatMessagePart,
+    type ChatToolCallState,
+} from '@laravel/converse-react';
+
+const toolDots: Record<ChatToolCallState, string> = {
+    running: 'animate-pulse bg-neutral-400',
+    awaiting_approval: 'bg-amber-500',
+    approval_responded: 'animate-pulse bg-amber-500',
+    complete: 'bg-emerald-500',
+    error: 'bg-red-500',
+    denied: 'border border-neutral-400',
+};
+
+const toolNotes: Partial<Record<ChatToolCallState, string>> = {
+    error: 'failed',
+    denied: 'declined',
+};
+
+export function MessagePart({ part }: { part: ChatMessagePart }) {
+    if (part.type === 'text' && part.text) {
+        return (
+            <div
+                className="space-y-3 leading-relaxed [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-neutral-100 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[0.9em] dark:[&_:not(pre)>code]:bg-neutral-800 [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-neutral-200 [&_blockquote]:pl-3 [&_blockquote]:text-neutral-500 dark:[&_blockquote]:border-neutral-700 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-neutral-200 [&_pre]:bg-neutral-50 [&_pre]:p-3 [&_pre]:text-xs dark:[&_pre]:border-neutral-800 dark:[&_pre]:bg-neutral-900 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5"
+                dangerouslySetInnerHTML={{
+                    __html: renderStreamingMarkdown(part.text),
+                }}
+            />
+        );
+    }
+
+    if (part.type === 'reasoning' && part.text) {
+        return (
+            <details className="text-neutral-500">
+                <summary className="w-fit cursor-pointer list-none text-xs font-medium hover:text-neutral-900 dark:hover:text-neutral-100 [&::-webkit-details-marker]:hidden">
+                    Reasoning
+                </summary>
+                <p className="mt-2 border-l-2 border-neutral-200 pl-3 leading-relaxed whitespace-pre-wrap dark:border-neutral-700">
+                    {part.text}
+                </p>
+            </details>
+        );
+    }
+
+    if (part.type === 'dynamic-tool') {
+        return (
+            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 font-mono text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400">
+                <span
+                    className={`size-1.5 shrink-0 rounded-full ${toolDots[part.state]}`}
+                    aria-hidden="true"
+                />
+                {part.toolName}
+                {toolNotes[part.state] && (
+                    <span className="font-sans text-neutral-500">
+                        {toolNotes[part.state]}
+                    </span>
+                )}
+            </div>
+        );
+    }
+
+    if (part.type === 'source-url') {
+        return (
+            <a
+                href={part.url}
+                target="_blank"
+                rel="noreferrer"
+                className="w-fit max-w-full truncate text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+            >
+                {part.title ?? part.url}
+            </a>
+        );
+    }
+
+    if (part.type === 'file' && part.url) {
+        return part.mediaType?.startsWith('image/') ? (
+            <img
+                src={part.url}
+                alt={part.filename}
+                className="max-h-64 w-fit rounded-lg"
+            />
+        ) : (
+            <a
+                href={part.url}
+                target="_blank"
+                rel="noreferrer"
+                className="w-fit rounded-md border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-800 dark:hover:bg-neutral-800"
+            >
+                {part.filename}
+            </a>
+        );
+    }
+
+    return null;
+}

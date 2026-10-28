@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Laravel\Converse\Tests\Fixtures\UsesOwnApplicationSkeleton;
 
 pest()->use(UsesOwnApplicationSkeleton::class);
@@ -302,7 +303,7 @@ it('publishes pages that start a new conversation by posting to the new conversa
 
     install(node: false);
 
-    expect(File::get(resource_path("js/pages/{$page}")))
+    expect(Str::squish(File::get(resource_path("js/pages/{$page}"))))
         ->toContain('<Form')
         ->toContain('action="/chat/new"')
         ->toContain('method="post"')
@@ -311,8 +312,8 @@ it('publishes pages that start a new conversation by posting to the new conversa
         ->not->toContain('?new=1')
         ->not->toContain('replaceState');
 })->with([
-    'vue' => ['@inertiajs/vue3', 'Chat.vue', ':options="{ reset: [\'chat.messages\'] }"'],
-    'react' => ['@inertiajs/react', 'chat.tsx', "options={{ reset: ['chat.messages'] }}"],
+    'vue' => ['@inertiajs/vue3', 'Chat.vue', ':options="{ only: [\'chat\'], reset: [\'chat.messages\'] }"'],
+    'react' => ['@inertiajs/react', 'chat.tsx', "options={{ only: ['chat'], reset: ['chat.messages'], }}"],
 ]);
 
 it('publishes pages that nest only the messages in the infinite scroll', function (string $adapter, string $page): void {
@@ -326,15 +327,55 @@ it('publishes pages that nest only the messages in the infinite scroll', functio
 
     expect(substr($contents, $opens, $closes - $opens))
         ->toContain('Loading older messages')
-        ->toContain('<article')
-        ->not->toContain('Send a message to get started.')
+        ->toContain('<ChatMessage')
+        ->not->toContain('How can I help?')
         ->not->toContain('composer.spacerStyle')
-        ->and(strpos($contents, 'Send a message to get started.'))->toBeLessThan($opens)
+        ->and(strpos($contents, 'How can I help?'))->toBeLessThan($opens)
         ->and(strpos($contents, 'composer.spacerStyle'))->toBeGreaterThan($closes);
 })->with([
     'vue' => ['@inertiajs/vue3', 'Chat.vue'],
     'react' => ['@inertiajs/react', 'chat.tsx'],
 ]);
+
+it('publishes the components the page imports next to it', function (string $adapter, string $page, array $components): void {
+    packageJson([$adapter => '^2.0']);
+
+    $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
+        ->expectsOutputToContain('Published the chat page to')
+        ->expectsOutputToContain('Published the chat components to')
+        ->assertSuccessful();
+
+    expect(File::files(resource_path('js/components/converse')))->toHaveSameSize($components);
+
+    foreach ($components as $component) {
+        expect(File::exists(resource_path("js/components/converse/{$component}")))->toBeTrue()
+            ->and(File::get(resource_path("js/components/converse/{$component}")))->toContain("from '@laravel/converse-");
+    }
+
+    expect(File::get(resource_path("js/pages/{$page}")))->toContain("from '../components/converse/");
+})->with([
+    'vue' => ['@inertiajs/vue3', 'Chat.vue', ['ApprovalCard.vue', 'ChatComposer.vue', 'ChatMessage.vue', 'MessagePart.vue']],
+    'react' => ['@inertiajs/react', 'chat.tsx', ['approval-card.tsx', 'chat-composer.tsx', 'chat-message.tsx', 'message-part.tsx']],
+]);
+
+it('leaves an existing component alone and publishes the missing ones when run again', function (): void {
+    packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
+
+    install(node: false);
+
+    File::put(resource_path('js/components/converse/ChatComposer.vue'), 'customised');
+    File::delete(resource_path('js/components/converse/ApprovalCard.vue'));
+
+    $this->artisan('converse:install', ['--without-node' => true, '--without-migration-prompt' => true])
+        ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
+        ->expectsOutputToContain('A chat component already exists')
+        ->expectsOutputToContain('Published the chat components to')
+        ->assertSuccessful();
+
+    expect(File::get(resource_path('js/components/converse/ChatComposer.vue')))->toBe('customised')
+        ->and(File::get(resource_path('js/components/converse/ApprovalCard.vue')))->toContain('needs approval');
+});
 
 it('says how to render the page when the application has no web routes file', function (): void {
     packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
@@ -348,17 +389,20 @@ it('says how to render the page when the application has no web routes file', fu
     expect(File::exists(base_path('routes/web.php')))->toBeFalse();
 });
 
-it('overwrites an existing page when forced', function (): void {
+it('overwrites an existing page and its components when forced', function (): void {
     packageJson(['vue' => '^3.5', '@inertiajs/vue3' => '^2.0']);
     File::ensureDirectoryExists(resource_path('js/pages'));
+    File::ensureDirectoryExists(resource_path('js/components/converse'));
     File::put(resource_path('js/pages/Chat.vue'), 'customised');
+    File::put(resource_path('js/components/converse/ChatComposer.vue'), 'customised');
 
     $this->artisan('converse:install', ['--force' => true, '--without-node' => true])
         ->expectsConfirmation('Do you plan to use Converse to build a web chat with Vue or React?', 'yes')
         ->expectsConfirmation('Would you like to run the database migrations now?', 'no')
         ->assertSuccessful();
 
-    expect(File::get(resource_path('js/pages/Chat.vue')))->toContain("<Chat\n        :chat");
+    expect(File::get(resource_path('js/pages/Chat.vue')))->toContain("<Chat\n        :chat")
+        ->and(File::get(resource_path('js/components/converse/ChatComposer.vue')))->toContain('<textarea');
 });
 
 it('tells the developer what to run when the Node installation fails', function (): void {

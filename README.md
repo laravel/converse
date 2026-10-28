@@ -1539,7 +1539,9 @@ $thread->sendAttachment(Attachment::fromContents($csv, 'export.csv', 'text/csv')
 
 In addition to chat platforms, Converse may serve a chat within your own application's pages. A web chat consists of a bot on the `web` connection and the `Chat` component from the `@laravel/converse-react` or `@laravel/converse-vue` package.
 
-The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes a chat page, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
+The `converse:install` command scaffolds the chat for you when you answer yes to its web chat question. The command registers the `assistant` bot on the `web` connection, publishes a chat page along with the components it renders, adds the `/chat` routes, and offers to install and build the frontend package using your application's package manager.
+
+The chat page is published to `resources/js/pages`, and its components to `resources/js/components/converse`, where you may customize them like any other component in your application. The command never overwrites a file you have already published unless you pass the `--force` option.
 
 <a name="rendering-the-chat"></a>
 ### Rendering the Chat

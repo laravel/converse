@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
@@ -25,7 +26,7 @@ use Symfony\Component\Process\Process as SymfonyProcess;
 use function Laravel\Prompts\confirm;
 
 #[Signature('converse:install
-                {--force : Overwrite a chat page that already exists}
+                {--force : Overwrite the chat page and components that already exist}
                 {--without-web : Do not scaffold the web chat}
                 {--without-node : Do not install the Node dependencies}
                 {--without-migration-prompt : Do not prompt to run pending migrations}')]
@@ -37,11 +38,11 @@ class InstallCommand extends Command
     protected const string BOT_CLASS = 'Assistant';
 
     /**
-     * @var array<string, array{page: string, extension: string, inertia: string}>
+     * @var array<string, array{page: string, inertia: string}>
      */
     protected const array FRAMEWORKS = [
-        'vue' => ['page' => 'Chat', 'extension' => 'vue', 'inertia' => '@inertiajs/vue3'],
-        'react' => ['page' => 'chat', 'extension' => 'tsx', 'inertia' => '@inertiajs/react'],
+        'vue' => ['page' => 'Chat', 'inertia' => '@inertiajs/vue3'],
+        'react' => ['page' => 'chat', 'inertia' => '@inertiajs/react'],
     ];
 
     public function handle(Filesystem $files): int
@@ -210,20 +211,33 @@ class InstallCommand extends Command
 
     protected function publishPage(Filesystem $files, string $framework): void
     {
-        ['page' => $page, 'extension' => $extension] = static::FRAMEWORKS[$framework];
+        $published = [];
 
-        $path = resource_path("js/pages/{$page}.{$extension}");
+        foreach ($files->allFiles(__DIR__."/../../stubs/converse/{$framework}") as $stub) {
+            $path = resource_path('js/'.Str::chopEnd($stub->getRelativePathname(), '.stub'));
+            $kind = str_starts_with($stub->getRelativePathname(), 'pages') ? 'page' : 'component';
 
-        if ($files->exists($path) && ! $this->option('force')) {
-            $this->components->warn("A chat page already exists at [{$path}].");
-        } else {
+            if ($files->exists($path) && ! $this->option('force')) {
+                $this->components->warn("A chat {$kind} already exists at [{$path}].");
+
+                continue;
+            }
+
             $files->ensureDirectoryExists(dirname($path));
-            $files->put($path, $this->stub($files, "chat.{$extension}"));
+            $files->put($path, $stub->getContents());
 
+            $published[$kind][] = $path;
+        }
+
+        foreach ($published['page'] ?? [] as $path) {
             $this->components->info("Published the chat page to [{$path}].");
         }
 
-        $this->registerRoute($files, $page);
+        if (isset($published['component'])) {
+            $this->components->info('Published the chat components to ['.resource_path('js/components/converse').'].');
+        }
+
+        $this->registerRoute($files, static::FRAMEWORKS[$framework]['page']);
     }
 
     protected function registerRoute(Filesystem $files, string $page): void
