@@ -1,4 +1,4 @@
-export { isAwaitingContent } from './message'
+export { isAwaitingContent, isAwaitingNextPart } from './message'
 export { ChatRequestError, ChatStreamStalledError, ChatThreadBusyError } from './errors'
 export { type ConnectionOptions } from './streamReader'
 export { type ResumableConnectionOptions } from './resumableConnection'

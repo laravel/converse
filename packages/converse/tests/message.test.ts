@@ -14,6 +14,7 @@ import {
   applySnapshotApprovals,
   createUserMessage,
   isAwaitingContent,
+  isAwaitingNextPart,
   messagesFromSnapshot,
   patchToolCalls,
   StreamedMessage,
@@ -1017,6 +1018,35 @@ describe('a turn with nothing on screen yet', () => {
 
   it('never waits on a stored message', () => {
     expect(isAwaitingContent(createUserMessage('u1', 'Hello.'))).toBe(false)
+  })
+})
+
+describe('a turn awaiting its next part', () => {
+  const started = base('RUN_STARTED', { threadId: 't1', runId: 'r1' })
+
+  it('awaits its first part', () => {
+    expect(isAwaitingNextPart(accumulate(started).message)).toBe(true)
+  })
+
+  it('awaits nothing while it writes or a tool call runs', () => {
+    expect(isAwaitingNextPart(accumulate(started, textDelta('m1', 'Here.')).message)).toBe(false)
+    expect(isAwaitingNextPart(accumulate(started, ...toolCall('call-1', 'SaveNote')).message)).toBe(false)
+  })
+
+  it('awaits the next part once a tool call returned', () => {
+    const returned = accumulate(
+      started,
+      textDelta('m1', 'Saving.'),
+      ...toolCall('call-1', 'SaveNote'),
+      ...toolResult('call-1', 'Saved.'),
+    )
+
+    expect(isAwaitingNextPart(returned.message)).toBe(true)
+  })
+
+  it('awaits nothing on a turn that ended', () => {
+    expect(isAwaitingNextPart(accumulate(base('RUN_ERROR', { message: 'Upstream is down.' })).message)).toBe(false)
+    expect(isAwaitingNextPart(createUserMessage('u1', 'Hello.'))).toBe(false)
   })
 })
 

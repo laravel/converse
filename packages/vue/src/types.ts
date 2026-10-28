@@ -95,4 +95,8 @@ export type ChatSlotProps = {
    * Determine if a message is waiting on its first content.
    */
   isAwaitingContent: (message: ChatMessage) => boolean
+  /**
+   * Determine if a message is waiting on its next part.
+   */
+  isAwaitingNextPart: (message: ChatMessage) => boolean
 }

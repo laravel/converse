@@ -95,6 +95,7 @@ describe('the default slot', () => {
         'clearError',
         'composer',
         'isAwaitingContent',
+        'isAwaitingNextPart',
       ]),
     )
 

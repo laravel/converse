@@ -8,7 +8,7 @@ import type {
   ChatSource,
   ChatToolPart,
 } from '@laravel/converse'
-import { isAwaitingContent } from '@laravel/converse'
+import { isAwaitingContent, isAwaitingNextPart } from '@laravel/converse'
 import { computed } from 'vue'
 import { useChat } from './composables/useChat'
 import { useChatComposer } from './composables/useChatComposer'
@@ -145,5 +145,6 @@ defineExpose({ ...thread, composer: composerBindings })
     :clear-error="thread.clearError"
     :composer="composerBindings"
     :is-awaiting-content="isAwaitingContent"
+    :is-awaiting-next-part="isAwaitingNextPart"
   />
 </template>

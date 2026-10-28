@@ -9,6 +9,7 @@ export {
   ChatStreamStalledError,
   ChatThreadBusyError,
   isAwaitingContent,
+  isAwaitingNextPart,
   promptAttribute,
   renderStreamingMarkdown,
 } from '@laravel/converse'
