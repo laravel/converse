@@ -14,7 +14,6 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
@@ -213,9 +212,9 @@ class InstallCommand extends Command
     {
         $published = [];
 
-        foreach ($files->allFiles(__DIR__."/../../stubs/converse/{$framework}") as $stub) {
-            $path = resource_path('js/'.Str::chopEnd($stub->getRelativePathname(), '.stub'));
-            $kind = str_starts_with($stub->getRelativePathname(), 'pages') ? 'page' : 'component';
+        foreach ($files->allFiles(__DIR__."/../../stubs/converse/{$framework}") as $file) {
+            $path = resource_path('js/'.$file->getRelativePathname());
+            $kind = str_starts_with($file->getRelativePathname(), 'pages') ? 'page' : 'component';
 
             if ($files->exists($path) && ! $this->option('force')) {
                 $this->components->warn("A chat {$kind} already exists at [{$path}].");
@@ -224,7 +223,7 @@ class InstallCommand extends Command
             }
 
             $files->ensureDirectoryExists(dirname($path));
-            $files->put($path, $stub->getContents());
+            $files->put($path, $file->getContents());
 
             $published[$kind][] = $path;
         }

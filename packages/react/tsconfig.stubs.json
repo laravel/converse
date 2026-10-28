@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "rootDir": "../..",
+    "noEmit": true,
+    "isolatedModules": true,
+    "paths": {
+      "@laravel/converse-react": ["./src/index.ts"],
+      "@inertiajs/react": ["./node_modules/@inertiajs/react"],
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"]
+    }
+  },
+  "include": ["../../stubs/converse/react/**/*"]
+}

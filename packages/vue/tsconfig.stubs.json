@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "declaration": false,
+    "rootDir": "../..",
+    "noEmit": true,
+    "isolatedModules": true,
+    "paths": {
+      "@laravel/converse-vue": ["./src/index.ts"],
+      "@inertiajs/vue3": ["./node_modules/@inertiajs/vue3"],
+      "vue": ["./node_modules/vue"]
+    }
+  },
+  "include": ["../../stubs/converse/vue/**/*"]
+}
