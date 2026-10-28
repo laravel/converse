@@ -5,7 +5,7 @@
  * for one callback. Destructuring one and forwarding it are separate mistakes.
  */
 
-import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage } from '@laravel/converse'
+import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage, ChatToolPart } from '@laravel/converse'
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Chat } from '../src/Chat'
@@ -91,6 +91,37 @@ describe('<Chat>', () => {
     expect(bodies).toHaveLength(1)
     expect(bodies[0]).toMatchObject({ messages: [expect.objectContaining({ content: 'Hello' })] })
     expect(finished.map((message) => message.content)).toEqual(['Hi'])
+  })
+
+  it('hands each tool result to the latest listener it was given', async () => {
+    const stale: ChatToolPart[] = []
+    const results: ChatToolPart[] = []
+
+    const connection: ChatConnection = async ({ onEvent }) => {
+      onEvent({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'AddTodo' })
+      onEvent({ type: 'TOOL_CALL_END', toolCallId: 'call-1' })
+      onEvent({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Added.' })
+      onEvent({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    }
+
+    const chat = (onToolResult: ChatProps['onToolResult']) => (
+      <Chat chat={{ endpoint: '/chat' }} connection={connection} onToolResult={onToolResult}>
+        {(rendered) => {
+          latest = rendered
+
+          return null
+        }}
+      </Chat>
+    )
+
+    const { rerender } = render(chat((part) => stale.push(part)))
+
+    rerender(chat((part) => results.push(part)))
+
+    await act(() => latest.send('Add milk'))
+
+    expect(stale).toEqual([])
+    expect(results).toEqual([expect.objectContaining({ toolCallId: 'call-1', state: 'complete', output: 'Added.' })])
   })
 
   it('applies a changed queue prop to the next busy message without re-mounting', async () => {

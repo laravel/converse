@@ -55,6 +55,7 @@ export type UseChatReturn = {
   validationErrors: Record<string, string[]>
   waitingUntil: number | null
   pendingApprovals: PendingApproval[]
+  decisions: Record<string, ApprovalDecision>
   queued: ChatQueuedMessage[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
@@ -101,6 +102,7 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
       scope,
       onEvent: (event) => current().options.onEvent?.(event),
       onFinish: (message) => current().options.onFinish?.(message),
+      onToolResult: (part) => current().options.onToolResult?.(part),
       onError: (error) => current().options.onError?.(error),
       onSessionChange: (session) => current().options.onSessionChange?.(session),
     }),
@@ -142,6 +144,7 @@ export function useChat(source: ChatSourceInput, options: UseChatOptions = {}): 
       validationErrors: state.validationErrors,
       waitingUntil: state.waitingUntil,
       pendingApprovals: state.pendingApprovals,
+      decisions: state.decisions,
       queued: state.queued,
       can: state.can,
       infiniteScrollProps: state.infiniteScrollProps,

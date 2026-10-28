@@ -64,6 +64,7 @@ type UseChatOptions = {
     credentials?: RequestCredentials;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
+    onToolResult?: (part: ChatToolPart) => void;
     onError?: (error: Error) => void;
     onSessionChange?: (session: ChatSession | null) => void;
 };
@@ -71,7 +72,7 @@ type UseChatOptions = {
 
 The `history` option may be a value or a getter, and supplies the transcript when it does not come from the payload. While the option is absent, the chat falls back to the payload's transcript.
 
-The `onEvent` callback receives every AG-UI event as it arrives, the `onFinish` callback receives the completed message, and the `onError` callback receives anything the transport threw.
+The `onEvent` callback receives every AG-UI event as it arrives, the `onFinish` callback receives the completed message, the `onToolResult` callback receives a tool call once its result arrives, and the `onError` callback receives anything the transport threw.
 
 The `queue` option is read from the latest render each time a message arrives while the thread is busy, so it may change at runtime. The transport options (`connection`, `headers`, `csrfToken`, and `credentials`) are read from the latest render at the start of every request, so a changed one reaches the next turn.
 
@@ -244,6 +245,7 @@ type ChatProps = {
     credentials?: RequestCredentials;
     onEvent?: (event: AgUiEvent) => void;
     onFinish?: (message: ChatMessage) => void;
+    onToolResult?: (part: ChatToolPart) => void;
     onError?: (error: Error) => void;
 
     // The component's own

@@ -23,6 +23,7 @@ export function Chat({
   credentials,
   onEvent,
   onFinish,
+  onToolResult,
   onError,
   hasPrevious = false,
   loadPrevious = loadNothing,
@@ -40,6 +41,7 @@ export function Chat({
     credentials,
     onEvent,
     onFinish,
+    onToolResult,
     onError,
   })
 
@@ -80,6 +82,7 @@ export function Chat({
     validationErrors: thread.validationErrors,
     waitingUntil: thread.waitingUntil,
     pendingApprovals: thread.pendingApprovals,
+    decisions: thread.decisions,
     queued: thread.queued,
     can: thread.can,
     infiniteScrollProps: thread.infiniteScrollProps,

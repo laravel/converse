@@ -50,6 +50,7 @@
     - [Sending Messages From the Browser](#sending-messages-from-the-browser)
     - [Sending Files From the Browser](#sending-files-from-the-browser)
     - [Approving Tools in the Browser](#approving-tools-in-the-browser)
+    - [Reacting to the Chat](#reacting-to-the-chat)
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
     - [Allowing Guests](#allowing-guests)
@@ -2232,7 +2233,17 @@ Since handler bots do not pause for approval, the `can.approve` value is `false`
 
 The chat's `pendingApprovals` value contains the approvals of the newest message that is awaiting approval, so you may also render them outside of the transcript, such as above the form.
 
-For a turn that waits on several tool calls, you should answer all of them at once using the chat's `respond` function, which accepts a decision keyed by each approval's ID:
+A turn may pause on several tool calls at once. In that case, the `approve` and `reject` functions hold each decision until every tool call has one, then send all of the decisions in a single request. Until then, the chat's `decisions` value contains the decisions made so far, keyed by approval ID, so you may show which approvals the user has answered:
+
+```tsx tab=React
+{decisions[approval.id] && <p>Waiting for the other approvals...</p>}
+```
+
+```vue tab=Vue
+<p v-if="decisions[approval.id]">Waiting for the other approvals...</p>
+```
+
+You may also send every decision at once using the chat's `respond` function, which accepts the decisions keyed by approval ID:
 
 ```ts
 await respond({
@@ -2242,6 +2253,35 @@ await respond({
 ```
 
 Converse dispatches the `WebApprovalRequested` event when a turn pauses for approval, and the `WebApprovalResolved` event when the browser sends its decisions. Both events provide the `thread` and the pending `approvals`. In addition, the `WebApprovalResolved` event's `decisionFor` method returns the decision on a given approval.
+
+<a name="reacting-to-the-chat"></a>
+### Reacting to the Chat
+
+The `Chat` component's `onToolResult` callback receives a tool call's part as soon as the tool returns its result. Since an agent's tools may change your application's data, you may use this callback to reload the affected props of your Inertia page:
+
+```tsx tab=React
+<Chat chat={chat} onToolResult={() => router.reload({ only: ["todos"] })}>
+```
+
+```vue tab=Vue
+<Chat :chat :on-tool-result="() => router.reload({ only: ['todos'] })">
+```
+
+The part contains the tool call's `toolName`, `input`, `output`, and `errorText`, and its `state` is `complete`, `error`, or `denied`. For a tool call that paused for [approval](#approving-tools-in-the-browser), the callback runs after the user answers the approval.
+
+The `onFinish` callback receives the bot's message after each turn. A turn that pauses for approval also ends, so the message's `status` may be `awaiting_approval`:
+
+```tsx tab=React
+<Chat chat={chat} onFinish={(message) => console.log(message.content)}>
+```
+
+```vue tab=Vue
+<Chat :chat :on-finish="(message) => console.log(message.content)">
+```
+
+Both callbacks also run for the turns the user sends from another tab or device, once the chat reads them, such as after you invoke its [`sync` function](#sending-messages-from-the-browser). However, a chat that returns after the thread's events were [pruned](#pruning-threads) catches up from the thread's transcript instead, without running either callback.
+
+Finally, the `onEvent` callback receives each AG-UI event of the bot's answer as it arrives, so you may react to anything the other callbacks do not cover.
 
 <a name="handling-errors"></a>
 ### Handling Errors

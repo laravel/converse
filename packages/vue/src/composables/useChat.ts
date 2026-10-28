@@ -43,6 +43,7 @@ export type UseChatReturn = {
   validationErrors: ComputedRef<Record<string, string[]>>
   waitingUntil: ComputedRef<number | null>
   pendingApprovals: ComputedRef<PendingApproval[]>
+  decisions: ComputedRef<Record<string, ApprovalDecision>>
   queued: ComputedRef<ChatQueuedMessage[]>
   can: ComputedRef<ChatAbilities>
   infiniteScrollProps: ComputedRef<InfiniteScrollProps | null>
@@ -86,6 +87,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     scope,
     onEvent: options.onEvent,
     onFinish: options.onFinish,
+    onToolResult: options.onToolResult,
     onError: options.onError,
     onSessionChange: options.onSessionChange,
   })
@@ -128,6 +130,7 @@ export function useChat(source: MaybeRefOrGetter<ChatSource>, options: UseChatOp
     validationErrors: select('validationErrors'),
     waitingUntil: select('waitingUntil'),
     pendingApprovals: select('pendingApprovals'),
+    decisions: select('decisions'),
     queued: select('queued'),
     can: select('can'),
     infiniteScrollProps: select('infiniteScrollProps'),

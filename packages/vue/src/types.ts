@@ -6,6 +6,7 @@ import type {
   ChatQueue,
   ChatRejectedFile,
   ChatSession,
+  ChatToolPart,
 } from '@laravel/converse'
 import type { ComputedRef, CSSProperties, MaybeRef, MaybeRefOrGetter, Ref } from 'vue'
 import type { UseChatReturn } from './composables/useChat'
@@ -37,6 +38,7 @@ export type UseChatOptions = {
   credentials?: MaybeRefOrGetter<RequestCredentials | undefined>
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
+  onToolResult?: (part: ChatToolPart) => void
   onError?: (error: Error) => void
   /**
    * Called with the thread and how far through its stream this browser has read, each time that moves.

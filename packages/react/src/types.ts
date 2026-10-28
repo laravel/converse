@@ -7,6 +7,7 @@ import type {
   ChatRejectedFile,
   ChatSession,
   ChatSource,
+  ChatToolPart,
 } from '@laravel/converse'
 import type { CSSProperties, ReactNode, Ref, RefCallback } from 'react'
 import type { UseChatReturn } from './hooks/use-chat'
@@ -40,6 +41,7 @@ export type UseChatOptions = {
   credentials?: RequestCredentials
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
+  onToolResult?: (part: ChatToolPart) => void
   onError?: (error: Error) => void
   /**
    * Called with the thread and how far through its stream this browser has read, each time that moves.
@@ -123,6 +125,7 @@ export type ChatProps = {
   credentials?: RequestCredentials
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
+  onToolResult?: (part: ChatToolPart) => void
   onError?: (error: Error) => void
   /**
    * Determine if there is an older page of messages to load.

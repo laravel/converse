@@ -20,6 +20,7 @@ import type {
   ChatStatus,
   ChatStreamFrame,
   ChatStreamPosition,
+  ChatToolPart,
   InfiniteScrollProps,
   MessagesSnapshotEvent,
   PendingApproval,
@@ -46,6 +47,8 @@ export type ChatState = {
   // When a rate limited send may go again, in milliseconds since the epoch.
   waitingUntil: number | null
   pendingApprovals: PendingApproval[]
+  // The answers given so far, held until every pending approval has one.
+  decisions: Record<string, ApprovalDecision>
   queued: ChatQueuedMessage[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
@@ -63,6 +66,7 @@ export type ChatStoreConfig = {
   scope?: string
   onEvent?: (event: AgUiEvent) => void
   onFinish?: (message: ChatMessage) => void
+  onToolResult?: (part: ChatToolPart) => void
   onError?: (error: Error) => void
   onSessionChange?: (session: ChatSession | null) => void
 }
@@ -241,6 +245,8 @@ export class ChatEngine implements ChatStore {
 
   protected snapshotKey: unknown[] = []
 
+  protected decisions: Record<string, ApprovalDecision> = {}
+
   protected serverThreadId: string | null
 
   protected session: SessionTracker
@@ -319,6 +325,7 @@ export class ChatEngine implements ChatStore {
 
     const messages = this.messages(history)
     const path = source.transcriptPath ?? null
+    const pendingApprovals = this.status === 'resuming' ? [] : (pausedMessage(messages)?.approvals ?? [])
 
     this.snapshotKey = key
 
@@ -333,7 +340,8 @@ export class ChatEngine implements ChatStore {
       errorCode: this.errorCode,
       validationErrors: this.validationErrors,
       waitingUntil: this.rateLimitWait?.until ?? null,
-      pendingApprovals: this.status === 'resuming' ? [] : (pausedMessage(messages)?.approvals ?? []),
+      pendingApprovals,
+      decisions: this.decisionsFor(pendingApprovals),
       queued: this.pending.flatMap(({ fields }) =>
         'message' in fields
           ? [{ id: fields.messageId, content: fields.message, files: fields.files.map((upload) => upload.part) }]
@@ -475,6 +483,8 @@ export class ChatEngine implements ChatStore {
 
     const paused = pausedMessage(this.messages())
 
+    this.decisions = {}
+
     // Read before `answered` hides them, since the resumed run reports results for these calls.
     const resolving = paused?.approvals ?? []
 
@@ -489,17 +499,47 @@ export class ChatEngine implements ChatStore {
   }
 
   /**
-   * Approve a paused tool call.
+   * Approve a paused tool call, resuming once every pending approval has an answer.
    */
   public approve(toolCallId: string): Promise<void> {
-    return this.respond({ [toolCallId]: { action: 'approve' } })
+    return this.decide(toolCallId, { action: 'approve' })
   }
 
   /**
-   * Reject a paused tool call.
+   * Reject a paused tool call, resuming once every pending approval has an answer.
    */
   public reject(toolCallId: string): Promise<void> {
-    return this.respond({ [toolCallId]: { action: 'reject' } })
+    return this.decide(toolCallId, { action: 'reject' })
+  }
+
+  /**
+   * Hold the answer to one paused tool call, then respond with all of them once none is left unanswered.
+   */
+  protected decide(toolCallId: string, decision: ApprovalDecision): Promise<void> {
+    const approvals = pausedMessage(this.messages())?.approvals ?? []
+
+    if (this.isBusy() || !approvals.some(({ id }) => id === toolCallId)) {
+      return this.respond({ [toolCallId]: decision })
+    }
+
+    this.decisions = { ...this.decisionsFor(approvals), [toolCallId]: decision }
+
+    if (approvals.some(({ id }) => this.decisions[id] === undefined)) {
+      this.notify()
+
+      return Promise.resolve()
+    }
+
+    return this.respond(this.decisions)
+  }
+
+  /**
+   * Get the held answers that still belong to a pending approval.
+   */
+  protected decisionsFor(approvals: PendingApproval[]): Record<string, ApprovalDecision> {
+    return Object.fromEntries(
+      approvals.flatMap(({ id }) => (this.decisions[id] === undefined ? [] : [[id, this.decisions[id]]])),
+    )
   }
 
   /**
@@ -1333,6 +1373,10 @@ export class ChatEngine implements ChatStore {
     }
 
     this.notify()
+
+    if (event.type === 'TOOL_CALL_RESULT') {
+      this.reportToolResult(event.toolCallId)
+    }
   }
 
   /**
@@ -1686,6 +1730,22 @@ export class ChatEngine implements ChatStore {
   protected recordResolvedCall(event: AgUiEvent): void {
     if (event.type === 'TOOL_CALL_RESULT') {
       this.transcript.recordResolvedCall(event)
+    }
+  }
+
+  /**
+   * Hand the page the tool call a result just settled.
+   */
+  protected reportToolResult(toolCallId: string): void {
+    const part = this.messages(this.config.history?.())
+      .flatMap((message) => message.parts)
+      .find(
+        (candidate): candidate is ChatToolPart =>
+          candidate.type === 'dynamic-tool' && candidate.toolCallId === toolCallId,
+      )
+
+    if (part !== undefined) {
+      this.config.onToolResult?.(part)
     }
   }
 

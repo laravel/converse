@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatRejectedFile, ChatSource } from '@laravel/converse'
+import type {
+  AgUiEvent,
+  ChatConnection,
+  ChatMessage,
+  ChatQueue,
+  ChatRejectedFile,
+  ChatSource,
+  ChatToolPart,
+} from '@laravel/converse'
 import { isAwaitingContent, isAwaitingNextPart } from '@laravel/converse'
 import { computed } from 'vue'
 import { useChat } from './composables/useChat'
@@ -33,6 +41,7 @@ const props = withDefaults(
     credentials?: RequestCredentials
     onEvent?: (event: AgUiEvent) => void
     onFinish?: (message: ChatMessage) => void
+    onToolResult?: (part: ChatToolPart) => void
     onError?: (error: Error) => void
     /**
      * Determine if there is an older page of messages to load.
@@ -63,6 +72,7 @@ const thread = useChat(() => props.chat, {
   credentials: () => props.credentials,
   onEvent: (event) => props.onEvent?.(event),
   onFinish: (message) => props.onFinish?.(message),
+  onToolResult: (part) => props.onToolResult?.(part),
   onError: (error) => props.onError?.(error),
 })
 
@@ -120,6 +130,7 @@ defineExpose({ ...thread, composer: composerBindings })
     :validation-errors="thread.validationErrors.value"
     :waiting-until="thread.waitingUntil.value"
     :pending-approvals="thread.pendingApprovals.value"
+    :decisions="thread.decisions.value"
     :queued="thread.queued.value"
     :can="thread.can.value"
     :infinite-scroll-props="thread.infiniteScrollProps.value"

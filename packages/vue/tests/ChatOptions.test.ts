@@ -7,7 +7,7 @@
  * a mounted component tells them apart.
  */
 
-import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage } from '@laravel/converse'
+import type { AgUiMessage, ChatAttachRequest, ChatConnection, ChatMessage, ChatToolPart } from '@laravel/converse'
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref, type App } from 'vue'
 import Chat from '../src/Chat.vue'
@@ -203,6 +203,29 @@ describe('<Chat>', () => {
     await slot().send('Hello')
 
     expect(seen).toEqual(['TEXT_MESSAGE_CONTENT', 'RUN_FINISHED'])
+
+    app.unmount()
+  })
+
+  it('hands each tool result to the listener it was given', async () => {
+    const results: ChatToolPart[] = []
+
+    const connection: ChatConnection = async ({ onEvent }) => {
+      onEvent({ type: 'TOOL_CALL_START', toolCallId: 'call-1', toolCallName: 'AddTodo' })
+      onEvent({ type: 'TOOL_CALL_END', toolCallId: 'call-1' })
+      onEvent({ type: 'TOOL_CALL_RESULT', messageId: 'tool-1', toolCallId: 'call-1', content: 'Added.' })
+      onEvent({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-1' })
+    }
+
+    const { app, slot } = mount({
+      chat: { endpoint: '/chat' },
+      connection,
+      onToolResult: (part: ChatToolPart) => results.push(part),
+    })
+
+    await slot().send('Add milk')
+
+    expect(results).toEqual([expect.objectContaining({ toolCallId: 'call-1', state: 'complete', output: 'Added.' })])
 
     app.unmount()
   })
