@@ -29,7 +29,7 @@ export function MessagePart({ part, calls, streaming }: MessagePartProps) {
     if (part.type === 'text' && part.text) {
         return (
             <div
-                className="space-y-3 leading-relaxed [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-neutral-100 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[0.9em] dark:[&_:not(pre)>code]:bg-neutral-800 [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-neutral-200 [&_blockquote]:pl-3 [&_blockquote]:text-neutral-500 dark:[&_blockquote]:border-neutral-700 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-neutral-200 [&_pre]:bg-neutral-50 [&_pre]:p-3 [&_pre]:text-xs dark:[&_pre]:border-neutral-800 dark:[&_pre]:bg-neutral-900 [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-neutral-200 [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-neutral-200 [&_th]:bg-neutral-50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold dark:[&_td]:border-neutral-800 dark:[&_th]:border-neutral-800 dark:[&_th]:bg-neutral-900 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5"
+                className="space-y-3 leading-relaxed [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-neutral-100 [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:text-[0.9em] dark:[&_:not(pre)>code]:bg-neutral-800 [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-neutral-200 [&_blockquote]:pl-3 [&_blockquote]:text-neutral-500 dark:[&_blockquote]:border-neutral-700 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-neutral-200 [&_pre]:bg-neutral-50 [&_pre]:p-3 [&_pre]:text-xs dark:[&_pre]:border-neutral-800 dark:[&_pre]:bg-neutral-900 [&_table]:block [&_table]:max-w-full [&_table]:border-collapse [&_table]:overflow-x-auto [&_td]:border [&_td]:border-neutral-200 [&_td]:px-2 [&_td]:py-1 dark:[&_td]:border-neutral-800 [&_th]:border [&_th]:border-neutral-200 [&_th]:bg-neutral-50 [&_th]:px-2 [&_th]:py-1 [&_th]:text-left [&_th]:font-semibold dark:[&_th]:border-neutral-800 dark:[&_th]:bg-neutral-900 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5"
                 dangerouslySetInnerHTML={{
                     __html: renderStreamingMarkdown(part.text),
                 }}
@@ -62,7 +62,9 @@ export function MessagePart({ part, calls, streaming }: MessagePartProps) {
                     />
                     {toolTitle(part.toolName)}
                     {calls.length > 1 && (
-                        <span className="text-neutral-500">×{calls.length}</span>
+                        <span className="text-neutral-500">
+                            ×{calls.length}
+                        </span>
                     )}
                     {toolNotes[part.state] && (
                         <span className="text-neutral-500">
@@ -83,11 +85,12 @@ export function MessagePart({ part, calls, streaming }: MessagePartProps) {
                                             {call.errorText}
                                         </p>
                                     )}
-                                    {!call.errorText && call.output !== null && (
-                                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap">
-                                            {call.output}
-                                        </pre>
-                                    )}
+                                    {!call.errorText &&
+                                        call.output !== null && (
+                                            <pre className="max-h-64 overflow-auto whitespace-pre-wrap">
+                                                {call.output}
+                                            </pre>
+                                        )}
                                 </div>
                             ),
                     )}

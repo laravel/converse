@@ -121,7 +121,8 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                 className="mb-2 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
                             >
                                 <p className="flex-1">
-                                    {errorCode === 'rate_limited' && waitingSeconds !== null
+                                    {errorCode === 'rate_limited' &&
+                                    waitingSeconds !== null
                                         ? `Too many messages. Sending again in ${waitingSeconds}s.`
                                         : error}
                                 </p>
@@ -146,7 +147,8 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
 
                         {!error && waitingSeconds !== null && (
                             <p className="mb-2 px-1 text-xs text-neutral-500">
-                                Sending again in {waitingSeconds}s. Messages you send now are queued until then.
+                                Sending again in {waitingSeconds}s. Messages you
+                                send now are queued until then.
                             </p>
                         )}
 

@@ -55,7 +55,7 @@ const groups = computed(() => foldToolCalls(props.message.parts));
             <button
                 v-if="canRetry"
                 type="button"
-                class="px-1 text-xs text-neutral-500 font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                class="px-1 text-xs font-medium text-neutral-500 underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
                 @click="$emit('retry')"
             >
                 Retry
