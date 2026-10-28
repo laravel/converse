@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Laravel\Ai\Contracts\ConversationStore as AiConversationStore;
@@ -117,6 +119,31 @@ it('stages no files for a turn sent to a busy thread', function (Closure $send):
 
     expect(Storage::disk('attachments')->allFiles())->toBeEmpty()
         ->and($this->received)->toBeNull();
+})->with(sendingFiles());
+
+it('stages no files for a turn over the rate limit', function (Closure $send): void {
+    RateLimiter::for('converse-send', fn (): Limit => Limit::perMinute(1)->by('owner'));
+
+    postWebTurn('First', 'helper', 'm0', 'thread-0')->assertAccepted();
+
+    $send('Look', 'helper')
+        ->assertTooManyRequests()
+        ->assertJsonPath('code', 'rate_limited');
+
+    expect(Storage::disk('attachments')->allFiles())->toBeEmpty();
+})->with(sendingFiles());
+
+it('stages no files for a turn over the running turns cap', function (Closure $send): void {
+    Queue::fake();
+    config()->set('converse.connections.web.concurrent_turns', 1);
+
+    postWebTurn('First', 'helper', 'm0', 'thread-0')->assertAccepted();
+
+    $send('Look', 'helper')
+        ->assertTooManyRequests()
+        ->assertJsonPath('code', 'concurrent_turn_limit');
+
+    expect(Storage::disk('attachments')->allFiles())->toBeEmpty();
 })->with(sendingFiles());
 
 it('stages no files for a message sent again after it was answered', function (Closure $send): void {

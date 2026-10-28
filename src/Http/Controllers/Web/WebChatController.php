@@ -76,6 +76,8 @@ class WebChatController
             return $this->approvalMismatch($thread);
         }
 
+        $this->limiter->assertWithinLimits($request, $thread);
+
         if ($event instanceof Message) {
             $event = $this->stageInboundAttachmentsAction->handle($request->driver(), $event);
         }

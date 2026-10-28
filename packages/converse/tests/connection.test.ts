@@ -156,6 +156,17 @@ describe('a refused turn', () => {
     expect(error.approvals).toEqual(approvals)
   })
 
+  it('carries the seconds a rate limited send says to wait', () => {
+    const error = toRequestError({
+      status: 429,
+      body: JSON.stringify({ message: 'Too many messages.', code: 'rate_limited', retryAfter: 12 }),
+    })
+
+    expect(error.code).toBe('rate_limited')
+    expect(error.retryAfter).toBe(12)
+    expect(toRequestError({ status: 429, body: JSON.stringify({ message: 'Busy.' }) }).retryAfter).toBeNull()
+  })
+
   it('is not an approval mismatch for a 409 that names no mismatch', () => {
     const error = toRequestError({
       status: 409,

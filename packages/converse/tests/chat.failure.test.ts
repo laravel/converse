@@ -18,6 +18,87 @@ import {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+describe('a rate limited send', () => {
+  const rateLimited = (retryAfter: number | null) => () => {
+    throw new ChatRequestError('Too many messages.', 429, {}, [], '', 'rate_limited', retryAfter)
+  }
+
+  it('holds a message sent during the wait, then sends it once the wait has passed', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+
+    expect(chat.errorCode).toBe('rate_limited')
+
+    await chat.send('Second')
+
+    expect(requests).toHaveLength(1)
+    expect(chat.queued.map(({ content }) => content)).toEqual(['Second'])
+    expect(chat.error).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(4999)
+
+    expect(requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
+    expect(chat.queued).toEqual([])
+  })
+
+  it('keeps the queue paused after the wait while the error is still showing', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+
+      rateLimited(5)()
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const first = chat.send('First')
+
+    await settle()
+    await chat.send('Queued behind it')
+
+    held.resolve()
+    await first
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(chat.errorCode).toBe('rate_limited')
+    expect(requests).toHaveLength(1)
+
+    chat.clearError()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'Queued behind it'])
+  })
+
+  it('sends the next message right away when the refusal says nothing about waiting', async () => {
+    const { connection, next, requests } = transport()
+
+    next(rateLimited(null))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+    await chat.send('Second')
+
+    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
+  })
 })
 
 describe('failure', () => {

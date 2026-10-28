@@ -14,7 +14,7 @@ The page renders a chat whose bot, routes, and turns live on the server. `Conver
 
 This skill ships with the installed Converse release. Every prop, render prop value, and hook it names exists in that release. For full options and types, read these sources:
 
-- The Converse web chat documentation. Run `search-docs` with these headings as queries: "Rendering the Chat", "Scrolling the Transcript", "Paginating Messages", "Starting New Threads", "Sending Messages From the Browser", "Sending Files From the Browser", "Approving Tools in the Browser", "Handling Errors", and "Building Your Own Chat". If `search-docs` returns nothing about Converse, read the "Web Chat" section of `vendor/laravel/converse/README.md`. Every example there shows both React and Vue.
+- The Converse web chat documentation. Run `search-docs` with these headings as queries: "Rendering the Chat", "Scrolling the Transcript", "Paginating Messages", "Starting New Threads", "Sending Messages From the Browser", "Sending Files From the Browser", "Approving Tools in the Browser", "Handling Errors", "Limiting Turns", and "Building Your Own Chat". If `search-docs` returns nothing about Converse, read the "Web Chat" section of `vendor/laravel/converse/README.md`. Every example there shows both React and Vue.
 - `node_modules/@laravel/converse-react/README.md`, for the lower-level API: "The `useChat` Hook", "Status", "Messages", "The Composer", "Anchoring The Transcript", "The Transport", and "`<Chat>` Props".
 - `node_modules/@laravel/converse-react/dist/index.d.ts`, for exact exports and types such as `ChatPayload`, `ChatMessage`, `ChatRef`, and each message part.
 
@@ -76,6 +76,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
 - For turns with tools or reasoning, render `message.parts` in order. `message.content` holds only the text.
 - Show the retry button only while `can.retry` is true, and approvals only while `can.approve` is true. Handler bots grant neither.
 - Messages queued during a turn live only in the browser, so a reload discards them.
+- A message over the server's limits fails with the `errorCode` `rate_limited` or `concurrent_turn_limit`, and `error` holds the text to show the user. After `rate_limited`, the chat queues new messages until the wait has passed, so keep the input enabled.
 
 ## Wire the page
 

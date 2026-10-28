@@ -46,6 +46,24 @@ class WebTurnLimiter
         return $this->coordinator->withChannelLock($thread, fn (): bool => $this->admitWithinCap($request, $thread, $concurrentTurns, $claim));
     }
 
+    /**
+     * @throws HttpResponseException
+     */
+    public function assertWithinLimits(WebChatRequest $request, Thread $thread): void
+    {
+        $concurrentTurns = $request->driver()->options()->concurrentTurns();
+
+        if ($concurrentTurns > 0 && $this->runs->liveRunCount($thread->forChannel()) >= $concurrentTurns) {
+            throw new HttpResponseException($this->tooManyRunning());
+        }
+
+        foreach ($this->limits($request) as $limit) {
+            if ($this->limiter->tooManyAttempts($this->key($limit), $limit->maxAttempts)) {
+                throw new HttpResponseException($this->tooManyTurns($request, $limit));
+            }
+        }
+    }
+
     public function refund(WebChatRequest $request): void
     {
         $this->release($this->limits($request));
@@ -57,13 +75,18 @@ class WebTurnLimiter
     protected function admitWithinCap(WebChatRequest $request, Thread $thread, int $concurrentTurns, Closure $claim): bool
     {
         if ($this->runs->liveRunCount($thread->forChannel()) >= $concurrentTurns) {
-            throw new HttpResponseException($this->noStore([
-                'message' => 'Too many answers are running at once. Try again once one has finished.',
-                'code' => 'concurrent_turn_limit',
-            ], 429));
+            throw new HttpResponseException($this->tooManyRunning());
         }
 
         return $this->throttle($request, $claim);
+    }
+
+    protected function tooManyRunning(): JsonResponse
+    {
+        return $this->noStore([
+            'message' => 'Too many answers are running at once. Try again once one has finished.',
+            'code' => 'concurrent_turn_limit',
+        ], 429);
     }
 
     /**

@@ -99,7 +99,7 @@ class ConverseServiceProvider extends ServiceProvider
                 }
 
                 return Limit::perMinute(10)->by(implode('|', [
-                    $stream->owner() ?? $request->ip(),
+                    $stream->driver()->owner($stream, $stream->participant(), $stream->bot()) ?? $request->ip(),
                     $stream->bot()->name(),
                     $stream->connectionName(),
                     $stream->threadId(),
@@ -109,7 +109,7 @@ class ConverseServiceProvider extends ServiceProvider
 
         if (RateLimiter::limiter('converse-send') === null) {
             RateLimiter::for('converse-send', fn (WebChatRequest $request): Limit => Limit::perMinute(10)->by(implode('|', [
-                $request->owner(),
+                $request->driver()->owner($request, $request->participant(), $request->bot()),
                 $request->bot()->name(),
                 $request->connectionName(),
             ])));

@@ -219,6 +219,8 @@ export class ChatEngine implements ChatStore {
 
   protected validationErrors: Record<string, string[]> = {}
 
+  protected rateLimitWait: ReturnType<typeof setTimeout> | null = null
+
   protected revision = 0
 
   protected active: LocalRun | null = null
@@ -422,7 +424,7 @@ export class ChatEngine implements ChatStore {
 
     const fields: TurnFields = { message: content, messageId, files: uploads }
 
-    if (!this.isBusy() && this.pending.length === 0) {
+    if (!this.isBusy() && this.pending.length === 0 && this.rateLimitWait === null) {
       this.notify()
 
       return this.run(fields, turn)
@@ -1697,7 +1699,7 @@ export class ChatEngine implements ChatStore {
    * Send the next queued turn, unless the run before it failed.
    */
   protected async drain(): Promise<void> {
-    if (this.status === 'error' || this.pending.length === 0) {
+    if (this.status === 'error' || this.rateLimitWait !== null || this.pending.length === 0) {
       return
     }
 
@@ -1773,7 +1775,34 @@ export class ChatEngine implements ChatStore {
       this.settleMismatch(failure.approvals, respondingTo)
     }
 
+    if (failure.retryAfter !== null) {
+      this.waitFor(failure.retryAfter)
+    }
+
     this.fail(failure, failure.code, failure.errors)
+  }
+
+  /**
+   * Hold the queued turns for the seconds a rate limited send said to wait, then send the next one.
+   */
+  protected waitFor(seconds: number): void {
+    this.stopWaiting()
+
+    this.rateLimitWait = setTimeout(() => {
+      this.rateLimitWait = null
+
+      void this.drain()
+    }, seconds * 1000)
+  }
+
+  /**
+   * Stop holding the queued turns for a rate limit.
+   */
+  protected stopWaiting(): void {
+    if (this.rateLimitWait !== null) {
+      clearTimeout(this.rateLimitWait)
+      this.rateLimitWait = null
+    }
   }
 
   /**
@@ -1849,6 +1878,7 @@ export class ChatEngine implements ChatStore {
    * Forget everything this browser was holding for the thread.
    */
   protected forgetLocalState(): void {
+    this.stopWaiting()
     this.transcript.forget()
     this.pending = []
     this.lastRun = null
