@@ -187,6 +187,61 @@ it('does not hold an expired run against the user', function (): void {
     postWebTurn('second', 'helper', 'm-2', 'thread-2')->assertAccepted();
 });
 
+it('refuses a turn that races past the early check to the running turns cap', function (): void {
+    Queue::fake();
+    config()->set('converse.connections.web.concurrent_turns', 1);
+
+    $runs = new class extends DatabaseRunStore
+    {
+        public bool $racing = false;
+
+        public function liveRunCount(Thread $channel): int
+        {
+            if ($this->racing) {
+                $this->racing = false;
+
+                return 0;
+            }
+
+            return parent::liveRunCount($channel);
+        }
+    };
+
+    app()->instance(RunStore::class, $runs);
+
+    postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
+
+    $runs->racing = true;
+
+    postWebTurn('second', 'helper', 'm-2', 'thread-2')
+        ->assertTooManyRequests()
+        ->assertJsonPath('code', 'concurrent_turn_limit');
+
+    expect(Run::query()->count())->toBe(1);
+});
+
+it('refuses a turn that races past the early check to the rate limit', function (): void {
+    $limiter = new class(cache()->driver()) extends CacheRateLimiter
+    {
+        public function tooManyAttempts($key, $maxAttempts): bool
+        {
+            return false;
+        }
+    };
+
+    $limiter->for('converse-send', fn (Request $request): Limit => Limit::perMinute(1)->by('everyone'));
+
+    app()->instance(CacheRateLimiter::class, $limiter);
+
+    postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
+
+    postWebTurn('second', 'helper', 'm-2', 'thread-2')
+        ->assertTooManyRequests()
+        ->assertJsonPath('code', 'rate_limited');
+
+    expect(Run::query()->count())->toBe(1);
+});
+
 it('frees the slot of a run that finished before it would have expired', function (): void {
     Queue::fake();
     config()->set('converse.connections.web.concurrent_turns', 1);
