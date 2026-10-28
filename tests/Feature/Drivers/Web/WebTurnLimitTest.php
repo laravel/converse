@@ -289,7 +289,7 @@ it('answers that the thread is busy, not that the cap is reached, when two sends
     postWebTurn('second', 'helper', 'm-2', 'thread-1')->assertConflict();
 });
 
-it('answers that the chat is busy when the running turns cannot be counted in time', function (): void {
+it('asks the browser to wait a second when the running turns cannot be counted in time', function (): void {
     app()->instance(ThreadCoordinator::class, new class(app('cache')->store()) extends ThreadCoordinator
     {
         public function withChannelLock(Thread $thread, Closure $callback): mixed
@@ -299,8 +299,11 @@ it('answers that the chat is busy when the running turns cannot be counted in ti
     });
 
     postWebTurn('hello', 'helper')
-        ->assertServiceUnavailable()
-        ->assertHeader('Cache-Control', 'no-store, private');
+        ->assertTooManyRequests()
+        ->assertHeader('Retry-After', '1')
+        ->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('code', 'rate_limited')
+        ->assertJsonPath('retryAfter', 1);
 
     expect(Run::query()->count())->toBe(0);
 });

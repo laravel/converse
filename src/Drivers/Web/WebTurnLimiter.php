@@ -50,7 +50,7 @@ class WebTurnLimiter
         try {
             return $this->coordinator->withChannelLock($thread, fn (): bool => $this->admitWithinConcurrentTurns($request, $thread, $claim));
         } catch (LockTimeoutException) {
-            throw new HttpResponseException($this->noStore(['message' => 'The chat is busy. Try again in a moment.'], 503));
+            throw new HttpResponseException($this->tooManyAtOnce());
         }
     }
 
@@ -103,6 +103,15 @@ class WebTurnLimiter
             'message' => 'Too many answers are running at once. Try again once one has finished.',
             'code' => 'concurrent_turn_limit',
         ], 429);
+    }
+
+    protected function tooManyAtOnce(): JsonResponse
+    {
+        return $this->noStore([
+            'message' => 'Too many messages. Try again in 1 second.',
+            'code' => 'rate_limited',
+            'retryAfter' => 1,
+        ], 429)->header('Retry-After', '1');
     }
 
     /**
