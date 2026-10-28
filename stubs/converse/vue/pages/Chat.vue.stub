@@ -24,6 +24,8 @@ defineProps<{ chat: ChatPayload }>();
             clearError,
             composer,
             infiniteScrollProps,
+            waitingSeconds,
+            errorCode,
         }"
     >
         <div class="flex min-h-0 grow basis-0 flex-col">
@@ -127,7 +129,10 @@ defineProps<{ chat: ChatPayload }>();
                     role="alert"
                     class="mb-2 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
                 >
-                    <p class="flex-1">{{ error }}</p>
+                    <p v-if="errorCode === 'rate_limited' && waitingSeconds !== null" class="flex-1">
+                        Too many messages. Sending again in {{ waitingSeconds }}s.
+                    </p>
+                    <p v-else class="flex-1">{{ error }}</p>
                     <button
                         v-if="can.retry"
                         type="button"
@@ -144,6 +149,10 @@ defineProps<{ chat: ChatPayload }>();
                         Dismiss
                     </button>
                 </div>
+
+                <p v-else-if="waitingSeconds !== null" class="mb-2 px-1 text-xs text-neutral-500">
+                    Sending again in {{ waitingSeconds }}s. Messages you send now are queued until then.
+                </p>
 
                 <ChatComposer
                     v-model="composer.draft"

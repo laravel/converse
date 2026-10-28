@@ -147,6 +147,35 @@ describe('a rate limited send', () => {
     expect(chat.store.getState().waitingUntil).toBeNull()
   })
 
+  it('counts down the seconds left in the wait, and stops counting once it ends', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next } = transport()
+
+    next(rateLimited(3))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+
+    expect(chat.store.getState().waitingSeconds).toBe(3)
+
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(chat.store.getState().waitingSeconds).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(chat.store.getState().waitingSeconds).toBeNull()
+
+    const listener = vi.fn()
+
+    chat.store.subscribe(listener)
+    await vi.advanceTimersByTimeAsync(3000)
+
+    expect(listener).not.toHaveBeenCalled()
+  })
+
   it('drops the refused message with its thread, and keeps holding messages, since the limit spans every thread', async () => {
     vi.useFakeTimers()
 

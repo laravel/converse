@@ -46,6 +46,8 @@ export type ChatState = {
   validationErrors: Record<string, string[]>
   // When a rate limited send may go again, in milliseconds since the epoch.
   waitingUntil: number | null
+  // The seconds left until then, counting down once a second.
+  waitingSeconds: number | null
   pendingApprovals: PendingApproval[]
   // The answers given so far, held until every pending approval has one.
   decisions: Record<string, ApprovalDecision>
@@ -225,7 +227,11 @@ export class ChatEngine implements ChatStore {
 
   protected validationErrors: Record<string, string[]> = {}
 
-  protected rateLimitWait: { until: number; timer: ReturnType<typeof setTimeout> } | null = null
+  protected rateLimitWait: {
+    until: number
+    timer: ReturnType<typeof setTimeout>
+    ticker: ReturnType<typeof setInterval>
+  } | null = null
 
   protected revision = 0
 
@@ -340,6 +346,7 @@ export class ChatEngine implements ChatStore {
       errorCode: this.errorCode,
       validationErrors: this.validationErrors,
       waitingUntil: this.rateLimitWait?.until ?? null,
+      waitingSeconds: this.waitingSeconds(),
       pendingApprovals,
       decisions: this.decisionsFor(pendingApprovals),
       queued: this.pending.flatMap(({ fields }) =>
@@ -1877,19 +1884,43 @@ export class ChatEngine implements ChatStore {
    * Hold the queued turns for the seconds a rate limited send said to wait, then send the next one.
    */
   protected waitFor(seconds: number): void {
-    if (this.rateLimitWait !== null) {
-      clearTimeout(this.rateLimitWait.timer)
-    }
+    this.stopWaiting()
 
     this.rateLimitWait = {
       until: Date.now() + seconds * 1000,
       timer: setTimeout(() => {
-        this.rateLimitWait = null
+        this.stopWaiting()
         this.notify()
 
         void this.drain()
       }, seconds * 1000),
+      ticker: setInterval(() => this.notify(), 1000),
     }
+  }
+
+  /**
+   * Stop waiting out a rate limit, along with its countdown.
+   */
+  protected stopWaiting(): void {
+    if (this.rateLimitWait === null) {
+      return
+    }
+
+    clearTimeout(this.rateLimitWait.timer)
+    clearInterval(this.rateLimitWait.ticker)
+
+    this.rateLimitWait = null
+  }
+
+  /**
+   * Get the seconds left in a rate limit's wait.
+   */
+  protected waitingSeconds(): number | null {
+    if (this.rateLimitWait === null) {
+      return null
+    }
+
+    return Math.max(0, Math.ceil((this.rateLimitWait.until - Date.now()) / 1000))
   }
 
   /**

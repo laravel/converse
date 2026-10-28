@@ -1877,7 +1877,15 @@ RateLimiter::for('converse-send', function (Request $request) {
 });
 ```
 
-Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. The chat queues that message again, along with any the user sends in the meantime, and sends them once those seconds have passed. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, so you may show the user how long is left.
+Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. The chat queues that message again, along with any the user sends in the meantime, and sends them once those seconds have passed. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, and its `waitingSeconds` value counts down the seconds left once a second, so you may show the user how long is left:
+
+```tsx tab=React
+{waitingSeconds !== null && <p>Sending again in {waitingSeconds}s.</p>}
+```
+
+```vue tab=Vue
+<p v-if="waitingSeconds !== null">Sending again in {{ waitingSeconds }}s.</p>
+```
 
 In addition, each user may have at most 3 turns running at once with each bot, across all of their threads. Converse answers a message beyond this number with a `429` response and the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable:
 

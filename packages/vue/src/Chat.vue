@@ -129,6 +129,7 @@ defineExpose({ ...thread, composer: composerBindings })
     :error-code="thread.errorCode.value"
     :validation-errors="thread.validationErrors.value"
     :waiting-until="thread.waitingUntil.value"
+    :waiting-seconds="thread.waitingSeconds.value"
     :pending-approvals="thread.pendingApprovals.value"
     :decisions="thread.decisions.value"
     :queued="thread.queued.value"
