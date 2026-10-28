@@ -1842,7 +1842,9 @@ RateLimiter::for('converse-send', function (Request $request) {
 });
 ```
 
-Including the `bot` route parameter in the key gives each bot its own limit, as the default does. For a `web` connection with its own [`guard`](#identifying-web-users), you should read the user from that guard, such as `$request->user('admin')`. You may remove the limit by returning `Limit::none()` from your limiter. Since Converse counts a turn before the turn has a response, limits that use the `after` method are not supported. Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. Until those seconds have passed, the chat queues the messages the user sends and sends them once the wait is over. Meanwhile, the chat's `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, so you may show the user how long is left.
+Like the default, this limiter keys each limit by the user and the bot, so each bot keeps its own limit. For a `web` connection with its own [`guard`](#identifying-web-users), you should read the user from that guard, such as `$request->user('admin')`. You may remove the limit by returning `Limit::none()` from your limiter. Since Converse counts a turn before the turn has a response, it does not support limits that use the `after` method.
+
+Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. Until those seconds have passed, the chat queues the messages the user sends. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, so you may show the user how long is left.
 
 In addition, each user may have at most 3 turns running at once with each bot, across all of their threads. Converse answers a message beyond this number with a `429` response and the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable:
 
