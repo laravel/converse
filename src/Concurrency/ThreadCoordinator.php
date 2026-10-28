@@ -90,6 +90,26 @@ class ThreadCoordinator
     public function clearFailure(Thread $thread): void
     {
         $this->cache->forget($this->threadKey('failure', $thread));
+        $this->clearRateLimits($thread);
+    }
+
+    public function rateLimits(Thread $thread): int
+    {
+        return $this->counter($this->threadKey('rate-limit', $thread)) ?? 0;
+    }
+
+    public function markRateLimited(Thread $thread, int $retryAfter): int
+    {
+        $rateLimits = $this->rateLimits($thread) + 1;
+
+        $this->cache->put($this->threadKey('rate-limit', $thread), $rateLimits, $this->coordinationSeconds($retryAfter));
+
+        return $rateLimits;
+    }
+
+    public function clearRateLimits(Thread $thread): void
+    {
+        $this->cache->forget($this->threadKey('rate-limit', $thread));
     }
 
     public function isSteered(Thread $thread): bool

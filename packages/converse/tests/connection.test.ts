@@ -279,15 +279,19 @@ describe('the transport a chat is given options for', () => {
     expect(second).toHaveBeenCalledOnce()
     expect(transport.attach).toBeUndefined()
     expect(transport.cancel).toBeUndefined()
+    expect(transport.fetchFile).toBeUndefined()
   })
 
-  it("forwards the given connection's attach and cancel", async () => {
+  it("forwards the given connection's attach, cancel and fetchFile", async () => {
     const given: ChatConnection = async () => {}
     const attach = vi.fn(async () => {})
     const cancel = vi.fn(async () => {})
+    const fetchFile = vi.fn(async () => new Response('1'))
+    const signal = new AbortController().signal
 
     given.attach = attach
     given.cancel = cancel
+    given.fetchFile = fetchFile
 
     const transport = transportFor(
       () => payload(),
@@ -302,8 +306,11 @@ describe('the transport a chat is given options for', () => {
     })
     await transport.cancel?.({ threadId: 'conv-1', runId: 'run-1' })
 
+    await transport.fetchFile?.({ url: '/files/1', signal })
+
     expect(attach).toHaveBeenCalledOnce()
     expect(cancel).toHaveBeenCalledWith({ threadId: 'conv-1', runId: 'run-1' })
+    expect(fetchFile).toHaveBeenCalledWith({ url: '/files/1', signal })
   })
 
   it('refuses a connection handed options it will never read, as soon as it is built', () => {

@@ -186,6 +186,12 @@ it('throws when Slack reports an API error', function (): void {
     $this->driver->sendMessage(new Thread('slack', 'nope'), 'Hello');
 })->throws(DriverException::class, 'channel_not_found');
 
+it('throws when Slack does not answer with json', function (): void {
+    Http::fake(['slack.com/*' => Http::response('Service Unavailable')]);
+
+    $this->driver->sendMessage(new Thread('slack', 'C123'), 'Hello');
+})->throws(DriverException::class, 'Slack API call [chat.postMessage] failed with error [invalid response].');
+
 it('throws when Slack opens a direct message without a channel', function (): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true, 'channel' => []])]);
 

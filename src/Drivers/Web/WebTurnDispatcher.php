@@ -6,6 +6,7 @@ namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
+use Laravel\Ai\Approvals\Decisions;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
@@ -15,6 +16,8 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Contracts\Turn;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Enums\WebExecution;
+use Laravel\Converse\Events\WebApprovalResolved;
+use Laravel\Converse\Events\WebTurnAccepted;
 use Laravel\Converse\Exceptions\DuplicateMessageException;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Runs\HeldRunEvents;
@@ -30,6 +33,7 @@ class WebTurnDispatcher
         protected TurnRunner $turns,
         protected WebTurnFactory $factory,
         protected ConversationStore $conversations,
+        protected WebTranscript $transcript,
     ) {}
 
     /**
@@ -48,6 +52,9 @@ class WebTurnDispatcher
         WebChatOptions $options,
         HeldRunEvents $held = new HeldRunEvents,
     ): int {
+        $decisions = $input->decisions();
+        $approvals = $decisions instanceof Decisions ? $this->transcript->pendingApprovals($thread) ?? [] : [];
+
         try {
             $turn = $this->factory->make(
                 bot: $bot,
@@ -65,6 +72,12 @@ class WebTurnDispatcher
             }
 
             $held->storeReplies($this->conversations);
+
+            if ($decisions instanceof Decisions) {
+                event(new WebApprovalResolved($thread, $runId, $approvals, $decisions));
+            }
+
+            event(new WebTurnAccepted($thread, $runId, $prompt->offset() === 0));
 
             $conversation = $this->agentConversation($turn);
 
@@ -95,7 +108,7 @@ class WebTurnDispatcher
     {
         $threadId = $event->thread()->id();
         $messageId = $event->id() ?? (string) Str::uuid7();
-        $prompt = $event->text() === '' ? [] : TurnEvents::message($messageId, 'user', $event->text(), clientMessageId: $event->id());
+        $prompt = $this->promptEvents($event, $messageId);
 
         try {
             $range = $this->runs->appendPrompt($runId, $messageId, [
@@ -111,6 +124,8 @@ class WebTurnDispatcher
 
             $held->storeReplies($this->conversations);
 
+            event(new WebTurnAccepted($event->thread(), $runId, $range->offset() === 0));
+
             $this->runs->finish($runId, RunStatus::Completed);
         } catch (Throwable $throwable) {
             $this->turns->abandon($runId);
@@ -119,6 +134,18 @@ class WebTurnDispatcher
         }
 
         return $range->offset();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected function promptEvents(Message $event, string $messageId): array
+    {
+        if ($event->text() === '' && ! $event->hasAttachments()) {
+            return [];
+        }
+
+        return TurnEvents::message($messageId, 'user', $event->text(), clientMessageId: $event->id());
     }
 
     protected function storeUserMessage(Message $message): void

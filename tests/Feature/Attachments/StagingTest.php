@@ -76,6 +76,24 @@ it('stages an allowed attachment onto the configured disk', function (): void {
         ->and($attachment->contents())->toBe('hello world');
 });
 
+it('reads a stored attachment from its disk rather than downloading it', function (): void {
+    Storage::disk('attachments')->put('exports/notes.txt', 'hello world');
+
+    $stored = new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
+        name: 'notes.txt',
+        id: 'F1',
+        disk: 'attachments',
+        path: 'exports/notes.txt',
+    );
+
+    $message = $this->action->handle($this->fake, stagedMessage($stored));
+
+    expect($message->unavailableAttachments())->toBeEmpty()
+        ->and($message->attachments()[0]->contents())->toBe('hello world');
+});
+
 it('never derives the stored path from the supplied filename', function (): void {
     $this->fake->withAttachmentContents('F1', 'hello');
     $message = stagedMessage(inbound('F1', 'text/plain', name: '../../../../etc/passwd'));
@@ -114,6 +132,41 @@ it('reports an oversized attachment as too large', function (): void {
     $message = $this->action->handle($this->fake, $message);
 
     expect($message->unavailableAttachments()[0]->unavailable())->toBe('the file is too large');
+});
+
+it('hands back a refused attachment without the bytes it arrived with', function (): void {
+    $message = stagedMessage(new Attachment(
+        type: AttachmentType::Audio,
+        mimeType: 'audio/ogg',
+        name: 'voice.ogg',
+        size: 5,
+        id: 'F1',
+        contents: 'voice',
+    ));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments())->toBeEmpty()
+        ->and($message->unavailableAttachments()->sole()->hasContents())->toBeFalse()
+        ->and($message->unavailableAttachments()->sole()->name())->toBe('voice.ogg');
+});
+
+it('files a refused attachment that arrived already stored as unavailable', function (): void {
+    Storage::disk('attachments')->put('elsewhere/voice.ogg', 'voice');
+
+    $message = stagedMessage(new Attachment(
+        type: AttachmentType::Audio,
+        mimeType: 'audio/ogg',
+        id: 'F1',
+        disk: 'attachments',
+        path: 'elsewhere/voice.ogg',
+    ));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments())->toBeEmpty()
+        ->and($message->unavailableAttachments()->sole()->isStored())->toBeFalse()
+        ->and($message->unavailableAttachments()->sole()->unavailable())->toBe('this bot cannot read audio files');
 });
 
 it('drops an attachment whose bytes are not what the platform declared', function (): void {
@@ -212,7 +265,7 @@ it('reuses the sniffed media type instead of the one the platform declared', fun
         ->and($second->attachments()[0]->type())->toBe(AttachmentType::Document);
 });
 
-it('discards attachments a driver cannot download', function (): void {
+it('reports the attachments a driver cannot download as unavailable, staging those that carry their contents', function (): void {
     $driver = new class(['name' => 'plain']) extends BaseDriver
     {
         public function verify(Request $request): bool
@@ -231,12 +284,42 @@ it('discards attachments a driver cannot download', function (): void {
         }
     };
 
-    $message = stagedMessage(inbound('F1', 'text/plain'));
+    $carried = new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
+        name: 'notes.txt',
+        size: 11,
+        id: 'F2',
+        contents: 'hello world',
+    );
+
+    $message = stagedMessage(inbound('F1', 'text/plain'), $carried);
 
     $message = $this->action->handle($driver, $message);
 
     expect($driver)->not->toBeInstanceOf(SupportsDownloadAttachments::class)
-        ->and($message->attachments())->toBeEmpty();
+        ->and($message->attachments())->toHaveCount(1)
+        ->and($message->attachments()[0]->id())->toBe('F2')
+        ->and($message->attachments()[0]->contents())->toBe('hello world')
+        ->and($message->unavailableAttachments()->map(fn (Attachment $attachment): array => [$attachment->id(), $attachment->unavailable()])->all())
+        ->toBe([['F1', 'this connection cannot download files']]);
+});
+
+it('stages an attachment that carries its contents without downloading it', function (): void {
+    $message = stagedMessage(new Attachment(
+        type: AttachmentType::Document,
+        mimeType: 'text/plain',
+        name: 'notes.txt',
+        size: 11,
+        id: 'F1',
+        contents: 'hello world',
+    ));
+
+    $message = $this->action->handle($this->fake, $message);
+
+    expect($message->attachments()[0]->isStored())->toBeTrue()
+        ->and($message->attachments()[0]->hasContents())->toBeFalse()
+        ->and($message->attachments()[0]->contents())->toBe('hello world');
 });
 
 it('stays quiet about a file the sender got wrong', function (string $mimeType, ?int $size, string $contents, string $summary): void {

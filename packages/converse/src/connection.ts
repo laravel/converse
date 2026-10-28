@@ -107,7 +107,7 @@ export function transportFor(source: () => ChatSource, options: () => TransportO
 
   const connection: ChatConnection = (request) => resolve()(request)
 
-  // Getters, since the store probes `attach` and `cancel` by presence and the transport they belong to may change.
+  // Getters, since the store probes these members by presence and the transport they belong to may change.
   Object.defineProperty(connection, 'attach', {
     get: (): ChatConnection['attach'] => {
       const attach = resolve().attach
@@ -121,6 +121,14 @@ export function transportFor(source: () => ChatSource, options: () => TransportO
       const cancel = resolve().cancel
 
       return cancel === undefined ? undefined : (request) => cancel(request)
+    },
+  })
+
+  Object.defineProperty(connection, 'fetchFile', {
+    get: (): ChatConnection['fetchFile'] => {
+      const fetchFile = resolve().fetchFile
+
+      return fetchFile === undefined ? undefined : (request) => fetchFile(request)
     },
   })
 

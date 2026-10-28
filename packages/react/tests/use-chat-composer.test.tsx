@@ -116,6 +116,39 @@ describe('the draft', () => {
   })
 })
 
+describe('the files', () => {
+  it('re-renders as files are attached and removed', () => {
+    renderComposer()
+
+    const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+
+    act(() => latest.addFiles([receipt]))
+
+    expect(latest.files).toEqual([receipt])
+
+    act(() => latest.removeFile(receipt))
+
+    expect(latest.files).toEqual([])
+  })
+
+  it('re-renders with the files the upload policy rejected, and lists the types a file input may offer', () => {
+    const chat = createChat({
+      source: () => ({ endpoint: '/chat', attachments: { maxFiles: 5, maxBytes: 1024, mimeTypes: ['image/*'] } }),
+      connection: neverResolves,
+    })
+    const archive = new File(['PK'], 'archive.zip', { type: 'application/zip' })
+
+    render(<Harness chat={chat} />)
+
+    expect(latest.accept).toBe('image/*')
+
+    act(() => latest.addFiles([archive]))
+
+    expect(latest.files).toEqual([])
+    expect(latest.rejectedFiles).toEqual([{ file: archive, reason: 'The attachment type is not allowed.' }])
+  })
+})
+
 describe('beginning a turn', () => {
   it('runs the callback on screen, not one from a render that has not committed', async () => {
     const chat = createChat({

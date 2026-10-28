@@ -9,7 +9,6 @@ use Illuminate\Testing\TestResponse;
 use Inertia\Inertia;
 use Inertia\ServiceProvider as InertiaServiceProvider;
 use Laravel\Ai\Contracts\ConversationStore;
-use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -19,6 +18,7 @@ use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
@@ -54,7 +54,7 @@ it('hands a handler bot the payload as an array', function (): void {
 
     $chat = Converse::chat('helper')->toArray();
 
-    expect(array_keys($chat))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities'])
+    expect(array_keys($chat))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities', 'attachments'])
         ->and($chat)->toMatchArray([
             'threadId' => 'thread-1',
             'endpoint' => '/converse/helper/web',
@@ -69,12 +69,24 @@ it('hands a handler bot the payload as an array', function (): void {
 it('hands an agent bot the payload as an array', function (): void {
     postWebTurn('first');
 
-    expect(array_keys(Converse::chat('support')->toArray()))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities'])
+    expect(array_keys(Converse::chat('support')->toArray()))->toBe(['threadId', 'offset', 'endpoint', 'streamEndpoint', 'messages', 'interrupts', 'transcriptPath', 'capabilities', 'attachments'])
         ->and(Converse::chat('support')->toArray())->toMatchArray([
             'threadId' => 'thread-1',
             'transcriptPath' => null,
             'capabilities' => ['streaming' => true, 'approvals' => true, 'retry' => true],
         ]);
+});
+
+it('hands the page the upload policy, so the browser may refuse a file before sending it', function (): void {
+    config()->set('converse.attachments.max_files', 3);
+    config()->set('converse.attachments.max_bytes', 2048);
+    config()->set('converse.attachments.mime_types', ['image/*', 'application/pdf']);
+
+    expect(Converse::chat('support')->toArray()['attachments'])->toBe([
+        'maxFiles' => 3,
+        'maxBytes' => 2048,
+        'mimeTypes' => ['image/*', 'application/pdf'],
+    ]);
 });
 
 it('serializes the payload to JSON', function (): void {
@@ -251,7 +263,7 @@ it('has no older page for a conversation store that cannot page', function (): v
     postWebTurn('one', messageId: 'a1');
     postWebTurn('two', messageId: 'a2');
 
-    app()->instance(ConversationStore::class, new RecordedPromptConversationStore(app(ConversationStore::class), 'unused', 'unused', 'unused'));
+    app()->instance(ConversationStore::class, new BasicConversationStore(app(ConversationStore::class)));
 
     $first = inertiaChat('support')->json();
     $older = inertiaChat('support', cursor: new Cursor(['agent' => 'anything'])->encode())->json();

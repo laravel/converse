@@ -1,4 +1,13 @@
-import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSession, ChatSource } from '@laravel/converse'
+import type {
+  AgUiEvent,
+  ChatComposer,
+  ChatConnection,
+  ChatMessage,
+  ChatQueue,
+  ChatRejectedFile,
+  ChatSession,
+  ChatSource,
+} from '@laravel/converse'
 import type { CSSProperties, ReactNode, Ref, RefCallback } from 'react'
 import type { UseChatReturn } from './hooks/use-chat'
 
@@ -52,7 +61,18 @@ export type ChatComposerBindings = {
    * Render on an empty element placed last inside the container.
    */
   spacerStyle: CSSProperties
-  submit: (message?: string) => void
+  files: readonly File[]
+  /**
+   * The files the last attach rejected, each with the reason the upload policy gave.
+   */
+  rejectedFiles: readonly ChatRejectedFile[]
+  /**
+   * Bind to the file input: `<input type="file" accept={composer.accept}>`.
+   */
+  accept: string
+  addFiles: ChatComposer['addFiles']
+  removeFile: ChatComposer['removeFile']
+  submit: ChatComposer['submit']
   clear: () => void
 }
 

@@ -12,6 +12,7 @@ use Laravel\Converse\Cards\Button;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
@@ -26,9 +27,9 @@ trait RendersApprovalCards
     /**
      * @param  array<string, bool>  $decisions
      */
-    public function resolveApproval(Thread $thread, SentMessage $request, array $decisions): SentMessage
+    public function resolveApproval(Thread $thread, Approval $approval, SentMessage $request, array $decisions): SentMessage
     {
-        $card = Card::make(Approval::decisionSummary($decisions));
+        $card = Card::make(Approval::decisionSummary($decisions))->withChildren(...$this->approvalDetails($approval));
 
         $driver = $this;
 
@@ -41,7 +42,7 @@ trait RendersApprovalCards
 
     protected function approvalCard(Approval $approval): Card
     {
-        $children = $approval->tools()->flatMap(fn (ApprovalTool $tool): array => $this->approvalToolFields($tool))->all();
+        $children = $this->approvalDetails($approval);
 
         $children[] = Actions::make(
             Button::make(Approval::APPROVE_ACTION)->withLabel('Approve')->withValue($approval->token())->primary(),
@@ -52,21 +53,45 @@ trait RendersApprovalCards
     }
 
     /**
-     * @return array<int, Fields>
+     * @return array<int, Fields|Text>
      */
-    protected function approvalToolFields(ApprovalTool $tool): array
+    protected function approvalDetails(Approval $approval): array
+    {
+        return $approval->tools()->flatMap(fn (ApprovalTool $tool): array => $this->approvalToolDetails($tool))->all();
+    }
+
+    /**
+     * @return array<int, Fields|Text>
+     */
+    protected function approvalToolDetails(ApprovalTool $tool): array
     {
         $fields = [Field::make('Tool', $tool->name())];
+        $blocks = [];
 
         if ($tool->reason() !== null && $tool->reason() !== '') {
             $fields[] = Field::make('Reason', $tool->reason());
         }
 
         foreach ($tool->arguments() as $name => $value) {
+            if (is_string($value) && str_contains($value, "\n")) {
+                $blocks[] = $this->approvalBlock((string) $name, $value);
+
+                continue;
+            }
+
+            if ((is_array($value) && $value !== []) || is_object($value)) {
+                $blocks[] = $this->approvalBlock((string) $name, json_encode($value, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'json');
+
+                continue;
+            }
+
             $fields[] = Field::make((string) $name, $this->approvalArgument($value));
         }
 
-        return collect($fields)->chunk(Fields::MAX_FIELDS)->map(fn (Collection $chunk): Fields => Fields::make(...$chunk))->values()->all();
+        return [
+            ...collect($fields)->chunk(Fields::MAX_FIELDS)->map(fn (Collection $chunk): Fields => Fields::make(...$chunk))->values()->all(),
+            ...$blocks,
+        ];
     }
 
     protected function approvalArgument(mixed $value): string
@@ -80,5 +105,16 @@ trait RendersApprovalCards
         };
 
         return $value === '' ? '—' : $value;
+    }
+
+    protected function approvalBlock(string $name, string $content, string $language = 'text'): Text
+    {
+        preg_match_all('/`+/', $content, $runs);
+
+        $longest = max([0, ...array_map(strlen(...), $runs[0])]);
+
+        $fence = str_repeat('`', max(3, $longest + 1));
+
+        return Text::make("**{$name}**\n{$fence}{$language}\n{$content}\n{$fence}");
     }
 }

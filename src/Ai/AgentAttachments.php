@@ -35,11 +35,13 @@ class AgentAttachments
 
     protected static function file(Attachment $attachment): File
     {
-        return (match ($attachment->type()) {
+        $file = match ($attachment->type()) {
             AttachmentType::Image => Image::fromStorage((string) $attachment->path(), $attachment->disk()),
             AttachmentType::Video => Video::fromStorage((string) $attachment->path(), $attachment->disk()),
             AttachmentType::Audio => Audio::fromStorage((string) $attachment->path(), $attachment->disk()),
             AttachmentType::Document => Document::fromStorage((string) $attachment->path(), $attachment->disk()),
-        })->as($attachment->label())->withMimeType($attachment->mediaType());
+        };
+
+        return $file->as($attachment->name() ?? basename((string) $attachment->path()))->withMimeType($attachment->mediaType());
     }
 }

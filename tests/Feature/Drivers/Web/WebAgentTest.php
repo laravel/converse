@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
@@ -16,6 +17,7 @@ use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Ai\Tools\ListMessages;
 use Laravel\Converse\Ai\Tools\SendCard;
 use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotRegistrar;
@@ -41,6 +43,10 @@ use Laravel\Converse\ThreadContext;
 use Laravel\Converse\ThreadEventRange;
 
 beforeEach(function (): void {
+    Storage::fake('attachments');
+
+    config()->set('converse.attachments.disk', 'attachments');
+
     ToolAgent::$declared = [];
     ToolAgent::$resolved = [];
     ContextRecordingAgent::$thread = null;
@@ -209,13 +215,54 @@ it('keeps the attachments of a message bot middleware rewrote', function (): voi
         ->connection('web')
         ->middleware(fn (Message $message, Closure $next): mixed => $next($message->withText('Rewritten')));
 
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
+    $this->postJson('/converse/support/web', webTurnPayload([
         ['type' => 'text', 'text' => 'Look at this'],
-        ['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png', 'mimeType' => 'image/png']],
+        webImagePart(),
         ['type' => 'text', 'text' => 'please'],
-    ]]]]))->assertAccepted();
+    ]))->assertAccepted();
 
     PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Rewritten' && $prompt->attachments->count() === 1);
+});
+
+it('hands bot middleware on a web agent the stored attachments', function (): void {
+    $seen = null;
+
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next) use (&$seen): mixed {
+            $seen = $message->attachments()->first();
+
+            return $next($message);
+        });
+
+    $this->postJson('/converse/support/web', webTurnPayload([
+        ['type' => 'text', 'text' => 'Look at this'],
+        [...webImagePart(), 'metadata' => ['filename' => '../receipt.png']],
+    ]))->assertAccepted();
+
+    expect($seen)->toBeInstanceOf(Attachment::class)
+        ->and($seen->isStored())->toBeTrue()
+        ->and($seen->name())->toBe('receipt.png')
+        ->and(Storage::disk('attachments')->exists((string) $seen->path()))->toBeTrue();
+});
+
+it('echoes no prompt for a blank message bot middleware dropped', function (): void {
+    Converse::agent('support', PersistentMemoryAgent::class)
+        ->connection('web')
+        ->middleware(function (Message $message, Closure $next): null {
+            $message->thread()->send('Please upgrade to keep chatting.');
+
+            return null;
+        });
+
+    postWebTurn('')->assertAccepted();
+
+    expect(threadEventTypes())->toBe([
+        'RUN_STARTED',
+        'TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END',
+        'RUN_FINISHED',
+    ])
+        ->and(runTextDeltas())->toBe(['Please upgrade to keep chatting.']);
 });
 
 it('answers with what bot middleware sent before it dropped a message to a web agent', function (): void {

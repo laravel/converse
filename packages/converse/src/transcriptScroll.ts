@@ -8,6 +8,9 @@ export const promptAttribute = 'data-prompt'
  */
 const GESTURES = ['wheel', 'touchmove', 'mousedown', 'keydown'] as const
 
+// Media that finishes loading grows the transcript without a DOM change, and its events do not bubble.
+const MEDIA_EVENTS = ['load', 'loadedmetadata'] as const
+
 /**
  * How long the glide to a new turn takes, in milliseconds.
  */
@@ -150,6 +153,10 @@ export class TranscriptScroll implements TranscriptScrollController {
       this.watched?.removeEventListener(gesture, this.release)
     }
 
+    for (const event of MEDIA_EVENTS) {
+      this.watched?.removeEventListener(event, this.remeasure, { capture: true })
+    }
+
     this.watched = element
 
     // A new element inherits nothing: the anchor and the hold were measured inside the old one.
@@ -162,6 +169,10 @@ export class TranscriptScroll implements TranscriptScrollController {
 
     for (const gesture of GESTURES) {
       element.addEventListener(gesture, this.release, { passive: true })
+    }
+
+    for (const event of MEDIA_EVENTS) {
+      element.addEventListener(event, this.remeasure, { capture: true })
     }
 
     // The spacer's height is an inline style, an attribute change, which this does not observe.
@@ -346,6 +357,15 @@ export class TranscriptScroll implements TranscriptScrollController {
     if (this.animation !== null) {
       cancelAnimationFrame(this.animation)
       this.animation = null
+    }
+  }
+
+  /**
+   * Measure the transcript again once media inside it has loaded.
+   */
+  protected remeasure = (): void => {
+    if (this.watched) {
+      this.reserve(this.watched)
     }
   }
 

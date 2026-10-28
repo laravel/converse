@@ -12,7 +12,6 @@ use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\AgentInput;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Messages\UserMessage;
-use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -220,65 +219,6 @@ it('validates the shape of the turn', function (array $body, string $error): voi
     'message id too long' => [['messages' => [['id' => str_repeat('a', 65), 'role' => 'user', 'content' => 'hi']]], 'messages.0.id'],
     'resume entry without an interrupt' => [['resume' => [['status' => 'resolved', 'payload' => ['approved' => true]]]], 'resume.0.interruptId'],
 ]);
-
-it('rejects attachments outside the upload policy before claiming a run', function (array $part, string $error): void {
-    config()->set('converse.attachments.max_bytes', 4);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
-        ['type' => 'text', 'text' => 'Look at this'],
-        $part,
-    ]]]]))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors($error);
-
-    expect(Run::query()->count())->toBe(0);
-
-    PersistentMemoryAgent::assertNeverPrompted();
-})->with([
-    'too large' => [['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode('1234567'), 'mimeType' => 'image/png']], 'messages.0.content.1.source.value'],
-    'disallowed type' => [['type' => 'video', 'source' => ['type' => 'data', 'value' => base64_encode('1'), 'mimeType' => 'video/mp4']], 'messages.0.content.1.source.mimeType'],
-    'undeclared type' => [['type' => 'image', 'source' => ['type' => 'url', 'value' => 'https://example.com/receipt.png']], 'messages.0.content.1.source.mimeType'],
-    'unknown source' => [['type' => 'image', 'source' => ['type' => 'file', 'value' => 'receipt.png', 'mimeType' => 'image/png']], 'messages.0.content.1.source.type'],
-    'unknown part' => [['type' => 'binary', 'data' => '1'], 'messages.0.content.1.type'],
-]);
-
-it('rejects more attachments than the upload policy allows', function (): void {
-    config()->set('converse.attachments.max_files', 1);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $image = ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode('1'), 'mimeType' => 'image/png']];
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [$image, $image]]]]))
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['messages.0.content' => 'The turn may carry at most 1 attachment.']);
-
-    expect(Run::query()->count())->toBe(0);
-});
-
-it('accepts attachments within the upload policy', function (): void {
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
-        ['type' => 'text', 'text' => 'Look at this'],
-        ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode('png'), 'mimeType' => 'image/png']],
-    ]]]]))->assertAccepted();
-
-    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->attachments->count() === 1);
-});
-
-it('accepts an attachment exactly at the upload size limit', function (): void {
-    config()->set('converse.attachments.max_bytes', 4);
-
-    Converse::agent('support', PersistentMemoryAgent::class)->connection('web');
-
-    $this->postJson('/converse/support/web', webTurnPayload(extra: ['messages' => [['id' => 'm1', 'role' => 'user', 'content' => [
-        ['type' => 'text', 'text' => 'Look at this'],
-        ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode('1234'), 'mimeType' => 'image/png']],
-    ]]]]))->assertAccepted();
-});
 
 it('claims no run when bot middleware drops a message to an agent', function (): void {
     Converse::agent('support', PersistentMemoryAgent::class)

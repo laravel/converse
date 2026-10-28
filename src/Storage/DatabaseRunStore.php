@@ -16,6 +16,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Enums\ThreadType;
+use Laravel\Converse\Events\WebTurnFinished;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\RunNoLongerLiveException;
 use Laravel\Converse\Models\Run;
@@ -127,7 +128,11 @@ class DatabaseRunStore implements RunStore
             throw new InvalidArgumentException("Run status [{$status->value}] does not finish a run.");
         }
 
-        $this->newRunQuery()->whereKey($runId)->whereNull('finished_at')->update($this->finishedAttributes($runId, $status));
+        $finished = $this->newRunQuery()->whereKey($runId)->whereNull('finished_at')->update($this->finishedAttributes($runId, $status));
+
+        if ($finished > 0) {
+            event(new WebTurnFinished(ConverseManager::threadModel()::query()->findOrFail($this->find($runId)->thread_id)->toThread(), $runId, $status));
+        }
     }
 
     public function liveRun(Thread $thread): ?RunState

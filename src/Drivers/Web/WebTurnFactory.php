@@ -9,6 +9,7 @@ use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Converse\AgentBot;
+use Laravel\Converse\Ai\AgentAttachments;
 use Laravel\Converse\Ai\AgentResolver;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Bot;
@@ -64,7 +65,8 @@ class WebTurnFactory
             context: $this->context,
             conversationId: $conversationId,
             userMessageId: $userMessageId,
-            clientMessageId: $event instanceof Message ? $event->id() : null,
+            clientMessageId: $event->id(),
+            attachments: AgentAttachments::for($event->batch()),
         );
     }
 
@@ -86,6 +88,7 @@ class WebTurnFactory
      * @internal
      *
      * @phpstan-assert-if-true AgentBot $bot
+     * @phpstan-assert-if-true Message $event
      */
     public function runsAgent(Bot $bot, Message|Command $event, Thread $thread, Chat $input): bool
     {

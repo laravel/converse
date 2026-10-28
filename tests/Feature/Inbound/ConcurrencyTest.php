@@ -16,6 +16,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\MessageStatus;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\ProcessPendingMessages;
 use Laravel\Converse\Models\Message as MessageModel;
@@ -646,4 +647,109 @@ it('queues one turn naming the bot and thread it belongs to', function (): void 
     Bus::assertDispatched(fn (ProcessPendingMessages $job): bool => $job->thread()->bot() === 'demo'
         && $job->thread()->encode() === $this->thread->encode()
         && $job->settled() === 0);
+});
+
+it('queues a rate limited turn again once the platform allows it', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+    $this->manager = app(ConcurrencyManager::class);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+
+    DirectMessageHandler::$callback = function (): void {
+        throw rateLimited(300);
+    };
+
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
+
+    Bus::assertDispatched(ProcessPendingMessages::class, fn (ProcessPendingMessages $job): bool => $job->delay === 300 && $job->settled() === 0);
+
+    $this->travel(299)->seconds();
+
+    expect(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(1)
+        ->and(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeTrue()
+        ->and(app(ThreadCoordinator::class)->rateLimits($this->thread->withBot('demo')))->toBe(1)
+        ->and(app(ThreadCoordinator::class)->failures($this->thread->withBot('demo')))->toBe(0);
+
+    $this->fake->assertNothingSent();
+});
+
+it('answers a rate limited turn once the limit passes', function (): void {
+    Bus::fake([ProcessPendingMessages::class]);
+    $this->manager = app(ConcurrencyManager::class);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+
+    $handling = DirectMessageHandler::$callback;
+    DirectMessageHandler::$callback = function () use ($handling): void {
+        DirectMessageHandler::$callback = $handling;
+
+        throw rateLimited(1);
+    };
+
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
+
+    expect($this->handled)->toBe(['First'])
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0)
+        ->and(app(ThreadCoordinator::class)->rateLimits($this->thread->withBot('demo')))->toBe(0);
+});
+
+it('drops a batch that stays rate limited without telling the thread', function (): void {
+    config()->set('converse.processing.max_attempts', 2);
+    Bus::fake([ProcessPendingMessages::class]);
+    $this->manager = app(ConcurrencyManager::class);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+
+    DirectMessageHandler::$callback = function (): void {
+        throw rateLimited(1);
+    };
+
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
+
+    expect(fn () => new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager))
+        ->toThrow(RateLimitedException::class)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
+
+    $this->fake->assertNothingSent();
+});
+
+it('gives a message that joins a rate limited batch its own attempts', function (): void {
+    config()->set('converse.processing.max_attempts', 2);
+    Bus::fake([ProcessPendingMessages::class]);
+    $this->manager = app(ConcurrencyManager::class);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'First', '1'));
+
+    DirectMessageHandler::$callback = function (): void {
+        throw rateLimited(1);
+    };
+
+    new ProcessPendingMessages($this->thread->withBot('demo'))->handle($this->manager);
+
+    $this->manager->dispatch($this->bot, queued($this->thread, 'Second', '2'));
+
+    new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager);
+
+    expect(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(2)
+        ->and(app(ThreadCoordinator::class)->rateLimits($this->thread->withBot('demo')))->toBe(1)
+        ->and(fn () => new ProcessPendingMessages($this->thread->withBot('demo'), ConcurrencyManager::SETTLE_LIMIT)->handle($this->manager))->toThrow(RateLimitedException::class)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(0);
+});
+
+it('fails a rate limited turn at once on the sync queue', function (): void {
+    $attempts = 0;
+    DirectMessageHandler::$callback = function () use (&$attempts): void {
+        $attempts++;
+
+        throw rateLimited(30);
+    };
+
+    expect(fn () => Converse::incoming('demo', queued($this->thread, 'First', '1')))
+        ->toThrow(RateLimitedException::class)
+        ->and($attempts)->toBe(1)
+        ->and(MessageModel::query()->where('status', MessageStatus::Pending)->count())->toBe(1)
+        ->and(app(ThreadCoordinator::class)->isScheduled($this->thread->withBot('demo')))->toBeFalse();
+
+    $this->fake->assertNothingSent();
 });

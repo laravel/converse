@@ -10,7 +10,7 @@ use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\BotEvents\MessageDeleted;
 use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
-use Laravel\Converse\Exceptions\DriverException;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Facades\Converse;
 
 beforeEach(function (): void {
@@ -385,7 +385,7 @@ it('reports a failed identity lookup instead of claiming the message', function 
 
     expect($event->user()->isSelf())->toBeFalse();
 
-    Exceptions::assertReported(DriverException::class);
+    Exceptions::assertReported(DriverRequestException::class);
 });
 
 it('leaves the event id null when a reaction carries no event timestamp', function (): void {

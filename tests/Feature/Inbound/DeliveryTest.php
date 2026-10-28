@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\BotEvents\Message;
@@ -12,6 +13,7 @@ use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Enums\MessageStatus;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\HandleInboundEvent;
 use Laravel\Converse\Models\Message as MessageModel;
@@ -27,6 +29,7 @@ beforeEach(function (): void {
     DirectMessageHandler::$callback = function (Message $message): void {
         $this->handled[] = $message->text();
     };
+    LifecycleHandler::$callback = null;
 
     Converse::bot('demo', DirectMessageHandler::class)
         ->connection('telegram');
@@ -158,6 +161,70 @@ it('marks an event processed only after its handler succeeds', function (): void
     HandleInboundEvent::dispatchSync('demo', 'telegram', payload('telegram/message'));
 
     expect($this->handled)->toBe(['Hello there']);
+});
+
+it('releases a rate limited event until the platform allows it', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    LifecycleHandler::$callback = function (): void {
+        throw rateLimited(45);
+    };
+    Converse::bot('lifecycle', LifecycleHandler::class)->connection('telegram');
+
+    $job = new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'))->withFakeQueueInteractions();
+
+    app()->call($job->handle(...));
+
+    $job->assertReleased(delay: 45);
+    $job->assertNotFailed();
+});
+
+it('fails a rate limited event on its last attempt', function (): void {
+    config()->set('converse.processing.max_attempts', 2);
+
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    LifecycleHandler::$callback = function (): void {
+        throw rateLimited(45);
+    };
+    Converse::bot('lifecycle', LifecycleHandler::class)->connection('telegram');
+
+    $job = new HandleInboundEvent('lifecycle', 'telegram', payload('telegram/callback_query'))->withFakeQueueInteractions();
+    $job->job->attempts = 2;
+
+    app()->call($job->handle(...));
+
+    $job->assertFailedWith(RateLimitedException::class);
+    $job->assertNotReleased();
+});
+
+it('fails the inbound job on its first exception while allowing rate limited attempts', function (): void {
+    config()->set('converse.processing.max_attempts', 4);
+
+    $queue = new class extends SyncQueue
+    {
+        public function payloadFor(object $job): array
+        {
+            return json_decode($this->createPayload($job, ''), true);
+        }
+    };
+    $queue->setContainer(app());
+
+    expect($queue->payloadFor(new HandleInboundEvent('demo', 'telegram', [])))
+        ->toMatchArray(['maxTries' => 4, 'maxExceptions' => 1]);
+});
+
+it('fails a rate limited event at once on the sync queue', function (): void {
+    Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
+    $attempts = 0;
+    LifecycleHandler::$callback = function () use (&$attempts): void {
+        $attempts++;
+
+        throw rateLimited(45);
+    };
+    Converse::bot('lifecycle', LifecycleHandler::class)->connection('telegram');
+
+    expect(fn () => HandleInboundEvent::dispatchSync('lifecycle', 'telegram', payload('telegram/callback_query')))
+        ->toThrow(RateLimitedException::class)
+        ->and($attempts)->toBe(1);
 });
 
 it('keeps handling messages for other bots sharing the thread', function (): void {

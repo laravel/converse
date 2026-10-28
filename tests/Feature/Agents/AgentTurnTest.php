@@ -18,6 +18,7 @@ use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\StreamErrorException;
+use Laravel\Ai\Files\Image;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -35,6 +36,7 @@ use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
 use Laravel\Converse\Runs\RunEventWriter;
 use Laravel\Converse\Runs\TurnRunner;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
@@ -97,6 +99,30 @@ it('stores a different message as a new prompt', function (): void {
     expect(userRows()->pluck('content')->all())->toBe(['first', 'second']);
 });
 
+it('prompts the agent with the files it was handed and stores them with the prompt once', function (): void {
+    PersistentMemoryAgent::fake(['Nice receipt.']);
+
+    $receipt = collect([Image::fromStorage('converse/attachments/receipt.png', 'attachments')]);
+    $turn = webAgentTurn(new PersistentMemoryAgent, attachments: $receipt);
+    $runner = app(TurnRunner::class);
+
+    $runner->recordPrompt($turn, 'run-1');
+    $runner->run($turn, 'run-1', 30, 30);
+
+    PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Hi there' && $prompt->attachments->count() === 1);
+
+    expect(userRows())->toHaveCount(1)
+        ->and(json_decode(userRows()->sole()->attachments, true)[0]['path'])->toBe('converse/attachments/receipt.png');
+});
+
+it('stores a new prompt for a different stored file path and reuses the prompt for the same path', function (): void {
+    webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('a.png', 'attachments')]))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('b.png', 'attachments')]))->recordPrompt();
+    webAgentTurn(new PersistentMemoryAgent, attachments: collect([Image::fromStorage('b.png', 'attachments')]))->recordPrompt();
+
+    expect(userRows())->toHaveCount(2);
+});
+
 it('continues the conversation already mapped to the thread', function (): void {
     webAgentTurn(new PersistentMemoryAgent, agentChatInput('first'))->recordPrompt();
     webAgentTurn(new PersistentMemoryAgent, agentChatInput('second'))->recordPrompt();
@@ -130,7 +156,7 @@ it('restores the conversation store when the turn throws', function (): void {
 it('stores every prompt when the conversation store cannot page', function (): void {
     $store = app(AiConversationStore::class);
 
-    app()->instance(AiConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
+    app()->instance(AiConversationStore::class, new BasicConversationStore($store));
 
     webAgentTurn(new PersistentMemoryAgent)->recordPrompt();
     webAgentTurn(new PersistentMemoryAgent)->recordPrompt();

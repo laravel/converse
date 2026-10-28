@@ -69,6 +69,14 @@ abstract class Driver implements DriverContract
         return (string) ($this->config[$configKey] ?? '');
     }
 
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function withConfig(array $config): static
+    {
+        return new static($config + $this->config);
+    }
+
     protected function userId(User|string $user): string
     {
         return $user instanceof User ? $user->id() : $user;

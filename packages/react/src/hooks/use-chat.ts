@@ -4,6 +4,7 @@ import type {
   ChatAbilities,
   ChatMessage,
   ChatQueuedMessage,
+  ChatSendOptions,
   ChatSession,
   ChatSource,
   ChatState,
@@ -56,7 +57,7 @@ export type UseChatReturn = {
   queued: ChatQueuedMessage[]
   can: ChatAbilities
   infiniteScrollProps: InfiniteScrollProps | null
-  send: (message: string) => Promise<boolean>
+  send: (message: string, options?: ChatSendOptions) => Promise<boolean>
   respond: (decisions: Record<string, ApprovalDecision>) => Promise<void>
   approve: (toolCallId: string) => Promise<void>
   reject: (toolCallId: string) => Promise<void>

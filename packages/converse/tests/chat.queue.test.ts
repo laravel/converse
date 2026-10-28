@@ -58,7 +58,7 @@ describe('the queue', () => {
 
     const waiting = chat.messages.filter((message) => message.role === 'user').slice(1)
 
-    expect(chat.queued).toEqual(waiting.map((message) => ({ id: message.id, content: 'Again' })))
+    expect(chat.queued).toEqual(waiting.map((message) => ({ id: message.id, content: 'Again', files: [] })))
     expect(new Set(chat.queued.map((entry) => entry.id)).size).toBe(2)
 
     held.resolve()

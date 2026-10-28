@@ -8,10 +8,15 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Models\Conversation;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
@@ -19,6 +24,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Contracts\Drivers\SuppliesAgentHistory;
 use Laravel\Converse\Contracts\Drivers\TreatsDirectMessagesAsMentions;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Runs\RunWriters;
@@ -79,6 +85,23 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         return route("converse.{$this->connection()}.stream", ['bot' => $bot->name(), 'thread' => ':thread'], false);
     }
 
+    /** @internal */
+    public function fileUrl(Thread $thread, string $path, ?string $name = null): ?string
+    {
+        $file = Str::after($path, StagingDirectory::forThread($thread).'/');
+
+        if ($file === $path || preg_match('#^'.StagingDirectory::FILE_PATTERN.'\z#', $file) !== 1) {
+            return null;
+        }
+
+        return URL::temporarySignedRoute(
+            "converse.{$this->connection()}.file",
+            Date::now()->addSeconds(max(1, (int) config('converse.attachments.url_ttl'))),
+            ['bot' => $thread->bot(), 'thread' => $thread->id(), 'path' => $file, 'name' => $name],
+            absolute: false,
+        );
+    }
+
     public function sendMessage(Thread $thread, Card|Markdown|string $content): SentMessage
     {
         $events = Container::getInstance()->make(RunWriters::class)->for($thread)
@@ -93,13 +116,18 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         return new SentMessage($thread, $messageId);
     }
 
-    /** @internal */
-    public function event(Bot $bot, Thread $thread, Chat $input, ?object $user, ?string $messageId = null): Message|Command
+    /**
+     * @internal
+     *
+     * @param  Collection<int, Attachment>  $attachments
+     */
+    public function event(Bot $bot, Thread $thread, Chat $input, ?object $user, ?string $messageId = null, Collection $attachments = new Collection): Message|Command
     {
         $text = (string) $input->message()?->content;
 
-        if (! $this->isCommand($text) || $bot->handlerFor(Command::class) === null) {
-            return $this->message($thread, $text, $user, $messageId);
+        if (! $this->readsAsCommand($bot, $text)) {
+            return $this->message($thread, $text, $user, $messageId)
+                ->withAttachments($attachments);
         }
 
         [$command, $arguments] = $this->splitCommand($text);
@@ -111,6 +139,53 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
             text: Str::trim($arguments),
             eventId: $messageId,
             isDirectMessage: true,
+        );
+    }
+
+    /**
+     * @internal
+     *
+     * @param  Collection<int, array<array-key, mixed>>  $parts
+     * @param  Collection<int, UploadedFile>  $uploads
+     * @return Collection<int, Attachment>
+     */
+    public function attachmentsFrom(Collection $parts, Collection $uploads): Collection
+    {
+        return $parts->map($this->sentAttachment(...))
+            ->concat($uploads->map($this->uploadedAttachment(...)))
+            ->values();
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $part
+     */
+    protected function sentAttachment(array $part): Attachment
+    {
+        $contents = (string) base64_decode((string) data_get($part, 'source.value'), strict: true);
+        $mimeType = Str::lower((string) data_get($part, 'source.mimeType'));
+        $name = data_get($part, 'metadata.filename');
+
+        return $this->attachment($contents, $mimeType, is_string($name) ? $name : null);
+    }
+
+    protected function uploadedAttachment(UploadedFile $file): Attachment
+    {
+        $contents = $file->get() ?: '';
+        $mimeType = $file->getMimeType() ?? Attachment::DEFAULT_MIME_TYPE;
+        $name = $file->getClientOriginalName();
+
+        return $this->attachment($contents, $mimeType, $name === '' ? null : $name);
+    }
+
+    protected function attachment(string $contents, string $mimeType, ?string $name): Attachment
+    {
+        return new Attachment(
+            type: AttachmentType::fromMimeType($mimeType),
+            mimeType: $mimeType,
+            name: $name,
+            size: strlen($contents),
+            id: hash('sha256', $contents),
+            contents: $contents,
         );
     }
 
@@ -181,6 +256,12 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
         $name = data_get($user, 'name');
 
         return is_string($name) ? $name : null;
+    }
+
+    /** @internal */
+    public function readsAsCommand(Bot $bot, string $text): bool
+    {
+        return $this->isCommand($text) && $bot->handlerFor(Command::class) !== null;
     }
 
     protected function isCommand(string $text): bool

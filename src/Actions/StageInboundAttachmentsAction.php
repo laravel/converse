@@ -34,16 +34,19 @@ class StageInboundAttachmentsAction
             return $message;
         }
 
-        if (! $driver instanceof SupportsDownloadAttachments) {
-            return $message->withAttachments(collect());
-        }
-
+        $downloader = $driver instanceof SupportsDownloadAttachments ? $driver : null;
         $policy = UploadPolicy::fromConfig();
         $deadline ??= microtime(true) + max(1.0, (float) config('converse.processing.timeout') / 2);
         $staged = collect();
         $unavailableAttachments = collect();
 
         foreach ($message->attachments() as $attachment) {
+            if (! $downloader instanceof SupportsDownloadAttachments && ! $this->readsLocally($attachment)) {
+                $unavailableAttachments->push($this->rejected($attachment, 'this connection cannot download files'));
+
+                continue;
+            }
+
             if ($staged->count() >= $policy->maxFiles()) {
                 $unavailableAttachments->push($this->rejected($attachment, 'too many files on one message'));
 
@@ -57,7 +60,7 @@ class StageInboundAttachmentsAction
             }
 
             try {
-                $stored = $this->store($driver, $message->thread(), $attachment, $policy, $this->timeout($deadline));
+                $stored = $this->store($downloader, $message->thread(), $attachment, $policy, $this->timeout($deadline));
             } catch (AttachmentTooLargeException) {
                 $stored = $this->rejected($attachment, static::TOO_LARGE);
             } catch (Throwable $throwable) {
@@ -70,7 +73,7 @@ class StageInboundAttachmentsAction
         return $message->withAttachments($staged, $unavailableAttachments);
     }
 
-    protected function store(Driver&SupportsDownloadAttachments $driver, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
+    protected function store(?SupportsDownloadAttachments $downloader, Thread $thread, Attachment $attachment, UploadPolicy $policy, int $timeout): Attachment
     {
         if (! $policy->allows($attachment->mimeType())) {
             return $this->rejected($attachment, $this->unsupported($attachment));
@@ -93,7 +96,7 @@ class StageInboundAttachmentsAction
             return $reused;
         }
 
-        $contents = $driver->downloadAttachment($attachment, $policy->maxBytes(), $timeout);
+        $contents = $this->contents($downloader, $attachment, $policy, $timeout);
 
         if (! $policy->permits(strlen($contents))) {
             return $this->rejected($attachment, static::TOO_LARGE);
@@ -116,6 +119,20 @@ class StageInboundAttachmentsAction
         $storage->put($directory.'/'.static::MIME_FILE, $mimeType, 'private');
 
         return $this->staged($attachment, $disk, $path, $mimeType, strlen($contents));
+    }
+
+    protected function contents(?SupportsDownloadAttachments $downloader, Attachment $attachment, UploadPolicy $policy, int $timeout): string
+    {
+        if (! $downloader instanceof SupportsDownloadAttachments || $this->readsLocally($attachment)) {
+            return $attachment->contents();
+        }
+
+        return $downloader->downloadAttachment($attachment, $policy->maxBytes(), $timeout);
+    }
+
+    protected function readsLocally(Attachment $attachment): bool
+    {
+        return $attachment->hasContents() || $attachment->isStored();
     }
 
     protected function reuse(Attachment $attachment, string $disk, string $directory, UploadPolicy $policy): ?Attachment
@@ -197,7 +214,15 @@ class StageInboundAttachmentsAction
 
     protected function rejected(Attachment $attachment, string $summary): Attachment
     {
-        return $attachment->withUnavailable($summary);
+        return new Attachment(
+            type: $attachment->type(),
+            mimeType: $attachment->mimeType(),
+            name: $attachment->name(),
+            size: $attachment->size(),
+            id: $attachment->id(),
+            url: $attachment->url(),
+            unavailable: $summary,
+        );
     }
 
     protected function failed(Attachment $attachment, Throwable $throwable): Attachment

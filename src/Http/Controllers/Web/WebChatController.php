@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Converse\Actions\StageInboundAttachmentsAction;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\BotEvent;
@@ -36,6 +37,7 @@ class WebChatController
         protected EventRouter $router,
         protected WebTranscript $transcript,
         protected RunWriters $writers,
+        protected StageInboundAttachmentsAction $stageInboundAttachmentsAction,
         protected WebTurnLimiter $limiter,
     ) {}
 
@@ -51,10 +53,31 @@ class WebChatController
             input: $request->chat(),
             user: $request->participant(),
             messageId: $request->messageId(),
+            attachments: $request->driver()->attachmentsFrom($request->fileParts(), $request->uploads()),
         );
 
         if (! $this->factory->answers($bot, $event, $thread, $request->chat())) {
             return $this->noStore(['message' => 'Nothing on this bot answers that message.'], 422);
+        }
+
+        $options->assertQueueOutlastsTurn();
+
+        $live = $this->runs->liveRun($thread);
+
+        if ($live instanceof RunState) {
+            return $this->busy($request, $live);
+        }
+
+        if ($this->alreadyAnswered($request)) {
+            return $this->duplicate($request);
+        }
+
+        if (! $this->approvalsMatch($request)) {
+            return $this->approvalMismatch($thread);
+        }
+
+        if ($event instanceof Message) {
+            $event = $this->stageInboundAttachmentsAction->handle($request->driver(), $event);
         }
 
         $chatInput = $request->chatInput();
@@ -79,27 +102,11 @@ class WebChatController
             }
         }
 
-        $options->assertQueueOutlastsTurn();
-
-        $live = $this->runs->liveRun($thread);
-
-        if ($live instanceof RunState) {
-            return $this->busy($request, $live);
-        }
-
-        if ($this->alreadyAnswered($request)) {
-            return $this->duplicate($request);
-        }
-
-        if (! $this->approvalsMatch($request)) {
-            return $this->approvalMismatch($thread);
-        }
-
         if (! $this->limiter->admit($request, $thread, fn (): bool => $this->runs->claim($thread, $request->runId(), $options->expirySeconds(), $request->messageId()))) {
             return $this->busy($request, $this->runs->liveRun($thread));
         }
 
-        if ($dropped && $event instanceof Message) {
+        if ($dropped) {
             return $this->accepted($request, $this->dispatcher->answer($event, $request->runId(), $held));
         }
 
@@ -113,33 +120,10 @@ class WebChatController
     protected function withText(array $input, string $text): array
     {
         $messages = is_array($input['messages'] ?? null) ? $input['messages'] : [];
-        $last = array_key_last($messages) ?? 0;
-        $content = $messages[$last]['content'] ?? null;
 
-        $messages[$last]['content'] = is_array($content) ? $this->withTextPart($content, $text) : $text;
+        $messages[array_key_last($messages) ?? 0]['content'] = $text;
 
         return [...$input, 'messages' => $messages];
-    }
-
-    /**
-     * @param  array<int|string, mixed>  $parts
-     * @return list<mixed>
-     */
-    protected function withTextPart(array $parts, string $text): array
-    {
-        $replaced = false;
-        $rewritten = [];
-
-        foreach ($parts as $part) {
-            if (! is_array($part) || ($part['type'] ?? null) !== 'text') {
-                $rewritten[] = $part;
-            } elseif (! $replaced) {
-                $rewritten[] = [...$part, 'text' => $text];
-                $replaced = true;
-            }
-        }
-
-        return $replaced ? $rewritten : [['type' => 'text', 'text' => $text], ...$rewritten];
     }
 
     protected function alreadyAnswered(WebChatRequest $request): bool

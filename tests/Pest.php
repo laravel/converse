@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,10 +21,12 @@ use Illuminate\Testing\TestResponse;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
 use Laravel\Ai\AgentUserInteraction\Chat;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Files\File as AiFile;
 use Laravel\Converse\Ai\AgentTurn;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Drivers\Github\GithubDriver;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Jobs\RunWebTurn;
 use Laravel\Converse\Models\ThreadEvent;
@@ -79,6 +84,11 @@ function githubPublicKey(): string
 function githubApp(array $config = []): GithubDriver
 {
     return new GithubDriver(['name' => 'github', 'driver' => 'github', 'app_id' => '12345', 'private_key' => githubPrivateKey(), ...$config]);
+}
+
+function rateLimited(int $retryAfter): RateLimitedException
+{
+    return new RateLimitedException('Slack API call [chat.postMessage] failed with status [429] and error [ratelimited].', new ClientResponse(new Response(429)), $retryAfter);
 }
 
 /**
@@ -198,15 +208,38 @@ function reregisterWebRoutes(): void
 }
 
 /**
+ * @param  string|list<array<string, mixed>>  $content
  * @param  array<string, mixed>  $extra
  * @return array<string, mixed>
  */
-function webTurnPayload(string $text = 'Hi there', string $messageId = 'm1', ?string $threadId = 'thread-1', array $extra = []): array
+function webTurnPayload(string|array $content = 'Hi there', string $messageId = 'm1', ?string $threadId = 'thread-1', array $extra = []): array
 {
     return array_merge([
         'threadId' => $threadId,
-        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $text]],
+        'messages' => [['id' => $messageId, 'role' => 'user', 'content' => $content]],
     ], $extra);
+}
+
+function pngBytes(): string
+{
+    return base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function webImagePart(?string $contents = null): array
+{
+    return ['type' => 'image', 'source' => ['type' => 'data', 'value' => base64_encode($contents ?? pngBytes()), 'mimeType' => 'image/png']];
+}
+
+function pngUpload(string $name = 'receipt.png', ?string $contents = null): UploadedFile
+{
+    $path = (string) tempnam(sys_get_temp_dir(), 'upload');
+
+    file_put_contents($path, $contents ?? pngBytes());
+
+    return new UploadedFile($path, $name, test: true);
 }
 
 function postWebTurn(string $text = 'Hi there', string $bot = 'support', string $messageId = 'm1', ?string $threadId = 'thread-1'): TestResponse
@@ -219,7 +252,10 @@ function agentChatInput(string $text = 'Hi there'): Chat
     return AgentUserInteraction::chat(webTurnPayload($text, extra: ['runId' => 'run-1']));
 }
 
-function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null, string $runId = 'run-1', ?object $participant = null): AgentTurn
+/**
+ * @param  Collection<int, AiFile>  $attachments
+ */
+function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null, string $runId = 'run-1', ?object $participant = null, Collection $attachments = new Collection): AgentTurn
 {
     return new AgentTurn(
         agent: $agent,
@@ -229,6 +265,7 @@ function webAgentTurn(Agent $agent, ?Chat $input = null, ?Thread $thread = null,
         participant: $participant ?? new GenericUser(['id' => 7]),
         writers: app(RunWriters::class),
         context: app(ThreadContext::class),
+        attachments: $attachments,
     );
 }
 
@@ -300,6 +337,34 @@ function serverSentData(string $frame): array
 function streamFrames(TestResponse $response): Collection
 {
     return collect(serverSentEvents($response)['events'])->pluck('payload');
+}
+
+/**
+ * @param  class-string<Agent>  $agent
+ */
+function storePausedToolCall(string $agent, ?DateTimeInterface $at = null): void
+{
+    $at ??= now();
+
+    DB::table('agent_conversation_messages')->insert([
+        'id' => (string) Str::uuid7(),
+        'conversation_id' => DB::table('agent_conversations')->value('id'),
+        'agent' => $agent,
+        'role' => 'assistant',
+        'content' => '',
+        'attachments' => '[]',
+        'steps' => json_encode([['content' => '', 'tool_calls' => [[
+            'id' => 'tool-1',
+            'name' => 'deleteDeployment',
+            'arguments' => ['deployment' => 'production'],
+            'approval_reason' => 'Deletes the production deployment.',
+        ]]]]),
+        'usage' => '{}',
+        'meta' => '{}',
+        'status' => 'paused',
+        'created_at' => $at,
+        'updated_at' => $at,
+    ]);
 }
 
 function storeWebSearchAnswer(string $answer = 'Hello!'): void

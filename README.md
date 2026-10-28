@@ -5,6 +5,7 @@
 - [Configuration](#configuration)
     - [Webhooks](#webhooks)
     - [Queues](#queues)
+    - [Rate Limits](#rate-limits)
     - [Database and Cache](#database-and-cache)
 - [Platforms](#platforms)
     - [Slack](#slack)
@@ -47,6 +48,7 @@
     - [Paginating Messages](#paginating-messages)
     - [Starting New Threads](#starting-new-threads)
     - [Sending Messages From the Browser](#sending-messages-from-the-browser)
+    - [Sending Files From the Browser](#sending-files-from-the-browser)
     - [Approving Tools in the Browser](#approving-tools-in-the-browser)
     - [Handling Errors](#handling-errors)
     - [Identifying Web Users](#identifying-web-users)
@@ -161,6 +163,31 @@ CONVERSE_PROCESSING_LOCK_TTL=210
 
 Web chats use the `web` connection's `run_timeout` option instead, as described in the [web chat documentation](#running-web-turns).
 
+<a name="rate-limits"></a>
+### Rate Limits
+
+Converse waits as long as Slack, Telegram, or GitHub asks before retrying a rate limited request. For a short wait, Converse pauses the job and then sends the same request again. By default, waits of up to 5 seconds count as short. You may change this limit using the `CONVERSE_PROCESSING_RATE_LIMIT_WAIT` environment variable:
+
+```ini
+CONVERSE_PROCESSING_RATE_LIMIT_WAIT=10
+```
+
+For a longer wait, Converse releases the job back onto your [queue](#queues), so the job runs again once the wait has passed. Actions, reactions, and commands go back onto the queue in the same way. By default, each job gets up to 3 attempts, and you may change this number using the `CONVERSE_PROCESSING_MAX_ATTEMPTS` environment variable. Once the attempts run out, Converse drops the turn without sending the usual failure message. However, the `sync`, `deferred`, and `background` queue connections cannot delay a job, so a rate limited job on these connections fails immediately, and the turn's messages are handled again along with the next message.
+
+A handler runs again from the start, so it will send anything it sent before the rate limit a second time. For an agent bot, Converse keeps the agent's finished reply and sends it on the next attempt without prompting the agent again, unless a new message joined the turn in the meantime.
+
+Outside of a turn, such as in your own jobs, a rate limited request will throw a `RateLimitedException`. The exception's `retryAfter` method returns the number of seconds to wait:
+
+```php
+use Laravel\Converse\Exceptions\RateLimitedException;
+
+try {
+    $thread->send('Your deployment finished.');
+} catch (RateLimitedException $exception) {
+    $this->release($exception->retryAfter());
+}
+```
+
 <a name="database-and-cache"></a>
 ### Database and Cache
 
@@ -174,12 +201,25 @@ CONVERSE_CACHE_STORE=redis
 <a name="platforms"></a>
 ## Platforms
 
-Converse includes drivers for Slack, Telegram, and GitHub. Each platform requires its own credentials and webhook configuration.
+Converse includes drivers for Slack, Telegram, and GitHub. Each platform requires its own credentials and delivers webhooks to a public HTTPS URL, such as your [Laravel Cloud](https://cloud.laravel.com) URL or a tunnel from [Laravel Herd](https://herd.laravel.com), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
+
+The `converse:setup` Artisan command connects each platform and writes its credentials to your local `.env` file. If the URL serves a deployed copy of your application, you should add the same variables to that environment. You may run the command again whenever the URL changes, and pass the `--bot` option when several bots share a connection.
 
 <a name="slack"></a>
 ### Slack
 
-Slack sends a verification request to your webhook URL when you create a Slack App. Therefore, before creating the app, your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks). While developing, you may expose your local application using a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
+The quickest way to connect a Slack bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `slack` connection](#webhooks):
+
+```shell
+php artisan converse:setup slack
+```
+
+The command creates the Slack App using an app configuration token, which you may generate under **Your App Configuration Tokens** at [api.slack.com/apps](https://api.slack.com/apps). Converse does not save this token. Once you install the app and paste its bot token, the command writes `SLACK_BOT_TOKEN` and `SLACK_WEBHOOK_SECRET` to your `.env` file and points the app at your bot's webhook URL, which Slack verifies immediately.
+
+<a name="configuring-slack-manually"></a>
+#### Configuring Slack Manually
+
+Alternatively, you may create the Slack App yourself. Slack sends a verification request to your webhook URL when you create a Slack App. Therefore, before creating the app, your application should be available at a public HTTPS URL, with your bot [registered on the `slack` connection](#webhooks). While developing, you may expose your local application using a tunnel such as [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Expose](https://expose.dev), or [Ngrok](https://ngrok.com/).
 
 To create the Slack App, open [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App**. Choose **From a manifest**, and select your workspace. Then, paste the following manifest, replacing `support` with your bot's name and each URL with your bot's [webhook URL](#webhooks):
 
@@ -279,17 +319,23 @@ Your bot answers the manifest's `/support` slash command only when its [handler]
 <a name="telegram"></a>
 ### Telegram
 
-To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token and its username, without the `@`, to your application's `.env` file:
+The quickest way to connect a Telegram bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `telegram` connection](#webhooks):
+
+```shell
+php artisan converse:setup telegram
+```
+
+The command walks you through creating the bot with [@BotFather](https://t.me/botfather), writes `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` to your `.env` file, and registers your bot's webhook URL with Telegram.
+
+<a name="configuring-telegram-manually"></a>
+#### Configuring Telegram Manually
+
+Alternatively, you may configure the bot yourself. To create a Telegram bot, send `/newbot` to [@BotFather](https://t.me/botfather). Then, add the bot's token, its username without the `@`, and a random webhook secret to your application's `.env` file. Telegram accepts letters, numbers, underscores, and hyphens in the secret:
 
 ```ini
 TELEGRAM_BOT_TOKEN=123456789:your-bot-token
 TELEGRAM_BOT_USERNAME=support_bot
-```
-
-Converse verifies each Telegram webhook using a secret that you register with Telegram. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
-
-```shell
-php artisan converse:webhook-secret telegram
+TELEGRAM_WEBHOOK_SECRET=your-random-secret
 ```
 
 Next, register the bot's webhook URL and secret with Telegram, replacing the token, the URL, and the secret with your own values:
@@ -310,31 +356,34 @@ On Telegram, each chat is a channel. In a group with topics enabled, each topic 
 
 On GitHub, the repository is the channel, each issue or pull request is a thread, and each comment is a message. Your bot posts comments as a GitHub App.
 
-Converse verifies each GitHub webhook using a secret that you add to your GitHub App. You may generate this secret using the `converse:webhook-secret` Artisan command, which will write the secret to your `.env` file:
+The quickest way to connect a GitHub bot is the `converse:setup` Artisan command. Before running it, you should [register your bot on the `github` connection](#webhooks):
 
 ```shell
-php artisan converse:webhook-secret github
+php artisan converse:setup github
 ```
 
-<a name="creating-a-github-app"></a>
-#### Creating a GitHub App
+The command links to a page that creates a GitHub App for your account or organization with the permissions, events, and webhook URL your bot needs. Once you confirm on GitHub, the command writes `GITHUB_APP_ID`, `GITHUB_PRIVATE_KEY`, and `GITHUB_WEBHOOK_SECRET` to your `.env` file and links to the app's install page.
 
-To create the GitHub App, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Then, configure the app with the following settings:
+<a name="configuring-github-manually"></a>
+#### Configuring GitHub Manually
+
+Alternatively, you may create the GitHub App yourself. To create the GitHub App, open **Settings > Developer settings > GitHub Apps** for your user or organization and click **New GitHub App**. Then, configure the app with the following settings:
 
 <div class="content-list" markdown="1">
 
 - **Webhook URL**: Your bot's [webhook URL](#webhooks), such as `https://example.com/converse/support/github`.
-- **Webhook secret**: The value of your `GITHUB_WEBHOOK_SECRET` environment variable.
+- **Webhook secret**: A random string, which Converse uses to verify each webhook.
 - **Repository permissions**: "Read and write" for **Issues** and **Pull requests**, and "Read-only" for **Metadata**.
 - **Subscribe to events**: **Issues**, **Issue comment**, **Pull request**, and **Pull request review comment**.
 - **Where can this GitHub App be installed?**: "Any account" if the app should serve accounts other than your own.
 
 </div>
 
-Once the app has been created, copy its "App ID" and click **Generate a private key**. Then, install the app on the repositories your bot serves, and add the App ID and the private key to your application's `.env` file. You should wrap the key in double quotes so that the value may span several lines. Alternatively, you may set the variable to a `file://` URL that points to the key file:
+Once the app has been created, copy its "App ID" and click **Generate a private key**. Then, install the app on the repositories your bot serves, and add the App ID, the private key, and the webhook secret to your application's `.env` file. You should wrap the key in double quotes so that the value may span several lines. Alternatively, you may set the variable to a `file://` URL that points to the key file:
 
 ```ini
 GITHUB_APP_ID=123456
+GITHUB_WEBHOOK_SECRET=your-random-secret
 GITHUB_PRIVATE_KEY="-----BEGIN RSA PRIVATE KEY-----
 MIIEpAIBAAKCAQEA...
 -----END RSA PRIVATE KEY-----"
@@ -765,7 +814,7 @@ public function boot(): void
 }
 ```
 
-On the `web` connection, the browser displays and answers approval requests instead, as described in the [web chat documentation](#approving-tools-in-the-browser).
+On the `web` connection, the browser displays and answers approval requests instead, and Converse dispatches the `WebApprovalRequested` and `WebApprovalResolved` events, as described in the [web chat documentation](#approving-tools-in-the-browser).
 
 <a name="scheduled-turns"></a>
 ### Scheduled Turns
@@ -1529,7 +1578,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
             {({ messages, composer, isAwaitingContent }) => (
                 <>
                     {messages.map((message) => (
-                        <div key={message.id}>
+                        <div key={message.key}>
                             <strong>{message.role}</strong>
                             <p>{isAwaitingContent(message) ? "Thinking..." : message.content}</p>
                         </div>
@@ -1565,7 +1614,7 @@ defineProps<{ chat: ChatPayload }>();
 
 <template>
     <Chat :chat v-slot="{ messages, composer, isAwaitingContent }">
-        <div v-for="message in messages" :key="message.id">
+        <div v-for="message in messages" :key="message.key">
             <strong>{{ message.role }}</strong>
             <p>{{ isAwaitingContent(message) ? "Thinking..." : message.content }}</p>
         </div>
@@ -1607,6 +1656,8 @@ Since the messages a user sends during a turn are [queued](#sending-messages-fro
 
 Each message's `content` property contains the message's full text. For a turn that uses tools or reasoning, you may render the message's `parts` property instead, which lists the message's parts in the order they arrived.
 
+A message's `id` property changes to the stored message's ID once the turn finishes, while its `key` property stays the same. So, you should key each rendered message by its `key` property, which keeps the message from mounting again when the turn finishes.
+
 Converse sends Markdown to the browser, not HTML. While an answer is still arriving, its Markdown may be incomplete, such as a link that has not been closed yet. To display it, you may use the package's `renderStreamingMarkdown` function, which escapes the text and returns an HTML string that you may render using `dangerouslySetInnerHTML` in React or `v-html` in Vue:
 
 ```tsx tab=React
@@ -1614,7 +1665,7 @@ import { renderStreamingMarkdown } from "@laravel/converse-react";
 
 {messages.map((message) => (
     <div
-        key={message.id}
+        key={message.key}
         dangerouslySetInnerHTML={{ __html: renderStreamingMarkdown(message.content) }}
     />
 ))}
@@ -1628,7 +1679,7 @@ import { renderStreamingMarkdown } from "@laravel/converse-vue";
 <template>
     <div
         v-for="message in messages"
-        :key="message.id"
+        :key="message.key"
         v-html="renderStreamingMarkdown(message.content)"
     />
 </template>
@@ -1649,7 +1700,7 @@ import { promptAttribute } from "@laravel/converse-react";
 <div className="flex h-dvh flex-col">
     <div ref={composer.container} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
         {messages.map((message) => (
-            <div key={message.id} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
+            <div key={message.key} {...(message.role === "user" ? { [promptAttribute]: "" } : {})}>
                 {message.content}
             </div>
         ))}
@@ -1671,7 +1722,7 @@ import { promptAttribute } from "@laravel/converse-vue";
         <div :ref="composer.container" class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
             <div
                 v-for="message in messages"
-                :key="message.id"
+                :key="message.key"
                 v-bind="message.role === 'user' ? { [promptAttribute]: '' } : {}"
             >
                 {{ message.content }}
@@ -1819,7 +1870,7 @@ import { InfiniteScroll } from "@inertiajs/react";
     {({ messages, infiniteScrollProps }) => (
         <InfiniteScroll {...infiniteScrollProps!}>
             {messages.map((message) => (
-                <article key={message.id}>{message.content}</article>
+                <article key={message.key}>{message.content}</article>
             ))}
         </InfiniteScroll>
     )}
@@ -1834,7 +1885,7 @@ import { InfiniteScroll } from "@inertiajs/vue3";
 <template>
     <Chat :chat v-slot="{ messages, infiniteScrollProps }">
         <InfiniteScroll v-bind="infiniteScrollProps!">
-            <article v-for="message in messages" :key="message.id">
+            <article v-for="message in messages" :key="message.key">
                 {{ message.content }}
             </article>
         </InfiniteScroll>
@@ -1957,7 +2008,142 @@ function onThreadChanged() {
 </template>
 ```
 
-Such an event needs no payload, since the `sync` function reads the changes from the thread's stream. To broadcast the event on a channel per thread, you may use the chat's `threadId` value, which contains the ID of the thread the chat is displaying.
+Converse dispatches the `WebTurnAccepted` and `WebTurnFinished` events as each turn starts and finishes. Both events provide the turn's `thread` and the thread's `owner`, so you may broadcast them on the owner's private channel. The broadcast needs no payload, since the `sync` function reads the changes from the thread's stream:
+
+```php
+use App\Models\User;
+use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Event;
+use Laravel\Converse\Events\WebTurnAccepted;
+use Laravel\Converse\Events\WebTurnFinished;
+
+Event::listen(function (WebTurnAccepted|WebTurnFinished $event) {
+    $owner = $event->owner();
+
+    if ($owner instanceof User) {
+        Broadcast::private("App.Models.User.{$owner->id}")->as('ChatUpdated')->send();
+    }
+});
+```
+
+Your page may then invoke the `onThreadChanged` function above from an Echo listener for the `.ChatUpdated` event. Since the `owner` method returns `null` for a guest's thread, this example reaches only signed-in users.
+
+The `WebTurnAccepted` event's `isFirstTurn` method returns `true` for the first turn on a thread, so you may also refresh a list of the user's conversations.
+
+<a name="sending-files-from-the-browser"></a>
+### Sending Files From the Browser
+
+The composer may carry files along with the draft. You may attach the files a user picks or pastes using the composer's `addFiles` function and remove one using its `removeFile` function. The composer's `files` value lists the attached files, and submitting the composer sends them with the draft:
+
+```tsx tab=React
+<form
+    onSubmit={(event) => {
+        event.preventDefault();
+        composer.submit();
+    }}
+>
+    <input
+        type="file"
+        multiple
+        accept={composer.accept}
+        onChange={(event) => {
+            composer.addFiles(event.target.files ?? []);
+            event.target.value = "";
+        }}
+    />
+
+    {composer.files.map((file, index) => (
+        <button
+            key={`${file.name}-${index}`}
+            type="button"
+            onClick={() => composer.removeFile(file)}
+        >
+            Remove {file.name}
+        </button>
+    ))}
+
+    <input
+        value={composer.draft}
+        onChange={(event) => composer.setDraft(event.target.value)}
+    />
+
+    <button type="submit">Send</button>
+</form>
+```
+
+```vue tab=Vue
+<script setup lang="ts">
+function pickedFiles(event: Event): File[] {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+
+    input.value = "";
+
+    return files;
+}
+</script>
+
+<template>
+    <form @submit.prevent="composer.submit()">
+        <input
+            type="file"
+            multiple
+            :accept="composer.accept"
+            @change="composer.addFiles(pickedFiles($event))"
+        />
+
+        <button
+            v-for="(file, index) in composer.files"
+            :key="`${file.name}-${index}`"
+            type="button"
+            @click="composer.removeFile(file)"
+        >
+            Remove {{ file.name }}
+        </button>
+
+        <input v-model="composer.draft" />
+
+        <button type="submit">Send</button>
+    </form>
+</template>
+```
+
+Clearing the file input after each pick lets the user attach the same file again.
+
+The composer's `accept` value contains the allowed MIME types for the file input's `accept` attribute. In addition, the composer checks each file against your [attachment limits](#attachments) as it is attached, so a file the server would reject never leaves the browser. The composer's `rejectedFiles` value lists the files it rejected, each with a `reason`:
+
+```tsx tab=React
+{composer.rejectedFiles.map(({ file, reason }, index) => (
+    <p key={`${file.name}-${index}`}>
+        {file.name}: {reason}
+    </p>
+))}
+```
+
+```vue tab=Vue
+<p
+    v-for="({ file, reason }, index) in composer.rejectedFiles"
+    :key="`${file.name}-${index}`"
+>
+    {{ file.name }}: {{ reason }}
+</p>
+```
+
+The browser knows only the type that a file's name suggests. Therefore, the composer leaves text files and files without a type to the server, which reads each file's contents.
+
+You may also pass files to the `send` function, and a message may consist of files alone:
+
+```ts
+send("Here is the receipt.", { files: [file] });
+```
+
+The files appear on the user's message right away as `file` parts. Their `url` property contains a URL the browser may display the file from: an object URL for a file the user just sent, and a signed link for a file in a stored message. A signed link works only for the thread's owner and expires after the number of seconds in the `CONVERSE_ATTACHMENTS_URL_TTL` environment variable, which defaults to one day. The browser shows images, audio, and video from a signed link in place, while it downloads other files.
+
+Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt.
+
+The server applies the same [attachment limits](#attachments) and rejects a message that exceeds them with a `422` status code. The chat's `validationErrors` value then lists each file's errors under `files.0`, `files.1`, and so on, and the errors about the files as a whole, such as a message carrying too many, under `files`. Only a message may carry files, so a request that answers an [approval](#approving-tools-in-the-browser) or sends a slash command with files is rejected the same way.
+
+The browser sends a message carrying files as a multipart request. PHP drops a file larger than its `upload_max_filesize` setting, while PHP's `post_max_size` setting and your web server's request size limit, such as Nginx's `client_max_body_size`, reject a larger message with a `413` status code. Therefore, these settings should allow the largest file and the largest message your attachment limits accept.
 
 <a name="approving-tools-in-the-browser"></a>
 ### Approving Tools in the Browser
@@ -1968,7 +2154,7 @@ A message that waits on a [tool approval](#tool-approvals) has the `awaiting_app
 <Chat chat={chat}>
     {({ messages, can, approve, reject, streaming }) =>
         messages.map((message) => (
-            <article key={message.id}>
+            <article key={message.key}>
                 <p>{message.content}</p>
 
                 {can.approve &&
@@ -1994,7 +2180,7 @@ A message that waits on a [tool approval](#tool-approvals) has the `awaiting_app
 
 ```vue tab=Vue
 <Chat :chat v-slot="{ messages, can, approve, reject, streaming }">
-    <article v-for="message in messages" :key="message.id">
+    <article v-for="message in messages" :key="message.key">
         <p>{{ message.content }}</p>
 
         <template v-if="can.approve">
@@ -2022,6 +2208,8 @@ await respond({
     "call-2": { action: "reject" },
 });
 ```
+
+Converse dispatches the `WebApprovalRequested` event when a turn pauses for approval, and the `WebApprovalResolved` event when the browser sends its decisions. Both events provide the `thread` and the pending `approvals`. In addition, the `WebApprovalResolved` event's `decisionFor` method returns the decision on a given approval.
 
 <a name="handling-errors"></a>
 ### Handling Errors
@@ -2309,6 +2497,31 @@ For each feature the platform supports, a driver implements the matching interfa
 - `SuppliesAgentHistory`: Agents receive their history from elsewhere, such as their remembered conversation, so Converse will not provide them with the `ListMessages` tool.
 
 </div>
+
+A driver may also implement the `ProvidesSetup` interface so the `converse:setup` Artisan command can connect its platform. The interface's `setup` method receives a `Laravel\Converse\Setup` instance and may use [Laravel Prompts](/docs/{{version}}/prompts) to ask for anything the platform requires:
+
+```php
+use Laravel\Converse\Setup;
+
+use function Laravel\Prompts\password;
+
+/**
+ * Connect the platform to the bot.
+ */
+public function setup(Setup $setup): void
+{
+    $token = password('Bot token', required: true);
+
+    $setup->writeEnvironment([
+        'bot_token' => $token,
+        'webhook_secret' => $setup->webhookSecret(),
+    ]);
+
+    // Register $setup->webhookUrl() with the platform using $token...
+}
+```
+
+The `webhookUrl` method asks for your application's public URL and returns the bot's webhook URL. The `webhookSecret` method returns the connection's configured secret or a new random one. The `writeEnvironment` method writes each changed value to your `.env` file under a variable named after the connection and key, such as `DISCORD_BOT_TOKEN`, and to the connection's configuration. The driver instance running `setup` keeps its original configuration.
 
 <a name="pruning-threads"></a>
 ## Pruning Threads

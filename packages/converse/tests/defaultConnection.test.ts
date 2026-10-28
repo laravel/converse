@@ -66,7 +66,12 @@ it('follows a thread through the default reader, taking its offset from the SSE 
   const events: unknown[] = []
   const positions: ChatStreamPosition[] = []
 
-  const accepted = await connection({ body: { threadId: 'conv-1' }, signal: controller.signal, onEvent: () => {} })
+  const accepted = await connection({
+    body: { threadId: 'conv-1' },
+    files: [],
+    signal: controller.signal,
+    onEvent: () => {},
+  })
 
   await connection
     .attach?.({

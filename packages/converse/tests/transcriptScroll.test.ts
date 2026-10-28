@@ -13,6 +13,8 @@ type ManualRaf = {
 type ScrollBox = {
   element: HTMLElement
   grow: (height: number) => void
+  // Grows the content without a DOM change, as an image that finishes loading does.
+  stretch: (height: number) => void
   prompt: (top: number) => HTMLElement
   reserve: (height: number) => void
 }
@@ -242,6 +244,23 @@ describe('opening a transcript', () => {
     controller.attach(box.element)
     box.grow(300)
     await flushMutations()
+
+    expect(box.element.scrollTop).toBe(420)
+  })
+
+  it('keeps following the bottom when media inside it finishes loading', async () => {
+    const box = createScrollBox()
+    const controller = createTranscriptScroll({
+      onReserve: (height) => box.reserve(height),
+    })
+    const image = document.createElement('img')
+
+    box.element.append(image)
+    controller.attach(box.element)
+    await flushMutations()
+
+    box.stretch(300)
+    image.dispatchEvent(new Event('load'))
 
     expect(box.element.scrollTop).toBe(420)
   })
@@ -534,6 +553,9 @@ function createScrollBox({
       contentHeight += height
       scrollTop = clamp(scrollTop, 0, maxScroll())
       text.data = `${contentHeight}`
+    },
+    stretch: (height) => {
+      contentHeight += height
     },
     prompt: (top) => {
       const prompt = document.createElement('div')

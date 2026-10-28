@@ -7,11 +7,15 @@ namespace Laravel\Converse\Drivers\Slack;
 use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Laravel\Converse\Approval;
 use Laravel\Converse\Attachment;
@@ -24,7 +28,7 @@ use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
 use Laravel\Converse\Contracts\BotEvent;
-use Laravel\Converse\Contracts\Drivers\IssuesWebhookSecrets;
+use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsAddReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsCreateInlineResponses;
@@ -41,22 +45,29 @@ use Laravel\Converse\Contracts\Drivers\SupportsRemoveReactions;
 use Laravel\Converse\Contracts\Drivers\SupportsSendAttachments;
 use Laravel\Converse\Contracts\Drivers\SupportsSendEphemeralMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
+use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Slack\Concerns\ConfiguresSlackApp;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Enums\Emoji;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\AttachmentException;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Exceptions\DriverException;
+use Laravel\Converse\Exceptions\DriverRequestException;
 use Laravel\Converse\Exceptions\InvalidCardException;
+use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
-class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
+class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
+    use ConfiguresSlackApp;
+    use RetriesRateLimits;
+
     /** @var array<int, string> */
     protected const array IGNORED_SUBTYPES = [
         'message_replied',
@@ -113,11 +124,6 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
         );
 
         return hash_equals($signature, (string) $request->header('X-Slack-Signature'));
-    }
-
-    public function webhookSecretHint(): string
-    {
-        return 'Slack issues its own signing secret. Copy it from your Slack application under Basic Information.';
     }
 
     public function createInlineResponse(Request $request): ?Response
@@ -851,30 +857,65 @@ class SlackDriver extends Driver implements IssuesWebhookSecrets, ReceivesWebhoo
      * @param  array<string, mixed>  $params
      * @return array<string, mixed>
      */
-    protected function api(string $method, array $params, bool $asForm = false): array
+    protected function api(string $method, array $params, bool $asForm = false, bool $retry = true): array
     {
         $request = Http::withToken($this->token('bot_token'))
             ->timeout(static::API_TIMEOUT)
-            ->setHandler($this->handler());
+            ->setHandler($this->handler())
+            ->when($retry, fn (PendingRequest $request): PendingRequest => $request->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...)));
 
-        $response = ($asForm ? $request->asForm() : $request->asJson())
-            ->post("https://slack.com/api/{$method}", $params)
-            ->throw()
-            ->json();
+        try {
+            $response = ($asForm ? $request->asForm() : $request->asJson())
+                ->post("https://slack.com/api/{$method}", $params)
+                ->throw();
+        } catch (RequestException $requestException) {
+            throw $this->rejected($method, $requestException);
+        }
 
-        if (is_array($response) && static::isTooLong($response)) {
+        $result = $response->json();
+
+        if (is_array($result) && static::isTooLong($result)) {
             throw new InvalidCardException("Slack API call [{$method}] rejected the message as too long.");
         }
 
-        if (! is_array($response) || ($response['ok'] ?? false) !== true) {
-            throw new DriverException(sprintf(
-                'Slack API call [%s] failed with error [%s].',
+        if (! is_array($result) || ($result['ok'] ?? false) !== true) {
+            $exception = $this->requestFailed(rtrim(sprintf(
+                'Slack API call [%s] failed with error [%s]. %s',
                 $method,
-                is_array($response) ? ($response['error'] ?? 'unknown error') : 'invalid response',
-            ));
+                is_array($result) ? ($result['error'] ?? 'unknown error') : 'invalid response',
+                is_array($result) ? collect((array) ($result['errors'] ?? []))->pluck('message')->implode(' ') : '',
+            )), $response);
+
+            if (! $retry || ! $exception instanceof RateLimitedException || ! $this->waitsOutRateLimit($exception)) {
+                throw $exception;
+            }
+
+            Sleep::for($exception->retryAfter())->seconds();
+
+            return $this->api($method, $params, $asForm, false);
         }
 
-        return $response;
+        return $result;
+    }
+
+    protected function rejected(string $method, RequestException $requestException): DriverRequestException
+    {
+        return $this->requestFailed(sprintf(
+            'Slack API call [%s] failed with status [%d] and error [%s].',
+            $method,
+            $requestException->response->status(),
+            (string) $requestException->response->json('error', 'unknown error'),
+        ), $requestException->response);
+    }
+
+    /** @see https://docs.slack.dev/apis/web-api/rate-limits */
+    protected function rateLimitDelay(ClientResponse $response): ?int
+    {
+        if (! $response->tooManyRequests() && ! in_array($response->json('error'), ['ratelimited', 'rate_limited'], true)) {
+            return null;
+        }
+
+        return static::retryAfterHeader($response) ?? static::RATE_LIMIT_FALLBACK;
     }
 
     /**

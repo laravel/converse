@@ -6,11 +6,11 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Laravel\Ai\Contracts\ConversationStore;
-use Laravel\Converse\Ai\RecordedPromptConversationStore;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Exceptions\InvalidBotException;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
 
 beforeEach(function (): void {
@@ -155,13 +155,13 @@ it('reads the transcript from a conversation store that cannot page', function (
     postWebTurn('hi');
 
     $store = app(ConversationStore::class);
-    app()->instance(ConversationStore::class, new RecordedPromptConversationStore($store, 'unused', 'unused', 'unused'));
+    app()->instance(ConversationStore::class, new BasicConversationStore($store));
 
     expect(collect(Converse::chat('support')->toArray()['messages'])->pluck('content')->all())->toBe(['hi', 'Re: hi']);
 });
 
 it('hands a first visit an empty transcript when the conversation store cannot page', function (): void {
-    app()->instance(ConversationStore::class, new RecordedPromptConversationStore(app(ConversationStore::class), 'unused', 'unused', 'unused'));
+    app()->instance(ConversationStore::class, new BasicConversationStore(app(ConversationStore::class)));
 
     expect(Converse::chat('support')->toArray())->toMatchArray(['messages' => [], 'interrupts' => []]);
 });

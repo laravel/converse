@@ -95,7 +95,7 @@ Each message's `content` property holds the answer as one string. The `parts` pr
 
 ```vue
 <template>
-    <article v-for="message in messages" :key="message.id">
+    <article v-for="message in messages" :key="message.key">
         <template v-for="(part, index) in message.parts" :key="index">
             <div
                 v-if="part.type === 'text'"
@@ -152,7 +152,9 @@ const { draft, submit } = useChatComposer(chat.store);
 </template>
 ```
 
-Submitting clears the draft automatically. The composable also returns the `clear` method, which empties the draft without sending it.
+Submitting clears the draft and its files automatically. The composable also returns the `clear` method, which empties both without sending them.
+
+The draft may carry files. The `files` value lists them, `addFiles` attaches files from a file input or a paste, `removeFile` takes one off, and submitting sends them with the draft. You may also send files with an explicit message, `submit("Here is the receipt.", { files: [file] })`, or through the store, `send("Here is the receipt.", { files: [file] })`. A refused file's validation errors are listed under `validationErrors["files.0"]`, `validationErrors["files.1"]`, and so on, and the errors about the files as a whole under `validationErrors["files"]`. The composer checks each file against the server's upload limits as it is attached: `rejectedFiles` lists the files it rejected, each with its `reason`, and `accept` contains the allowed types for a file input's `accept` attribute.
 
 ## Anchoring The Transcript
 
@@ -183,7 +185,7 @@ useTranscriptScroll({ offset: 48 });
 
 ## The Transport
 
-By default, each message is sent as a JSON `POST` request to the payload's `endpoint`, which claims a run for the thread. While a run is live, the chat reads the thread's events as server-sent events from the payload's `streamEndpoint`, whichever tab or device sent the turn. A dropped connection resumes from the last event it applied. The CSRF token is read from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
+By default, each message is sent as a JSON `POST` request to the payload's `endpoint`, or as a multipart request when it carries files, which claims a run for the thread. While a run is live, the chat reads the thread's events as server-sent events from the payload's `streamEndpoint`, whichever tab or device sent the turn. A dropped connection resumes from the last event it applied. The CSRF token is read from a `csrf-token` meta tag or Laravel's `XSRF-TOKEN` cookie.
 
 A reloaded page follows the thread from the payload's `offset`, so an answer that was still arriving continues without replaying what the page already shows. The `status` value is `resuming` during that catch-up, and the `onSessionChange` callback reports the thread and offset the chat has read so far.
 
@@ -191,11 +193,13 @@ You may send the request yourself by passing a `connection`:
 
 ```ts
 useChat(source, {
-    connection: async ({ body, signal, onEvent }) => {
-        // Call `onEvent` with each AG-UI event as it arrives.
+    connection: async ({ body, files, signal, onEvent }) => {
+        // Send `files` beside `body`, then call `onEvent` with each AG-UI event as it arrives.
     },
 });
 ```
+
+A retried prompt fetches its stored files again before sending them. A connection may define a `fetchFile` function, which receives each file's `url` and a `signal`, so those requests carry the connection's own credentials. Otherwise, the chat fetches the files with the session cookie.
 
 A connection replaces the transport, not the URL, since the endpoint already comes from the payload. This way, you may drive a turn over a WebSocket, or with no server at all. A chat given its own `connection` does not read the `headers`, `csrfToken`, or `credentials` options, so pass those to the connection instead.
 

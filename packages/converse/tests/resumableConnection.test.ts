@@ -117,6 +117,85 @@ describe('sending a turn', () => {
     expect(read).not.toHaveBeenCalled()
   })
 
+  it('posts a turn without files as JSON', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()(request())
+
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'Content-Type': 'application/json' })
+    expect(fetch.mock.calls[0][1].body).toBe(JSON.stringify({ threadId: 'conv-1' }))
+  })
+
+  it('posts a turn with files as a multipart request, naming each field the way Laravel reads it', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+    const receipt = new File(['1'], 'receipt.png', { type: 'image/png' })
+    const invoice = new File(['2'], 'invoice.pdf', { type: 'application/pdf' })
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()({
+      ...request(),
+      body: {
+        messages: [{ id: 'm1', role: 'user', content: 'Look' }],
+        threadId: null,
+        forwardedProps: { draft: true },
+      },
+      files: [receipt, invoice],
+    })
+
+    const init = fetch.mock.calls[0][1] as RequestInit
+    const form = init.body as FormData
+
+    expect(init.headers).not.toHaveProperty('Content-Type')
+    expect([...form.keys()]).toEqual([
+      'messages[0][id]',
+      'messages[0][role]',
+      'messages[0][content]',
+      'forwardedProps[draft]',
+      'files[]',
+      'files[]',
+    ])
+    expect(form.get('messages[0][content]')).toBe('Look')
+    expect(form.get('forwardedProps[draft]')).toBe('1')
+    expect(form.getAll('files[]').map((file) => (file as File).name)).toEqual(['receipt.png', 'invoice.pdf'])
+  })
+
+  it('names a nameless file, since PHP drops an upload without a filename', async () => {
+    const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect()({ ...request(), files: [new File(['1'], '', { type: 'image/png' })] })
+
+    const form = fetch.mock.calls[0][1].body as FormData
+
+    expect((form.get('files[]') as File).name).toBe('file')
+  })
+
+  it('fetches a stored file with the headers and credentials it sends turns with', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('1'))
+    const signal = new AbortController().signal
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect({ headers: { Authorization: 'Bearer token-1' }, credentials: 'include' }).fetchFile?.({
+      url: '/files/1',
+      signal,
+    })
+
+    expect(fetch).toHaveBeenCalledWith(
+      '/files/1',
+      expect.objectContaining({
+        method: 'GET',
+        signal,
+        credentials: 'include',
+        headers: expect.objectContaining({ Authorization: 'Bearer token-1' }),
+      }),
+    )
+  })
+
   it('signs the turn it sends with the CSRF headers it was handed', async () => {
     const fetch = vi.fn().mockResolvedValue(acceptedResponse({ threadId: 'conv-1', runId: 'run-1', offset: 0 }))
 
@@ -861,6 +940,17 @@ describe('stopping a run', () => {
     })
     // No signal: a page that is going away still wants the run it started to stop.
     expect(fetch.mock.calls[0][1].signal).toBeUndefined()
+  })
+
+  it('sends the cancel with no body to encode', async () => {
+    const fetch = vi.fn().mockResolvedValue(accepted())
+
+    vi.stubGlobal('fetch', fetch)
+
+    await connect().cancel?.({ threadId: 'conv-1', runId: 'run-1' })
+
+    expect(fetch.mock.calls[0][1].body).toBeUndefined()
+    expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('Content-Type')
   })
 
   it('keeps an absolute stream route absolute, and drops the offset off it', async () => {

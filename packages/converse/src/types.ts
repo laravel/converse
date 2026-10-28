@@ -256,6 +256,8 @@ export type ChatStatus = 'ready' | 'submitted' | 'streaming' | 'resuming' | 'err
 
 export type ChatMessage = {
   id: string
+  // Fixed when the message is first rendered, while `id` turns into the stored row's once the run persists it.
+  key: string
   role: 'user' | 'assistant'
   content: string
   reasoning: string
@@ -370,6 +372,25 @@ export type ChatPayload = {
   // Where the transcript lives in the page props when it is paged, e.g. `chat.messages`.
   transcriptPath: string | null
   capabilities: ChatCapabilities
+  // The upload limits the server enforces, which the composer checks before a file is sent.
+  attachments?: ChatAttachmentPolicy
+}
+
+/**
+ * The files a message may carry: how many, how large in bytes, and which media types, where `*` matches anything.
+ */
+export type ChatAttachmentPolicy = {
+  maxFiles: number
+  maxBytes: number
+  mimeTypes: string[]
+}
+
+/**
+ * A file the composer rejected, and why.
+ */
+export type ChatRejectedFile = {
+  file: File
+  reason: string
 }
 
 /**
@@ -425,6 +446,8 @@ export type ChatStreamFrame = {
  */
 export type ChatConnectionRequest = {
   body: Record<string, unknown>
+  // The files the message carries, which the default transport sends beside the body as a multipart request.
+  files: File[]
   signal: AbortSignal
   onEvent: (event: AgUiEvent, frame?: ChatStreamFrame) => void
 }
@@ -442,11 +465,21 @@ export type ChatAttachRequest = {
 
 /**
  * A transport, with an optional `attach` for the ones that can follow a thread, which one that resolves with an
- * accepted turn needs, and `cancel` for the ones that can stop a run on the server rather than only on the wire.
+ * accepted turn needs, `cancel` for the ones that can stop a run on the server rather than only on the wire, and
+ * `fetchFile` for the ones that fetch a stored file the way they send a turn.
  */
 export type ChatConnection = ((request: ChatConnectionRequest) => Promise<ChatAcceptedTurn | void>) & {
   attach?: (request: ChatAttachRequest) => Promise<void>
   cancel?: (request: ChatRunRef) => Promise<void>
+  fetchFile?: (request: ChatFileRequest) => Promise<Response>
+}
+
+/**
+ * Fetching a file the transcript links to, which carries on until the signal is aborted.
+ */
+export type ChatFileRequest = {
+  url: string
+  signal: AbortSignal
 }
 
 /**
@@ -460,6 +493,14 @@ export type ChatQueue = 'queue' | 'drop' | 'interrupt'
 export type ChatQueuedMessage = {
   id: string
   content: string
+  files: ChatFilePart[]
+}
+
+/**
+ * What a message may carry besides its text.
+ */
+export type ChatSendOptions = {
+  files?: readonly File[]
 }
 
 /**

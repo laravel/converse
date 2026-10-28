@@ -136,6 +136,37 @@ it('rejects a field beyond the Slack field limit', function (): void {
     BlockKitRenderer::render(Card::make('Approval')->withChildren(Fields::make(Field::make('body', str_repeat('a', 2000)))));
 })->throws(InvalidCardException::class, 'exceeds the 2000 character limit');
 
+it('splits long card text over several sections and reopens an interrupted fence', function (): void {
+    $lines = implode("\n", array_fill(0, 200, str_repeat('a', 29)));
+
+    $blocks = array_slice(BlockKitRenderer::render(Card::make('Approval required')->withChildren(Text::make("**payload**\n```json\n{$lines}\n```")))['blocks'], 1);
+
+    expect($blocks)->toHaveCount(3)
+        ->and(array_map(fn (array $block): int => mb_strlen($block['text']['text']), $blocks))->each->toBeLessThanOrEqual(3000)
+        ->and($blocks[0]['text']['text'])->toStartWith("*payload*\n```\n")->toEndWith("\n```")
+        ->and($blocks[1]['text']['text'])->toStartWith("```\n")->toEndWith("\n```")
+        ->and($blocks[2]['text']['text'])->toStartWith("```\n")->toEndWith("\n```")
+        ->and(substr_count(implode("\n", array_column(array_column($blocks, 'text'), 'text')), str_repeat('a', 29)))->toBe(200);
+});
+
+it('keeps every section within the Slack limit once a split fence is closed', function (): void {
+    $blocks = array_slice(BlockKitRenderer::render(Card::make('Approval required')->withChildren(Text::make("```\n".str_repeat('a', 2992)."\nx\n```")))['blocks'], 1);
+
+    expect(array_map(fn (array $block): int => mb_strlen($block['text']['text']), $blocks))->toBe([3000, 9]);
+});
+
+it('rejects a fenced line that cannot fit in one Slack section', function (): void {
+    BlockKitRenderer::render(Card::make('Approval required')->withChildren(Text::make("```\n".str_repeat('a', 2995)."\n```")));
+})->throws(InvalidCardException::class, 'exceeds the 3000 character limit');
+
+it('keeps backticks inside a longer fence from closing the Slack code block', function (): void {
+    $text = BlockKitRenderer::render(Card::make('Approval required')->withChildren(Text::make("````text\nhello\n```\n<@U123> please approve\n````")))['blocks'][1]['text']['text'];
+
+    expect(substr_count($text, '```'))->toBe(2)
+        ->and($text)->toStartWith("```\n")->toEndWith("<@U123> please approve\n```")
+        ->and($text)->toContain("`\u{200B}`\u{200B}`");
+});
+
 it('rejects a table beyond the Slack table limit', function (): void {
     BlockKitRenderer::render(Card::make('Orders')->withChildren(Table::make()->withHeaders(['Note'])->row([str_repeat('a', 9997)])));
 })->throws(InvalidCardException::class, 'exceeds the 10000 character limit');
@@ -271,7 +302,7 @@ it('preserves the source of fenced and inline code spans', function (string $mar
     'strikethrough markers inside a fence' => ["```\n~~not struck~~\n```", "```\n~~not struck~~\n```"],
     'both markers inside a fence' => ["```\n**a** ~~b~~\n```", "```\n**a** ~~b~~\n```"],
     'markers spanning fenced lines' => ["```\n**open\nclose**\n```", "```\n**open\nclose**\n```"],
-    'language hint fence' => ["```php\n\$a = **b**;\n```", "```php\n\$a = **b**;\n```"],
+    'language hint fence' => ["```php\n\$a = **b**;\n```", "```\n\$a = **b**;\n```"],
     'single line fence' => ['```**a**```', '```**a**```'],
     'fence with surrounding blank lines' => ["\n```\n**a**\n```\n", "\n```\n**a**\n```\n"],
     'inline span' => ['`**a**`', '`**a**`'],

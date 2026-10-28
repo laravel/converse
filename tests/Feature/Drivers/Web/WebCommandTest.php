@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Converse\BotEvents\Command;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\HandlesCommands;
@@ -114,6 +115,31 @@ it('runs a queued command on a worker', function (): void {
     workQueuedWebTurns();
 
     expect(runTextDeltas())->toBe(['/help queue', 'Command help with queue.']);
+});
+
+it('refuses files sent with a slash command before claiming a run', function (array $payload): void {
+    Converse::bot('helper', CommandsAndMessagesBot::class)->connection('web');
+
+    $this->post('/converse/helper/web', $payload, ['Accept' => 'application/json'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['files' => 'A command may not carry attachments.']);
+
+    expect(Run::query()->count())->toBe(0)
+        ->and(MessageModel::query()->count())->toBe(0);
+})->with([
+    'an upload' => fn (): array => webTurnPayload('/help billing', extra: ['files' => [pngUpload()]]),
+    'a sent file part' => fn (): array => webTurnPayload([['type' => 'text', 'text' => '/help billing'], webImagePart()]),
+]);
+
+it('hands the files sent with slash text to a bot without commands', function (): void {
+    Storage::fake('attachments');
+    config()->set('converse.attachments.disk', 'attachments');
+
+    Converse::bot('helper', MessagesOnlyBot::class)->connection('web');
+
+    $this->postJson('/converse/helper/web', webTurnPayload([['type' => 'text', 'text' => '/help billing'], webImagePart()]))->assertAccepted();
+
+    expect(MessageModel::query()->where('role', 'user')->sole()->attachments)->toHaveCount(1);
 });
 
 class CommandsAndMessagesBot implements HandlesCommands, HandlesDirectMessages

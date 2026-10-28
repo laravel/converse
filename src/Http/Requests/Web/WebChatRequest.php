@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace Laravel\Converse\Http\Requests\Web;
 
 use Closure;
+use finfo;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Validator;
 use Laravel\Ai\AgentUserInteraction\AgentUserInteraction;
@@ -32,6 +37,7 @@ class WebChatRequest extends FormRequest
     public function rules(): array
     {
         $policy = UploadPolicy::fromConfig();
+        $content = $this->newestContentKey();
 
         return [
             'threadId' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
@@ -39,20 +45,32 @@ class WebChatRequest extends FormRequest
             'messages.*' => ['array'],
             'messages.*.id' => ['nullable', 'string', 'regex:/^'.WebDriver::ID_PATTERN.'\z/'],
             'messages.*.role' => ['required', 'string'],
-            'messages.*.content' => ['nullable', $this->attachmentCount($policy)],
-            'messages.*.content.*' => ['array'],
-            'messages.*.content.*.type' => ['required', 'in:text,image,audio,video,document'],
-            'messages.*.content.*.text' => ['required_if:messages.*.content.*.type,text', 'string'],
-            'messages.*.content.*.source' => ['required_unless:messages.*.content.*.type,text', 'array'],
-            'messages.*.content.*.source.type' => ['required_unless:messages.*.content.*.type,text', 'in:url,data'],
-            'messages.*.content.*.source.value' => ['required_unless:messages.*.content.*.type,text', 'string', 'max:'.intdiv($policy->maxBytes() + 2, 3) * 4],
-            'messages.*.content.*.source.mimeType' => ['required_unless:messages.*.content.*.type,text', 'string', $this->allowedMimeType($policy)],
-            'messages.*.content.*.metadata' => ['nullable', 'array'],
+            $content => ['nullable'],
+            "{$content}.*" => ['array'],
+            "{$content}.*.type" => ['required', 'in:text,image,audio,video,document'],
+            "{$content}.*.text" => ["required_if:{$content}.*.type,text", 'string'],
+            "{$content}.*.source" => ["required_unless:{$content}.*.type,text", 'array'],
+            "{$content}.*.source.type" => ["required_unless:{$content}.*.type,text", 'in:data'],
+            "{$content}.*.source.value" => ['bail', "required_unless:{$content}.*.type,text", 'string', 'max:'.intdiv($policy->maxBytes() + 2, 3) * 4, $this->attachmentContents($policy)],
+            "{$content}.*.source.mimeType" => ["required_unless:{$content}.*.type,text", 'string', $this->allowedMimeType($policy)],
+            "{$content}.*.metadata" => ['nullable', 'array'],
+            'files' => ['nullable', 'array', 'prohibits:resume'],
+            'files.*' => ['bail', 'file', $this->allowedUpload($policy)],
             'resume' => ['nullable', 'array'],
             'resume.*' => ['array'],
             'resume.*.interruptId' => ['required', 'string', 'max:255'],
             'resume.*.status' => ['nullable'],
             'resume.*.payload' => ['nullable'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            $this->newestContentKey().'.*.source.value.max' => $this->tooLarge(UploadPolicy::fromConfig()),
         ];
     }
 
@@ -65,6 +83,23 @@ class WebChatRequest extends FormRequest
             function (Validator $validator): void {
                 if ($validator->errors()->isEmpty() && ! $this->chat()->message() instanceof UserMessage && ! $this->chat()->decisions() instanceof Decisions) {
                     $validator->errors()->add('messages', 'The turn has no user message.');
+                }
+            },
+            function (Validator $validator): void {
+                foreach ($this->misplacedFiles() as $key) {
+                    $validator->errors()->add($key, 'The attachments must be sent in the files field.');
+                }
+            },
+            function (Validator $validator): void {
+                if ($validator->errors()->isEmpty() && $this->sendsCommandWithAttachments()) {
+                    $validator->errors()->add('files', 'A command may not carry attachments.');
+                }
+            },
+            function (Validator $validator): void {
+                $policy = UploadPolicy::fromConfig();
+
+                if ($validator->errors()->isEmpty() && $this->fileCount() > $policy->maxFiles()) {
+                    $validator->errors()->add('files', $this->tooManyAttachments($policy));
                 }
             },
         ];
@@ -91,7 +126,9 @@ class WebChatRequest extends FormRequest
 
     public function messageId(): ?string
     {
-        return $this->safe()->collect('messages')->pluck('id')->last();
+        $id = $this->newestMessages()[0]['id'] ?? null;
+
+        return is_string($id) ? $id : null;
     }
 
     public function chat(): Chat
@@ -106,22 +143,108 @@ class WebChatRequest extends FormRequest
     {
         return [
             ...$this->safe()->only(['resume']),
-            'messages' => array_slice(array_values($this->safe()->array('messages')), -1),
+            'messages' => array_map($this->withoutFiles(...), $this->newestMessages()),
             'threadId' => $this->threadId(),
             'runId' => $this->runId(),
         ];
     }
 
     /**
-     * @return Closure(string, mixed, Closure(string): mixed): void
+     * @return Collection<int, array<array-key, mixed>>
      */
-    protected function attachmentCount(UploadPolicy $policy): Closure
+    public function fileParts(): Collection
     {
-        return function (string $attribute, mixed $value, Closure $fail) use ($policy): void {
-            $attachments = array_filter(is_array($value) ? $value : [], fn (mixed $part): bool => ! is_array($part) || ($part['type'] ?? null) !== 'text');
+        if (! $this->chat()->message() instanceof UserMessage) {
+            return collect();
+        }
 
-            if (count($attachments) > $policy->maxFiles()) {
-                $fail('The turn may carry at most '.$policy->maxFiles().' '.Str::plural('attachment', $policy->maxFiles()).'.');
+        $content = $this->newestMessages()[0]['content'] ?? null;
+
+        return collect(is_array($content) ? $content : [])->filter($this->isFilePart(...))->values();
+    }
+
+    /**
+     * @return Collection<int, UploadedFile>
+     */
+    public function uploads(): Collection
+    {
+        return collect(Arr::wrap($this->file('files')))->values();
+    }
+
+    protected function newestMessageKey(): int|string
+    {
+        $messages = $this->input('messages');
+
+        return is_array($messages) ? array_key_last($messages) ?? 0 : 0;
+    }
+
+    protected function newestContentKey(): string
+    {
+        return 'messages.'.$this->newestMessageKey().'.content';
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    protected function newestMessages(): array
+    {
+        $messages = $this->safe()->array('messages');
+
+        return array_key_exists($this->newestMessageKey(), $messages) ? [$messages[$this->newestMessageKey()]] : [];
+    }
+
+    protected function withoutFiles(mixed $message): mixed
+    {
+        if (! is_array($message) || ! is_array($message['content'] ?? null)) {
+            return $message;
+        }
+
+        return [...$message, 'content' => collect($message['content'])->reject($this->isFilePart(...))->values()->all()];
+    }
+
+    protected function isFilePart(mixed $part): bool
+    {
+        return ! is_array($part) || ($part['type'] ?? null) !== 'text';
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function misplacedFiles(): array
+    {
+        return array_map(strval(...), array_keys(Arr::dot(Arr::except($this->allFiles(), 'files'))));
+    }
+
+    protected function fileCount(): int
+    {
+        return $this->fileParts()->count() + $this->uploads()->count();
+    }
+
+    protected function sendsCommandWithAttachments(): bool
+    {
+        return $this->fileCount() > 0 && $this->driver()->readsAsCommand($this->bot(), (string) $this->chat()->message()?->content);
+    }
+
+    protected function tooLarge(UploadPolicy $policy): string
+    {
+        return 'The attachment may not be larger than '.Number::fileSize($policy->maxBytes()).'.';
+    }
+
+    protected function tooManyAttachments(UploadPolicy $policy): string
+    {
+        return 'The turn may carry at most '.$policy->maxFiles().' '.Str::plural('attachment', $policy->maxFiles()).'.';
+    }
+
+    /**
+     * @return Closure(string, UploadedFile, Closure(string): mixed): void
+     */
+    protected function allowedUpload(UploadPolicy $policy): Closure
+    {
+        return function (string $attribute, UploadedFile $value, Closure $fail) use ($policy): void {
+            if (! $policy->permits((int) $value->getSize())) {
+                $fail($this->tooLarge($policy));
+            } elseif (! $policy->allows($value->getMimeType())) {
+                $fail('The attachment type is not allowed.');
             }
         };
     }
@@ -132,9 +255,52 @@ class WebChatRequest extends FormRequest
     protected function allowedMimeType(UploadPolicy $policy): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail) use ($policy): void {
-            if (! $policy->allows(is_string($value) ? $value : null)) {
+            $mimeType = is_string($value) ? $value : null;
+
+            if (! $policy->allows($mimeType)) {
                 $fail('The attachment type is not allowed.');
+            } elseif (! $this->matchesPartType($attribute, '.source.mimeType', $mimeType)) {
+                $fail('The attachment type does not match the kind of attachment.');
             }
         };
+    }
+
+    /**
+     * @return Closure(string, mixed, Closure(string): mixed): void
+     */
+    protected function attachmentContents(UploadPolicy $policy): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) use ($policy): void {
+            $contents = is_string($value) ? base64_decode($value, strict: true) : false;
+
+            if ($contents === false) {
+                $fail('The attachment is not valid base64.');
+
+                return;
+            }
+
+            if (! $policy->permits(strlen($contents))) {
+                $fail($this->tooLarge($policy));
+
+                return;
+            }
+
+            $mimeType = new finfo(FILEINFO_MIME_TYPE)->buffer($contents) ?: null;
+
+            if (! $policy->allows($mimeType) || ! $this->matchesPartType($attribute, '.source.value', $mimeType)) {
+                $fail('The attachment contents are not an allowed type.');
+            }
+        };
+    }
+
+    protected function matchesPartType(string $attribute, string $suffix, ?string $mimeType): bool
+    {
+        $type = $this->input(Str::replaceLast($suffix, '.type', $attribute));
+
+        if (! in_array($type, ['image', 'audio', 'video'], true)) {
+            return true;
+        }
+
+        return Str::startsWith((string) $mimeType, $type.'/');
     }
 }

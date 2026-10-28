@@ -106,7 +106,7 @@ export function requestInit({
 }: {
   method: 'GET' | 'POST'
   accept: string
-  body?: Record<string, unknown>
+  body?: Record<string, unknown> | FormData
   signal?: AbortSignal
   headers?: Record<string, string>
   credentials?: RequestCredentials
@@ -118,7 +118,8 @@ export function requestInit({
     signal,
     credentials: credentials ?? 'same-origin',
     headers: {
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      // A multipart body gets its content type, boundary and all, from the browser.
+      ...(body === undefined || isFormData(body) ? {} : { 'Content-Type': 'application/json' }),
       Accept: accept,
       ...csrf({ csrfToken }),
       ...headers,
@@ -126,10 +127,17 @@ export function requestInit({
   }
 
   if (body !== undefined) {
-    init.body = JSON.stringify(body)
+    init.body = isFormData(body) ? body : JSON.stringify(body)
   }
 
   return init
+}
+
+/**
+ * Determine if a body is already encoded as form data, guarded for a runtime that has no `FormData`.
+ */
+function isFormData(body: Record<string, unknown> | FormData): body is FormData {
+  return typeof FormData !== 'undefined' && body instanceof FormData
 }
 
 /**

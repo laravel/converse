@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatSource } from '@laravel/converse'
+import type { AgUiEvent, ChatConnection, ChatMessage, ChatQueue, ChatRejectedFile, ChatSource } from '@laravel/converse'
 import { isAwaitingContent } from '@laravel/converse'
 import { computed } from 'vue'
 import { useChat } from './composables/useChat'
@@ -84,10 +84,21 @@ const composerBindings = {
   set draft(value: string) {
     composer.draft.value = value
   },
+  get files(): readonly File[] {
+    return composer.files.value
+  },
+  get rejectedFiles(): readonly ChatRejectedFile[] {
+    return composer.rejectedFiles.value
+  },
+  get accept(): string {
+    return composer.accept.value
+  },
   get spacerStyle() {
     return scroll.spacerStyle.value
   },
   container: scroll.container,
+  addFiles: composer.addFiles,
+  removeFile: composer.removeFile,
   submit: composer.submit,
   clear: composer.clear,
 }

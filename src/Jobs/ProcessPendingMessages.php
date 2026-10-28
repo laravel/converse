@@ -9,6 +9,7 @@ use Illuminate\Container\Container;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Jobs\SyncJob;
 use Laravel\Converse\Concurrency\ConcurrencyManager;
 use Laravel\Converse\Jobs\Concerns\RunsOnConverseQueue;
 use Laravel\Converse\Thread;
@@ -43,7 +44,7 @@ class ProcessPendingMessages implements ShouldQueue
 
     public function handle(ConcurrencyManager $concurrency): void
     {
-        $concurrency->processPending($this->thread, $this->settled);
+        $concurrency->processPending($this->thread, $this->settled, $this->job instanceof SyncJob);
     }
 
     public function failed(?Throwable $exception): void

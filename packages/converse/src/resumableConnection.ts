@@ -15,6 +15,7 @@ import type {
   ChatAttachRequest,
   ChatConnection,
   ChatConnectionRequest,
+  ChatFileRequest,
   ChatRunRef,
   ChatSession,
   ChatSource,
@@ -287,6 +288,7 @@ export function createResumableConnection({
       return await openTurn({
         url: typeof url === 'function' ? url() : url,
         body: request.body,
+        files: request.files,
         signal: request.signal,
         ...requestOptions(),
         csrf,
@@ -312,6 +314,12 @@ export function createResumableConnection({
       throw toRequestError({ status: response.status, body: await response.text() })
     }
   }
+
+  /**
+   * Fetch a file the transcript links to, signed and sent the way the turns are.
+   */
+  connection.fetchFile = (request: ChatFileRequest): Promise<Response> =>
+    fetch(request.url, requestInit({ method: 'GET', accept: '*/*', signal: request.signal, ...requestOptions(), csrf }))
 
   /**
    * Follow a thread's stream from the offset, every run on it included.
@@ -380,6 +388,7 @@ function busyThread(error: unknown): ChatThreadBusyError | null {
 async function openTurn({
   url,
   body,
+  files,
   signal,
   headers,
   credentials,
@@ -388,6 +397,7 @@ async function openTurn({
 }: {
   url: string
   body: Record<string, unknown>
+  files: File[]
   signal: AbortSignal
   headers?: Record<string, string>
   credentials?: RequestCredentials
@@ -396,7 +406,16 @@ async function openTurn({
 }): Promise<ChatAcceptedTurn> {
   const response = await fetch(
     url,
-    requestInit({ method: 'POST', accept: 'application/json', body, signal, headers, credentials, csrfToken, csrf }),
+    requestInit({
+      method: 'POST',
+      accept: 'application/json',
+      body: files.length > 0 ? formData(body, files) : body,
+      signal,
+      headers,
+      credentials,
+      csrfToken,
+      csrf,
+    }),
   )
 
   if (!response.ok) {
@@ -404,6 +423,47 @@ async function openTurn({
   }
 
   return parseAcceptedTurn(await response.json())
+}
+
+/**
+ * Encode a body and its files as form data, naming nested values the way Laravel reads them back.
+ */
+function formData(body: Record<string, unknown>, files: File[]): FormData {
+  const form = new FormData()
+
+  appendFields(form, body)
+
+  for (const file of files) {
+    form.append('files[]', file, file.name || 'file')
+  }
+
+  return form
+}
+
+/**
+ * Append a value as form fields, as `messages[0][content]` for a nested one, leaving out what is null.
+ */
+function appendFields(form: FormData, value: unknown, name = ''): void {
+  if (value === null || value === undefined) {
+    return
+  }
+
+  // As Inertia sends them, which Laravel's `boolean` rule accepts where it refuses `"true"`.
+  if (typeof value === 'boolean') {
+    form.append(name, value ? '1' : '0')
+
+    return
+  }
+
+  if (typeof value !== 'object') {
+    form.append(name, String(value))
+
+    return
+  }
+
+  for (const [key, item] of Object.entries(value)) {
+    appendFields(form, item, name === '' ? key : `${name}[${key}]`)
+  }
 }
 
 /**

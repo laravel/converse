@@ -1,5 +1,5 @@
-import { createChatComposer, type ChatComposer, type ChatStore } from '@laravel/converse'
-import { customRef, onScopeDispose, type Ref } from 'vue'
+import { createChatComposer, type ChatComposer, type ChatRejectedFile, type ChatStore } from '@laravel/converse'
+import { computed, customRef, onScopeDispose, shallowRef, type ComputedRef, type Ref } from 'vue'
 
 /**
  * The options a composer may be created with.
@@ -11,11 +11,17 @@ export type UseChatComposerOptions = {
 /**
  * The draft a `useChatComposer` call holds.
  */
-export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear'> & {
+export type UseChatComposer = Pick<ChatComposer, 'submit' | 'clear' | 'addFiles' | 'removeFile'> & {
   /**
    * Two-way bindable: `v-model="draft"`.
    */
   draft: Ref<string>
+  files: ComputedRef<readonly File[]>
+  rejectedFiles: ComputedRef<readonly ChatRejectedFile[]>
+  /**
+   * Bind to the file input: `:accept="accept"`.
+   */
+  accept: ComputedRef<string>
 }
 
 /**
@@ -40,8 +46,37 @@ export function useChatComposer(chat: ChatStore, { beginTurn }: UseChatComposerO
     }
   })
 
+  // A counter, since the composer's files are not reactive and only its notifications say they moved.
+  const revision = shallowRef(0)
+
+  onScopeDispose(
+    composer.subscribe(() => {
+      revision.value += 1
+    }),
+  )
+
+  const files = computed(() => {
+    void revision.value
+
+    return composer.getFiles()
+  })
+
+  const rejectedFiles = computed(() => {
+    void revision.value
+
+    return composer.getRejectedFiles()
+  })
+
+  // The store reads the page's payload on every call, so the computed follows it.
+  const accept = computed(() => composer.getAccept())
+
   return {
     draft,
+    files,
+    rejectedFiles,
+    accept,
+    addFiles: composer.addFiles,
+    removeFile: composer.removeFile,
     submit: composer.submit,
     clear: composer.clear,
   }

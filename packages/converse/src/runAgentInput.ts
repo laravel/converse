@@ -1,9 +1,12 @@
 import type { ApprovalDecision } from './types'
+import type { ChatUpload } from './upload'
 
 /**
  * A turn either says something or answers a pause, never both.
  */
-export type TurnFields = { message: string; messageId: string } | { decisions: Record<string, ApprovalDecision> }
+export type TurnFields =
+  | { message: string; messageId: string; files: ChatUpload[] }
+  | { decisions: Record<string, ApprovalDecision> }
 
 /**
  * What one turn is encoded against, beyond the turn itself.
@@ -13,7 +16,7 @@ export type TurnContext = {
 }
 
 /**
- * Encode one turn as the body the send route reads.
+ * Encode one turn as the body the send route reads, whose files travel beside it.
  */
 export function runAgentInput(fields: TurnFields, { threadId }: TurnContext): Record<string, unknown> {
   return { ...turnInput(fields), threadId }
@@ -40,4 +43,11 @@ function resumeEntries(decisions: Record<string, ApprovalDecision>): Record<stri
     status: 'resolved',
     payload: { approved: decision.action === 'approve' },
   }))
+}
+
+/**
+ * Get the uploads a turn sends.
+ */
+export function turnUploads(fields: TurnFields): ChatUpload[] {
+  return 'files' in fields ? fields.files : []
 }

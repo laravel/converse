@@ -9,6 +9,7 @@ use Illuminate\Contracts\Support\Jsonable;
 use Illuminate\Pagination\Cursor;
 use JsonSerializable;
 use Laravel\Converse\AgentBot;
+use Laravel\Converse\Attachments\UploadPolicy;
 use Laravel\Converse\Bot;
 use Laravel\Converse\Thread;
 
@@ -50,7 +51,7 @@ class ChatProps implements Arrayable, Jsonable, JsonSerializable
     }
 
     /**
-     * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>}
+     * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: list<array<string, mixed>>, interrupts: list<array<string, mixed>>, transcriptPath: null, capabilities: array<string, bool>, attachments: array{maxFiles: int, maxBytes: int, mimeTypes: list<string>}}
      */
     public function toArray(): array
     {
@@ -79,7 +80,7 @@ class ChatProps implements Arrayable, Jsonable, JsonSerializable
      *
      * @param  TMessages  $messages
      * @param  TPath  $transcriptPath
-     * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: TMessages, interrupts: list<array<string, mixed>>, transcriptPath: TPath, capabilities: array<string, bool>}
+     * @return array{threadId: string, offset: int, endpoint: string, streamEndpoint: string, messages: TMessages, interrupts: list<array<string, mixed>>, transcriptPath: TPath, capabilities: array<string, bool>, attachments: array{maxFiles: int, maxBytes: int, mimeTypes: list<string>}}
      */
     protected function payload(mixed $messages, ?string $transcriptPath = null): array
     {
@@ -94,6 +95,7 @@ class ChatProps implements Arrayable, Jsonable, JsonSerializable
             'interrupts' => $snapshot['interrupts'],
             'transcriptPath' => $transcriptPath,
             'capabilities' => $this->capabilities(),
+            'attachments' => $this->attachments(),
         ];
     }
 
@@ -115,5 +117,19 @@ class ChatProps implements Arrayable, Jsonable, JsonSerializable
         }
 
         return ['streaming' => true, 'approvals' => true, 'retry' => true];
+    }
+
+    /**
+     * @return array{maxFiles: int, maxBytes: int, mimeTypes: list<string>}
+     */
+    protected function attachments(): array
+    {
+        $policy = UploadPolicy::fromConfig();
+
+        return [
+            'maxFiles' => $policy->maxFiles(),
+            'maxBytes' => $policy->maxBytes(),
+            'mimeTypes' => $policy->mimeTypes(),
+        ];
     }
 }

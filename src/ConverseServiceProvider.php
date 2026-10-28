@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Converse\Actions\GetUserAction;
+use Laravel\Converse\Attachments\StagingDirectory;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Console\BotListCommand;
 use Laravel\Converse\Console\BotMakeCommand;
@@ -22,15 +23,18 @@ use Laravel\Converse\Console\ChatCommand;
 use Laravel\Converse\Console\InstallCommand;
 use Laravel\Converse\Console\ScheduleListCommand;
 use Laravel\Converse\Console\ScheduleRunCommand;
-use Laravel\Converse\Console\WebhookSecretCommand;
+use Laravel\Converse\Console\SetupCommand;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalOutput;
 use Laravel\Converse\Drivers\Web\WebChatOptions;
 use Laravel\Converse\Drivers\Web\WebDriver;
 use Laravel\Converse\Enums\WebTransport;
+use Laravel\Converse\Http\Controllers\GithubManifestController;
 use Laravel\Converse\Http\Controllers\Web\WebChatCancelController;
 use Laravel\Converse\Http\Controllers\Web\WebChatController;
+use Laravel\Converse\Http\Controllers\Web\WebChatFileController;
 use Laravel\Converse\Http\Controllers\Web\WebChatStreamController;
 use Laravel\Converse\Http\Controllers\WebhookController;
 use Laravel\Converse\Http\Middleware\ExpectsJsonOrEventStream;
@@ -74,6 +78,7 @@ class ConverseServiceProvider extends ServiceProvider
     {
         $this->registerRateLimiters();
         $this->registerRoutes();
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'converse');
         $this->registerBots();
         $this->registerSchedules();
 
@@ -129,7 +134,8 @@ class ConverseServiceProvider extends ServiceProvider
             $this->registerWebRoutes($name, WebChatOptions::fromConfig($config)->middleware());
         }
 
-        Route::match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class)->name('converse.webhook');
+        Route::name('converse.webhook')->match(['GET', 'POST'], '/converse/{bot}/{connection}', WebhookController::class);
+        Route::name('converse.github.manifest')->get('/converse/{bot}/{connection}/manifest/{state}', GithubManifestController::class)->where('state', GithubDriver::STATE_PATTERN);
     }
 
     /**
@@ -140,11 +146,12 @@ class ConverseServiceProvider extends ServiceProvider
         Route::prefix("converse/{bot}/{$connection}")
             ->name("converse.{$connection}.")
             ->middleware([ExpectsJsonOrEventStream::class, ...$middleware])
-            ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN])
+            ->where(['thread' => WebDriver::ID_PATTERN, 'run' => WebDriver::ID_PATTERN, 'path' => StagingDirectory::FILE_PATTERN])
             ->group(function () use ($connection): void {
-                Route::post('/', WebChatController::class)->defaults('connection', $connection)->name('send');
-                Route::get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'))->name('stream');
-                Route::post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection)->name('cancel');
+                Route::name('send')->post('/', WebChatController::class)->defaults('connection', $connection);
+                Route::name('stream')->get('{thread}/stream', WebChatStreamController::class)->defaults('connection', $connection)->middleware(ThrottleRequests::using('converse-stream'));
+                Route::name('cancel')->post('{thread}/runs/{run}/cancel', WebChatCancelController::class)->defaults('connection', $connection);
+                Route::name('file')->get('{thread}/files/{path}', WebChatFileController::class)->defaults('connection', $connection);
             });
     }
 
@@ -191,7 +198,7 @@ class ConverseServiceProvider extends ServiceProvider
             InstallCommand::class,
             ScheduleListCommand::class,
             ScheduleRunCommand::class,
-            WebhookSecretCommand::class,
+            SetupCommand::class,
         ]);
     }
 }
