@@ -504,7 +504,9 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function threadRows(Thread $thread): Collection
     {
-        return ($thread->id() !== null ? $this->threadQuery($thread) : $this->channelQuery($thread))
+        $query = $thread->id() !== null ? $this->threadQuery($thread) : $this->channelQuery($thread);
+
+        return $query
             ->get()
             ->keyBy(fn (ThreadModel $threadRow): int => (int) $threadRow->getKey());
     }

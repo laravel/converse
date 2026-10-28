@@ -168,7 +168,7 @@ class WebChatController
                 held: $held,
             );
         } catch (DuplicateMessageException) {
-            $this->limiter->refund($request);
+            $this->limiter->release($request);
 
             return $this->duplicate($request);
         }

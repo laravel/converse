@@ -33,6 +33,7 @@ it('reads how many turns may run at once', function (array $config, int $turns):
     'three by default' => [[], 3],
     'configured' => [['concurrent_turns' => '5'], 5],
     'unlimited' => [['concurrent_turns' => 0], 0],
+    'negative' => [['concurrent_turns' => -2], 0],
 ]);
 
 it('never reads a followed thread again without pausing', function (array $config, int $milliseconds): void {

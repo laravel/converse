@@ -67,7 +67,7 @@ class WebChatOptions
 
     public function concurrentTurns(): int
     {
-        return $this->concurrentTurns;
+        return max(0, $this->concurrentTurns);
     }
 
     public function runTimeoutSeconds(): int

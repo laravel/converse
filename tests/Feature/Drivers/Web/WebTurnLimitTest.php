@@ -122,6 +122,32 @@ it('does not count a message stored by a run that did not complete', function ()
     sendTurns(9);
 });
 
+it('gives nothing back to a window that ended before the turn was refused', function (): void {
+    RateLimiter::for('converse-send', fn (Request $request): Limit => Limit::perMinute(1)->by('everyone'));
+
+    app()->instance(RunStore::class, new class extends DatabaseRunStore
+    {
+        public bool $racing = true;
+
+        public function claim(Thread $thread, string $runId, int $timeoutSeconds, ?string $messageId = null): bool
+        {
+            if ($this->racing) {
+                $this->racing = false;
+                test()->travel(61)->seconds();
+
+                return false;
+            }
+
+            return parent::claim($thread, $runId, $timeoutSeconds, $messageId);
+        }
+    });
+
+    postWebTurn('raced', 'helper')->assertConflict();
+
+    postWebTurn('one', 'helper', 'm-2', 'thread-2')->assertAccepted();
+    postWebTurn('two', 'helper', 'm-3', 'thread-3')->assertTooManyRequests();
+});
+
 it('gives back the count of a turn that loses the race for its thread', function (): void {
     RateLimiter::for('converse-send', fn (Request $request): Limit => Limit::perMinute(1)->by('everyone'));
 
@@ -184,7 +210,10 @@ it("answers with the limit's own response", function (): void {
     postWebTurn('second', 'helper', 'm-2', 'thread-2')
         ->assertTooManyRequests()
         ->assertSeeText('Slow down.')
-        ->assertHeader('Retry-After');
+        ->assertHeader('Retry-After')
+        ->assertHeader('X-RateLimit-Limit', '1')
+        ->assertHeader('X-RateLimit-Remaining', '0')
+        ->assertHeader('X-RateLimit-Reset');
 });
 
 it('limits how many turns one user may run at once', function (): void {
