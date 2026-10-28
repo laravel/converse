@@ -12,7 +12,6 @@ import {
   sourceRef,
   chatWith,
   settle,
-  changes,
   threadServer,
   settleAttach,
 } from './chatHarness'
@@ -27,7 +26,37 @@ describe('a rate limited send', () => {
     throw new ChatRequestError('Too many messages.', 429, {}, [], '', 'rate_limited', retryAfter)
   }
 
-  it('holds a message sent during the wait, then sends it once the wait has passed', async () => {
+  it('queues the refused message again and sends it once the wait has passed', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const onError = vi.fn()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef(), { connection, onError })
+
+    await chat.send('First')
+
+    expect(chat.errorCode).toBe('rate_limited')
+    expect(chat.status).toBe('ready')
+    expect(chat.queued.map(({ content }) => content)).toEqual(['First'])
+    expect(chat.messages.map(({ role }) => role)).toEqual(['user'])
+    expect(onError).toHaveBeenCalledOnce()
+
+    await vi.advanceTimersByTimeAsync(4999)
+
+    expect(requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First'])
+    expect(chat.queued).toEqual([])
+    expect(chat.error).toBeNull()
+    expect(chat.messages.map(({ content }) => content)).toEqual(['First', 'Hi'])
+  })
+
+  it('queues a message sent during the wait behind the refused one, keeping the error that explains why', async () => {
     vi.useFakeTimers()
 
     const { connection, next, requests } = transport()
@@ -37,26 +66,69 @@ describe('a rate limited send', () => {
     const chat = chatWith(sourceRef(), { connection })
 
     await chat.send('First')
-
-    expect(chat.errorCode).toBe('rate_limited')
-
     await chat.send('Second')
 
     expect(requests).toHaveLength(1)
-    expect(chat.queued.map(({ content }) => content)).toEqual(['Second'])
-    expect(chat.error).toBeNull()
+    expect(chat.queued.map(({ content }) => content)).toEqual(['First', 'Second'])
+    expect(chat.errorCode).toBe('rate_limited')
 
-    await vi.advanceTimersByTimeAsync(4999)
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First', 'Second'])
+    expect(chat.error).toBeNull()
+  })
+
+  it('keeps a turn already queued behind the refused one in order', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(async () => {
+      await held.promise
+
+      rateLimited(5)()
+    })
+
+    const chat = chatWith(sourceRef(), { connection })
+    const first = chat.send('First')
+
+    await settle()
+    await chat.send('Queued behind it')
+
+    held.resolve()
+    await first
+
+    expect(chat.queued.map(({ content }) => content)).toEqual(['First', 'Queued behind it'])
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First', 'Queued behind it'])
+  })
+
+  it('offers no retry for a prompt the queue will send', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
+
+    await chat.send('First')
+
+    expect(chat.can.retry).toBe(false)
+
+    await chat.retry()
 
     expect(requests).toHaveLength(1)
 
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(5000)
 
-    expect(requests.map(promptIn)).toEqual(['First', 'Second'])
-    expect(chat.queued).toEqual([])
+    expect(requests.map(promptIn)).toEqual(['First', 'First'])
   })
 
-  it('reports when the wait ends, and announces once it has', async () => {
+  it('reports when the wait ends', async () => {
     vi.useFakeTimers()
 
     const { connection, next } = transport()
@@ -69,15 +141,12 @@ describe('a rate limited send', () => {
 
     expect(chat.store.getState().waitingUntil).toBe(Date.now() + 5000)
 
-    const announced = changes(chat.store)
-
     await vi.advanceTimersByTimeAsync(5000)
 
     expect(chat.store.getState().waitingUntil).toBeNull()
-    expect(announced()).toBe(1)
   })
 
-  it('keeps holding messages through a change of thread, since the limit spans every thread', async () => {
+  it('drops the refused message with its thread, and keeps holding messages, since the limit spans every thread', async () => {
     vi.useFakeTimers()
 
     const { connection, next, requests } = transport()
@@ -101,39 +170,7 @@ describe('a rate limited send', () => {
     expect(requests.map(promptIn)).toEqual(['First', 'In the new thread'])
   })
 
-  it('keeps the queue paused after the wait while the error is still showing', async () => {
-    vi.useFakeTimers()
-
-    const { connection, next, requests } = transport()
-    const held = deferred()
-
-    next(async () => {
-      await held.promise
-
-      rateLimited(5)()
-    })
-
-    const chat = chatWith(sourceRef(), { connection })
-    const first = chat.send('First')
-
-    await settle()
-    await chat.send('Queued behind it')
-
-    held.resolve()
-    await first
-
-    await vi.advanceTimersByTimeAsync(5000)
-
-    expect(chat.errorCode).toBe('rate_limited')
-    expect(requests).toHaveLength(1)
-
-    chat.clearError()
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(requests.map(promptIn)).toEqual(['First', 'Queued behind it'])
-  })
-
-  it('sends the next message right away when the refusal says nothing about waiting', async () => {
+  it('fails the message as before when the refusal says nothing about waiting', async () => {
     const { connection, next, requests } = transport()
 
     next(rateLimited(null))
@@ -141,43 +178,13 @@ describe('a rate limited send', () => {
     const chat = chatWith(sourceRef(), { connection })
 
     await chat.send('First')
+
+    expect(chat.status).toBe('error')
+    expect(chat.queued).toEqual([])
+
     await chat.send('Second')
 
     expect(requests.map(promptIn)).toEqual(['First', 'Second'])
-  })
-
-  it('keeps holding a queued message when the wait ends while a retry is answering', async () => {
-    vi.useFakeTimers()
-
-    const { connection, next, requests } = transport()
-    const held = deferred()
-
-    next(rateLimited(5))
-    next(async (emit) => {
-      await held.promise
-
-      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-2' })
-      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-2', delta: 'Hi' })
-      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-2' })
-    })
-
-    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
-
-    await chat.send('First')
-    await chat.send('Second')
-
-    const retrying = chat.retry()
-
-    await vi.advanceTimersByTimeAsync(5000)
-
-    expect(requests.map(promptIn)).toEqual(['First', 'First'])
-    expect(chat.queued.map(({ content }) => content)).toEqual(['Second'])
-
-    held.resolve()
-    await retrying
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(requests.map(promptIn)).toEqual(['First', 'First', 'Second'])
   })
 })
 
