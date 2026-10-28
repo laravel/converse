@@ -48,7 +48,7 @@ interface RunStore
 
     public function threadWithLatestRun(Thread $channel): ?Thread;
 
-    public function liveRunCount(Thread $channel): int;
+    public function otherLiveRunCount(Thread $thread): int;
 
     public function lastEventSequence(Thread $thread): int;
 

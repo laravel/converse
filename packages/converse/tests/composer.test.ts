@@ -9,7 +9,7 @@ import { createChatComposer } from '../src/composer'
 function chatStore(overrides: Partial<ChatState> = {}, { kept = true } = {}) {
   const sent: string[] = []
   const sentFiles: (readonly File[])[] = []
-  const state = { streaming: false, busy: false, attachments: null, ...overrides } as ChatState
+  const state = { streaming: false, busy: false, waitingUntil: null, attachments: null, ...overrides } as ChatState
   const chat = {
     getState: () => state,
     send: async (message: string, options: { files?: readonly File[] } = {}) => {
@@ -104,6 +104,15 @@ describe('submit', () => {
   it('does not anchor a turn queued behind a catch-up', () => {
     const beginTurn = vi.fn()
     const { chat } = chatStore({ status: 'resuming', streaming: false, busy: true })
+
+    createChatComposer({ chat, beginTurn }).submit('Second')
+
+    expect(beginTurn).not.toHaveBeenCalled()
+  })
+
+  it('does not anchor a turn held by a rate limit', () => {
+    const beginTurn = vi.fn()
+    const { chat } = chatStore({ waitingUntil: Date.now() + 5000 })
 
     createChatComposer({ chat, beginTurn }).submit('Second')
 

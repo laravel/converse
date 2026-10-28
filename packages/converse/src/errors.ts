@@ -3,7 +3,7 @@ import type { PendingApproval } from './types'
 /**
  * A failed response, as a `StreamResponseError` reports it.
  */
-export type StreamResponseFailure = { status: number; body: string }
+export type StreamResponseFailure = { status: number; body: string; retryAfter?: string | null }
 
 /**
  * Thrown for a response that never became a stream.
@@ -74,6 +74,8 @@ export class SseStreamIdleError extends Error {
  */
 export function toRequestError(error: StreamResponseFailure): ChatRequestError {
   const fallback = `The chat endpoint failed with status ${error.status}.`
+  const waitHeader = Number(error.retryAfter)
+  const retryAfter = error.retryAfter && Number.isFinite(waitHeader) && waitHeader > 0 ? waitHeader : null
 
   try {
     const body = JSON.parse(error.body) as {
@@ -91,9 +93,9 @@ export function toRequestError(error: StreamResponseFailure): ChatRequestError {
       body.approvals ?? [],
       error.body,
       typeof body.code === 'string' ? body.code : null,
-      typeof body.retryAfter === 'number' ? body.retryAfter : null,
+      typeof body.retryAfter === 'number' ? body.retryAfter : retryAfter,
     )
   } catch {
-    return new ChatRequestError(fallback, error.status, {}, [], error.body)
+    return new ChatRequestError(fallback, error.status, {}, [], error.body, null, retryAfter)
   }
 }

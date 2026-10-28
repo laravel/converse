@@ -419,7 +419,11 @@ async function openTurn({
   )
 
   if (!response.ok) {
-    throw toRequestError({ status: response.status, body: await response.text() })
+    throw toRequestError({
+      status: response.status,
+      body: await response.text(),
+      retryAfter: response.headers.get('Retry-After'),
+    })
   }
 
   return parseAcceptedTurn(await response.json())

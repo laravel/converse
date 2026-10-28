@@ -8,12 +8,14 @@ use Closure;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RateLimiting\Unlimited;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Http\Controllers\Web\Concerns\RespondsWithoutCaching;
 use Laravel\Converse\Http\Requests\Web\WebChatRequest;
 use Laravel\Converse\Thread;
@@ -43,7 +45,11 @@ class WebTurnLimiter
             return $this->throttle($request, $claim);
         }
 
-        return $this->coordinator->withChannelLock($thread, fn (): bool => $this->admitWithinCap($request, $thread, $concurrentTurns, $claim));
+        try {
+            return $this->coordinator->withChannelLock($thread, fn (): bool => $this->admitWithinCap($request, $thread, $concurrentTurns, $claim));
+        } catch (LockTimeoutException) {
+            throw new HttpResponseException($this->noStore(['message' => 'The chat is busy. Try again in a moment.'], 503));
+        }
     }
 
     /**
@@ -53,7 +59,7 @@ class WebTurnLimiter
     {
         $concurrentTurns = $request->driver()->options()->concurrentTurns();
 
-        if ($concurrentTurns > 0 && $this->runs->liveRunCount($thread->forChannel()) >= $concurrentTurns) {
+        if ($concurrentTurns > 0 && $this->runs->otherLiveRunCount($thread) >= $concurrentTurns) {
             throw new HttpResponseException($this->tooManyRunning());
         }
 
@@ -74,7 +80,7 @@ class WebTurnLimiter
      */
     protected function admitWithinCap(WebChatRequest $request, Thread $thread, int $concurrentTurns, Closure $claim): bool
     {
-        if ($this->runs->liveRunCount($thread->forChannel()) >= $concurrentTurns) {
+        if ($this->runs->otherLiveRunCount($thread) >= $concurrentTurns) {
             throw new HttpResponseException($this->tooManyRunning());
         }
 
@@ -130,9 +136,17 @@ class WebTurnLimiter
             throw new HttpResponseException($limits);
         }
 
-        return array_values(Collection::wrap($limits)
+        $limits = array_values(Collection::wrap($limits)
             ->filter(fn (mixed $limit): bool => $limit instanceof Limit && ! $limit instanceof Unlimited)
             ->all());
+
+        foreach ($limits as $limit) {
+            if ($limit->afterCallback !== null) {
+                throw new ConverseException('The [converse-send] rate limiter may not use [after], since Converse counts a turn before the turn has a response.');
+            }
+        }
+
+        return $limits;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Auth\GenericUser;
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,10 +13,13 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Concurrency\ThreadCoordinator;
 use Laravel\Converse\Contracts\RunStore;
 use Laravel\Converse\Enums\RunStatus;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Models\Run;
+use Laravel\Converse\RunState;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Storage\DatabaseRunStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
@@ -30,10 +34,10 @@ beforeEach(function (): void {
     $this->actingAs(new GenericUser(['id' => 7]));
 });
 
-function sendTurns(int $count, string $bot = 'helper', string $prefix = 'turn'): void
+function sendTurns(int $count): void
 {
     foreach (range(1, $count) as $turn) {
-        postWebTurn("message {$turn}", $bot, "{$prefix}-{$turn}", "{$prefix}-thread-{$turn}")->assertAccepted();
+        postWebTurn("message {$turn}", 'helper', "turn-{$turn}", "turn-thread-{$turn}")->assertAccepted();
     }
 }
 
@@ -167,8 +171,6 @@ it('limits how many turns one user may run at once', function (): void {
         ->assertJsonPath('code', 'concurrent_turn_limit')
         ->assertHeaderMissing('Retry-After');
 
-    expect(RateLimiter::attempts('converse-send:'.GenericUser::class.':7|helper|web'))->toBe(2);
-
     postWebTurn('another bot', 'other', 'm-4', 'thread-4')->assertAccepted();
 
     $this->actingAs(new GenericUser(['id' => 8]));
@@ -187,6 +189,65 @@ it('does not hold an expired run against the user', function (): void {
     postWebTurn('second', 'helper', 'm-2', 'thread-2')->assertAccepted();
 });
 
+it('does not count a turn refused at the running turns cap', function (): void {
+    Queue::fake();
+    config()->set('converse.connections.web.concurrent_turns', 2);
+    RateLimiter::for('converse-send', fn (Request $request): Limit => Limit::perMinute(3)->by('everyone'));
+
+    postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
+    postWebTurn('second', 'helper', 'm-2', 'thread-2')->assertAccepted();
+    postWebTurn('third', 'helper', 'm-3', 'thread-3')->assertTooManyRequests()->assertJsonPath('code', 'concurrent_turn_limit');
+
+    Run::query()->update(['status' => RunStatus::Completed]);
+
+    postWebTurn('fourth', 'helper', 'm-4', 'thread-4')->assertAccepted();
+});
+
+it('answers that the thread is busy, not that the cap is reached, when two sends race for one thread', function (): void {
+    Queue::fake();
+    config()->set('converse.connections.web.concurrent_turns', 1);
+
+    $runs = new class extends DatabaseRunStore
+    {
+        public bool $racing = false;
+
+        public function liveRun(Thread $thread): ?RunState
+        {
+            if ($this->racing) {
+                $this->racing = false;
+
+                return null;
+            }
+
+            return parent::liveRun($thread);
+        }
+    };
+
+    app()->instance(RunStore::class, $runs);
+
+    postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
+
+    $runs->racing = true;
+
+    postWebTurn('second', 'helper', 'm-2', 'thread-1')->assertConflict();
+});
+
+it('answers that the chat is busy when the running turns cannot be counted in time', function (): void {
+    app()->instance(ThreadCoordinator::class, new class(app('cache')->store()) extends ThreadCoordinator
+    {
+        public function withChannelLock(Thread $thread, Closure $callback): mixed
+        {
+            throw new LockTimeoutException;
+        }
+    });
+
+    postWebTurn('hello', 'helper')
+        ->assertServiceUnavailable()
+        ->assertHeader('Cache-Control', 'no-store, private');
+
+    expect(Run::query()->count())->toBe(0);
+});
+
 it('refuses a turn that races past the early check to the running turns cap', function (): void {
     Queue::fake();
     config()->set('converse.connections.web.concurrent_turns', 1);
@@ -195,7 +256,7 @@ it('refuses a turn that races past the early check to the running turns cap', fu
     {
         public bool $racing = false;
 
-        public function liveRunCount(Thread $channel): int
+        public function otherLiveRunCount(Thread $thread): int
         {
             if ($this->racing) {
                 $this->racing = false;
@@ -203,7 +264,7 @@ it('refuses a turn that races past the early check to the running turns cap', fu
                 return 0;
             }
 
-            return parent::liveRunCount($channel);
+            return parent::otherLiveRunCount($thread);
         }
     };
 
@@ -240,6 +301,38 @@ it('refuses a turn that races past the early check to the rate limit', function 
         ->assertJsonPath('code', 'rate_limited');
 
     expect(Run::query()->count())->toBe(1);
+});
+
+it('gives back the earlier limits when a later one refuses the turn', function (): void {
+    $limiter = new class(cache()->driver()) extends CacheRateLimiter
+    {
+        public function tooManyAttempts($key, $maxAttempts): bool
+        {
+            return false;
+        }
+    };
+
+    $limiter->for('converse-send', fn (Request $request): array => [
+        Limit::perMinute(2)->by('first'),
+        Limit::perMinute(1)->by('second'),
+    ]);
+
+    app()->instance(CacheRateLimiter::class, $limiter);
+
+    postWebTurn('one', 'helper', 'm-1', 'thread-1')->assertAccepted();
+    postWebTurn('two', 'helper', 'm-2', 'thread-2')->assertTooManyRequests();
+
+    $limiter->for('converse-send', fn (Request $request): Limit => Limit::perMinute(2)->by('first'));
+
+    postWebTurn('three', 'helper', 'm-3', 'thread-3')->assertAccepted();
+});
+
+it('refuses a limit that only counts once the turn has a response', function (): void {
+    RateLimiter::for('converse-send', fn (Request $request): Limit => Limit::perMinute(5)->by('everyone')->after(fn (): bool => true));
+
+    $this->withoutExceptionHandling();
+
+    expect(fn () => postWebTurn('hello', 'helper'))->toThrow(ConverseException::class, 'may not use [after]');
 });
 
 it('frees the slot of a run that finished before it would have expired', function (): void {

@@ -12,6 +12,7 @@ import {
   sourceRef,
   chatWith,
   settle,
+  changes,
   threadServer,
   settleAttach,
 } from './chatHarness'
@@ -53,6 +54,51 @@ describe('a rate limited send', () => {
 
     expect(requests.map(promptIn)).toEqual(['First', 'Second'])
     expect(chat.queued).toEqual([])
+  })
+
+  it('reports when the wait ends, and announces once it has', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next } = transport()
+
+    next(rateLimited(5))
+
+    const chat = chatWith(sourceRef(), { connection })
+
+    await chat.send('First')
+
+    expect(chat.store.getState().waitingUntil).toBe(Date.now() + 5000)
+
+    const announced = changes(chat.store)
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(chat.store.getState().waitingUntil).toBeNull()
+    expect(announced()).toBe(1)
+  })
+
+  it('keeps holding messages through a change of thread, since the limit spans every thread', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const payload = sourceRef({ threadId: 'conv-1' })
+
+    next(rateLimited(5))
+
+    const chat = chatWith(payload, { connection })
+
+    await chat.send('First')
+
+    payload.current = { ...payload.current, threadId: null }
+    chat.syncSource()
+
+    await chat.send('In the new thread')
+
+    expect(requests).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'In the new thread'])
   })
 
   it('keeps the queue paused after the wait while the error is still showing', async () => {

@@ -76,7 +76,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
 - For turns with tools or reasoning, render `message.parts` in order. `message.content` holds only the text.
 - Show the retry button only while `can.retry` is true, and approvals only while `can.approve` is true. Handler bots grant neither.
 - Messages queued during a turn live only in the browser, so a reload discards them.
-- A message over the server's limits fails with the `errorCode` `rate_limited` or `concurrent_turn_limit`, and `error` holds the text to show the user. After `rate_limited`, the chat queues new messages until the wait has passed, so keep the input enabled.
+- A message over the server's limits fails with the `errorCode` `rate_limited` or `concurrent_turn_limit`, and `error` holds the text to show the user. After `rate_limited`, the chat queues new messages until `waitingUntil` has passed, so keep the input enabled.
 
 ## Wire the page
 

@@ -167,6 +167,15 @@ describe('a refused turn', () => {
     expect(toRequestError({ status: 429, body: JSON.stringify({ message: 'Busy.' }) }).retryAfter).toBeNull()
   })
 
+  it('falls back to the Retry-After header when the body names no wait', () => {
+    const json = toRequestError({ status: 429, body: JSON.stringify({ message: 'Slow down.' }), retryAfter: '7' })
+    const html = toRequestError({ status: 429, body: '<p>Slow down.</p>', retryAfter: '7' })
+
+    expect(json.retryAfter).toBe(7)
+    expect(html.retryAfter).toBe(7)
+    expect(toRequestError({ status: 429, body: '{}', retryAfter: 'soon' }).retryAfter).toBeNull()
+  })
+
   it('is not an approval mismatch for a 409 that names no mismatch', () => {
     const error = toRequestError({
       status: 409,

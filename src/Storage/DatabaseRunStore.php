@@ -181,11 +181,14 @@ class DatabaseRunStore implements RunStore
         return $run instanceof Run ? $channel->withId(Thread::fromExternalId($channel->connection(), $run->thread->external_id)->id()) : null;
     }
 
-    public function liveRunCount(Thread $channel): int
+    public function otherLiveRunCount(Thread $thread): int
     {
         return $this->newRunQuery()
+            ->useWritePdo()
             ->active()
-            ->whereIn('thread_id', $this->channelQuery($channel)->select('id'))
+            ->whereIn('thread_id', $this->channelQuery($thread)
+                ->when($thread->id() !== null, fn (Builder $query): Builder => $query->where('external_id', '!=', $thread->externalId()))
+                ->select('id'))
             ->count();
     }
 

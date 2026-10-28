@@ -155,7 +155,8 @@ export class Composer implements ChatComposer {
     }
 
     // Read before sending: `send()` starts the run, so asking afterwards always says yes.
-    const queueing = this.config.chat.getState().busy
+    const { busy, waitingUntil } = this.config.chat.getState()
+    const queueing = busy || waitingUntil !== null
 
     void this.deliver(sending, drafted)
 

@@ -38,11 +38,13 @@ export type ChatState = {
   session: ChatSession | null
   status: ChatStatus
   streaming: boolean
-  // Streaming or catching up, either of which queues the next message.
+  // Streaming or catching up, either of which queues the next message, as a rate limit's wait does.
   busy: boolean
   error: string | null
   errorCode: string | null
   validationErrors: Record<string, string[]>
+  // When a rate limited send may go again, in milliseconds since the epoch.
+  waitingUntil: number | null
   pendingApprovals: PendingApproval[]
   queued: ChatQueuedMessage[]
   can: ChatAbilities
@@ -219,7 +221,7 @@ export class ChatEngine implements ChatStore {
 
   protected validationErrors: Record<string, string[]> = {}
 
-  protected rateLimitWait: ReturnType<typeof setTimeout> | null = null
+  protected rateLimitWait: { until: number; timer: ReturnType<typeof setTimeout> } | null = null
 
   protected revision = 0
 
@@ -330,6 +332,7 @@ export class ChatEngine implements ChatStore {
       error: this.error,
       errorCode: this.errorCode,
       validationErrors: this.validationErrors,
+      waitingUntil: this.rateLimitWait?.until ?? null,
       pendingApprovals: this.status === 'resuming' ? [] : (pausedMessage(messages)?.approvals ?? []),
       queued: this.pending.flatMap(({ fields }) =>
         'message' in fields
@@ -1786,22 +1789,18 @@ export class ChatEngine implements ChatStore {
    * Hold the queued turns for the seconds a rate limited send said to wait, then send the next one.
    */
   protected waitFor(seconds: number): void {
-    this.stopWaiting()
-
-    this.rateLimitWait = setTimeout(() => {
-      this.rateLimitWait = null
-
-      void this.drain()
-    }, seconds * 1000)
-  }
-
-  /**
-   * Stop holding the queued turns for a rate limit.
-   */
-  protected stopWaiting(): void {
     if (this.rateLimitWait !== null) {
-      clearTimeout(this.rateLimitWait)
-      this.rateLimitWait = null
+      clearTimeout(this.rateLimitWait.timer)
+    }
+
+    this.rateLimitWait = {
+      until: Date.now() + seconds * 1000,
+      timer: setTimeout(() => {
+        this.rateLimitWait = null
+        this.notify()
+
+        void this.drain()
+      }, seconds * 1000),
     }
   }
 
@@ -1878,7 +1877,6 @@ export class ChatEngine implements ChatStore {
    * Forget everything this browser was holding for the thread.
    */
   protected forgetLocalState(): void {
-    this.stopWaiting()
     this.transcript.forget()
     this.pending = []
     this.lastRun = null

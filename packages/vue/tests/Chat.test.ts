@@ -78,6 +78,7 @@ describe('the default slot', () => {
         'error',
         'errorCode',
         'validationErrors',
+        'waitingUntil',
         'pendingApprovals',
         'queued',
         'can',

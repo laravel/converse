@@ -504,14 +504,7 @@ class DatabaseConversationStore implements ConversationStore
      */
     protected function threadRows(Thread $thread): Collection
     {
-        return ConverseManager::threadModel()::query()
-            ->where('bot', $thread->bot() ?? '')
-            ->where('connection', $thread->connection())
-            ->when(
-                $thread->id() !== null,
-                fn (Builder $query): Builder => $query->where('external_id', $thread->externalId()),
-                fn (Builder $query): Builder => $query->where('channel', $thread->channel()->id()),
-            )
+        return ($thread->id() !== null ? $this->threadQuery($thread) : $this->channelQuery($thread))
             ->get()
             ->keyBy(fn (ThreadModel $threadRow): int => (int) $threadRow->getKey());
     }
