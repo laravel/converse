@@ -61,7 +61,7 @@ it('lets the user send again once the window has passed', function (): void {
     postWebTurn('later', 'helper', 'm-later', 'thread-later')->assertAccepted();
 });
 
-it('counts each user, bot, and connection on its own', function (): void {
+it('counts each user and bot on its own', function (): void {
     sendTurns(10);
 
     postWebTurn('another bot', 'other', 'm-other', 'thread-other')->assertAccepted();
@@ -87,21 +87,31 @@ it('does not count a message stored by a run that did not complete', function ()
 
     postWebTurn('hello', 'helper')->assertConflict();
 
-    expect(RateLimiter::attempts('converse-send:'.GenericUser::class.':7|helper|web'))->toBe(1);
+    sendTurns(9);
 });
 
 it('gives back the count of a turn that loses the race for its thread', function (): void {
+    RateLimiter::for('converse-send', fn (Request $request): Limit => Limit::perMinute(1)->by('everyone'));
+
     app()->instance(RunStore::class, new class extends DatabaseRunStore
     {
+        protected bool $raced = false;
+
         public function claim(Thread $thread, string $runId, int $timeoutSeconds, ?string $messageId = null): bool
         {
-            return false;
+            if (! $this->raced) {
+                $this->raced = true;
+
+                return false;
+            }
+
+            return parent::claim($thread, $runId, $timeoutSeconds, $messageId);
         }
     });
 
     postWebTurn('raced', 'helper')->assertConflict();
 
-    expect(RateLimiter::attempts('converse-send:'.GenericUser::class.':7|helper|web'))->toBe(0);
+    postWebTurn('again', 'helper', 'm-2', 'thread-2')->assertAccepted();
 });
 
 it('uses the limiter the application defines', function (): void {
@@ -173,6 +183,16 @@ it('does not hold an expired run against the user', function (): void {
     postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
 
     $this->travel(91)->seconds();
+
+    postWebTurn('second', 'helper', 'm-2', 'thread-2')->assertAccepted();
+});
+
+it('frees the slot of a run that finished before it would have expired', function (): void {
+    Queue::fake();
+    config()->set('converse.connections.web.concurrent_turns', 1);
+
+    postWebTurn('first', 'helper', 'm-1', 'thread-1')->assertAccepted();
+    Run::query()->update(['status' => RunStatus::Completed]);
 
     postWebTurn('second', 'helper', 'm-2', 'thread-2')->assertAccepted();
 });

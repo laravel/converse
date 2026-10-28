@@ -99,6 +99,40 @@ describe('a rate limited send', () => {
 
     expect(requests.map(promptIn)).toEqual(['First', 'Second'])
   })
+
+  it('keeps holding a queued message when the wait ends while a retry is answering', async () => {
+    vi.useFakeTimers()
+
+    const { connection, next, requests } = transport()
+    const held = deferred()
+
+    next(rateLimited(5))
+    next(async (emit) => {
+      await held.promise
+
+      emit({ type: 'RUN_STARTED', threadId: 'conv-1', runId: 'run-2' })
+      emit({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'assistant-2', delta: 'Hi' })
+      emit({ type: 'RUN_FINISHED', threadId: 'conv-1', runId: 'run-2' })
+    })
+
+    const chat = chatWith(sourceRef({ capabilities: { retry: true } }), { connection })
+
+    await chat.send('First')
+    await chat.send('Second')
+
+    const retrying = chat.retry()
+
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First'])
+    expect(chat.queued.map(({ content }) => content)).toEqual(['Second'])
+
+    held.resolve()
+    await retrying
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(requests.map(promptIn)).toEqual(['First', 'First', 'Second'])
+  })
 })
 
 describe('failure', () => {

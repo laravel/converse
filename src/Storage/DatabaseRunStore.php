@@ -184,8 +184,7 @@ class DatabaseRunStore implements RunStore
     public function liveRunCount(Thread $channel): int
     {
         return $this->newRunQuery()
-            ->live()
-            ->unexpired()
+            ->active()
             ->whereIn('thread_id', $this->channelQuery($channel)->select('id'))
             ->count();
     }

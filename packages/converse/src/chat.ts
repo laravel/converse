@@ -1696,10 +1696,10 @@ export class ChatEngine implements ChatStore {
   }
 
   /**
-   * Send the next queued turn, unless the run before it failed.
+   * Send the next queued turn, unless the run before it failed, a run is on the wire, or a rate limit holds it.
    */
   protected async drain(): Promise<void> {
-    if (this.status === 'error' || this.rateLimitWait !== null || this.pending.length === 0) {
+    if (this.status === 'error' || this.isBusy() || this.rateLimitWait !== null || this.pending.length === 0) {
       return
     }
 
