@@ -80,7 +80,7 @@ export function ChatComposer({
                                 <button
                                     type="button"
                                     aria-label={`Remove ${file.name}`}
-                                    className="rounded p-0.5 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
+                                    className="rounded p-0.5 text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:hover:bg-neutral-700 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50"
                                     onClick={() => composer.removeFile(file)}
                                 >
                                     <svg
@@ -106,7 +106,7 @@ export function ChatComposer({
                 <div className="flex items-end gap-2 p-1.5">
                     <label
                         title="Attach files"
-                        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 focus-within:bg-neutral-100 hover:bg-neutral-100 hover:text-neutral-900 dark:focus-within:bg-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                        className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 focus-within:bg-neutral-100 hover:bg-neutral-100 hover:text-neutral-900 has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-neutral-950/50 dark:focus-within:bg-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:has-[:focus-visible]:ring-neutral-300/50"
                     >
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -149,7 +149,7 @@ export function ChatComposer({
                         <button
                             type="button"
                             aria-label="Stop"
-                            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white outline-none hover:bg-neutral-700 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300 dark:focus-visible:ring-neutral-300/50"
                             onClick={onCancel}
                         >
                             <svg
@@ -172,7 +172,7 @@ export function ChatComposer({
                         <button
                             type="submit"
                             aria-label="Send"
-                            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+                            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-900 text-white outline-none hover:bg-neutral-700 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300 dark:focus-visible:ring-neutral-300/50"
                         >
                             <svg
                                 xmlns="http://www.w3.org/2000/svg"

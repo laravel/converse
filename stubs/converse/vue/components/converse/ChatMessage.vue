@@ -55,7 +55,7 @@ const groups = computed(() => foldToolCalls(props.message.parts));
             <button
                 v-if="canRetry"
                 type="button"
-                class="px-1 text-xs font-medium text-neutral-500 underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                class="rounded-sm px-1 text-xs font-medium text-neutral-500 underline underline-offset-2 outline-none hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50"
                 @click="$emit('retry')"
             >
                 Retry
@@ -82,7 +82,7 @@ const groups = computed(() => foldToolCalls(props.message.parts));
                 :title="citation.title ?? citation.url"
                 target="_blank"
                 rel="noreferrer"
-                class="inline-flex max-w-56 items-center gap-1.5 rounded-full border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+                class="inline-flex max-w-56 items-center gap-1.5 rounded-full border border-neutral-200 px-2.5 py-1 text-xs text-neutral-600 outline-none hover:bg-neutral-50 hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:border-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50"
             >
                 <span class="text-neutral-400">{{ index + 1 }}</span>
                 <span class="truncate">{{ citation.host }}</span>
@@ -91,7 +91,7 @@ const groups = computed(() => foldToolCalls(props.message.parts));
 
         <p
             v-if="isAwaitingNextPart(message)"
-            class="animate-pulse text-neutral-500"
+            class="text-neutral-500 motion-safe:animate-pulse"
         >
             Thinking…
         </p>
@@ -122,7 +122,7 @@ const groups = computed(() => foldToolCalls(props.message.parts));
             <button
                 v-if="canRetry"
                 type="button"
-                class="font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                class="rounded-sm font-medium underline underline-offset-2 outline-none hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50"
                 @click="$emit('retry')"
             >
                 Retry

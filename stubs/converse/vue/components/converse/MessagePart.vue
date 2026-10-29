@@ -13,9 +13,9 @@ defineProps<{
 }>();
 
 const toolDots: Record<ChatToolCallState, string> = {
-    running: 'animate-pulse bg-neutral-400',
+    running: 'motion-safe:animate-pulse bg-neutral-400',
     awaiting_approval: 'bg-amber-500',
-    approval_responded: 'animate-pulse bg-amber-500',
+    approval_responded: 'motion-safe:animate-pulse bg-amber-500',
     complete: 'bg-emerald-500',
     error: 'bg-red-500',
     denied: 'border border-neutral-400',
@@ -40,8 +40,8 @@ const toolNotes: Partial<Record<ChatToolCallState, string>> = {
         class="text-neutral-500"
     >
         <summary
-            class="w-fit cursor-pointer list-none text-xs font-medium hover:text-neutral-900 dark:hover:text-neutral-100 [&::-webkit-details-marker]:hidden"
-            :class="{ 'animate-pulse': streaming }"
+            class="w-fit cursor-pointer list-none rounded-sm text-xs font-medium outline-none hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50 [&::-webkit-details-marker]:hidden"
+            :class="{ 'motion-safe:animate-pulse': streaming }"
         >
             {{ streaming ? 'Thinking…' : 'Thought process' }}
         </summary>
@@ -54,7 +54,7 @@ const toolNotes: Partial<Record<ChatToolCallState, string>> = {
 
     <details v-else-if="part.type === 'dynamic-tool'" class="max-w-full">
         <summary
-            class="inline-flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs text-neutral-600 hover:text-neutral-900 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 [&::-webkit-details-marker]:hidden"
+            class="inline-flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs text-neutral-600 outline-none hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50 [&::-webkit-details-marker]:hidden"
         >
             <span
                 class="size-1.5 shrink-0 rounded-full"
@@ -126,7 +126,7 @@ const toolNotes: Partial<Record<ChatToolCallState, string>> = {
         :href="part.url"
         target="_blank"
         rel="noreferrer"
-        class="w-fit rounded-md border border-neutral-200 px-2.5 py-1 text-xs hover:bg-neutral-100 dark:border-neutral-800 dark:hover:bg-neutral-800"
+        class="w-fit rounded-md border border-neutral-200 px-2.5 py-1 text-xs outline-none hover:bg-neutral-100 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:border-neutral-800 dark:hover:bg-neutral-800 dark:focus-visible:ring-neutral-300/50"
     >
         {{ part.filename }}
     </a>

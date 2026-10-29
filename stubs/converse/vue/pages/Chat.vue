@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, InfiniteScroll } from '@inertiajs/vue3';
+import { Form, Head, InfiniteScroll } from '@inertiajs/vue3';
 import { Chat, type ChatPayload } from '@laravel/converse-vue';
 import ChatComposer from '../components/converse/ChatComposer.vue';
 import ChatMessage from '../components/converse/ChatMessage.vue';
@@ -8,6 +8,8 @@ defineProps<{ chat: ChatPayload }>();
 </script>
 
 <template>
+    <Head title="Chat" />
+
     <Chat
         :chat
         v-slot="{
@@ -40,7 +42,7 @@ defineProps<{ chat: ChatPayload }>();
                 >
                     <button
                         type="submit"
-                        class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+                        class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium outline-none hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50"
                     >
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -67,6 +69,7 @@ defineProps<{ chat: ChatPayload }>();
 
             <div
                 :ref="composer.container"
+                role="log"
                 class="min-h-0 flex-1 scroll-pt-6 [scrollbar-gutter:stable_both-edges] overflow-y-auto"
             >
                 <div
@@ -144,7 +147,7 @@ defineProps<{ chat: ChatPayload }>();
                     }}</span>
                     <button
                         type="button"
-                        class="font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                        class="rounded-sm font-medium underline underline-offset-2 outline-none hover:text-neutral-900 focus-visible:ring-[3px] focus-visible:ring-neutral-950/50 dark:hover:text-neutral-100 dark:focus-visible:ring-neutral-300/50"
                         @click="clearError()"
                     >
                         Dismiss
@@ -153,7 +156,7 @@ defineProps<{ chat: ChatPayload }>();
 
                 <p
                     v-if="waitingSeconds !== null"
-                    class="mb-2 px-1 text-xs text-neutral-500"
+                    class="mb-2 px-1 text-xs text-neutral-500 tabular-nums"
                 >
                     Too many messages. Sending again in {{ waitingSeconds }}s.
                 </p>
