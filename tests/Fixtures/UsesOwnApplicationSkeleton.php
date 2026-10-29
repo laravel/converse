@@ -43,12 +43,25 @@ trait UsesOwnApplicationSkeleton
 
         $destination = join_paths(static::applicationBasePath(), $entry->getFilename());
 
+        if ($entry->getFilename() === 'storage') {
+            static::createStorageDirectories($filesystem, $destination);
+
+            return;
+        }
+
         $copied = $entry->isDir()
             ? $filesystem->copyDirectory($entry->getPathname(), $destination)
             : $filesystem->copy($entry->getPathname(), $destination);
 
         if (! $copied) {
             throw new RuntimeException("Unable to copy [{$entry->getPathname()}] into the application skeleton.");
+        }
+    }
+
+    protected static function createStorageDirectories(Filesystem $filesystem, string $storage): void
+    {
+        foreach (['app/public', 'framework/cache/data', 'framework/sessions', 'framework/testing', 'framework/views', 'logs'] as $directory) {
+            $filesystem->ensureDirectoryExists(join_paths($storage, $directory));
         }
     }
 

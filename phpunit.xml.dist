@@ -34,5 +34,7 @@
     <php>
         <ini name="memory_limit" value="-1"/>
         <env name="APP_KEY" value="base64:uz4B1RtFO57QGzbZX1kRYX9hIRB50+QzqFeg9zbFJlY="/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="TELEGRAM_BOT_USERNAME" value="(null)"/>
     </php>
 </phpunit>
