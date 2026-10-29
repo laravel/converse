@@ -10,28 +10,29 @@ use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 
-it('merges the default driver, storage, cache, queue, processing, callback, and schedule config', function (): void {
+it('merges the default driver, storage, cache, queue, turns, callback, and schedule config', function (): void {
     expect(config('converse.connections.slack.driver'))->toBe('slack')
         ->and(config('converse.connections.telegram.driver'))->toBe('telegram')
         ->and(config('converse.connections.telegram'))->toHaveKey('bot_username', null)
         ->and(config('converse.cache.store'))->toBeNull()
         ->and(config('converse.storage.connection'))->toBeNull()
         ->and(config('converse.queue.connection'))->toBeNull()
-        ->and(config('converse.processing.debounce'))->toBe(0)
-        ->and(config('converse.processing.timeout'))->toBe(60)
+        ->and(config('converse.turns.debounce'))->toBe(0)
+        ->and(config('converse.turns.timeout'))->toBe(60)
         ->and(config('converse.callbacks.signing_secret'))->toBe('')
+        ->and(config('converse.callbacks.ttl'))->toBe(2592000)
         ->and(config('converse.schedules.enabled'))->toBeTrue()
         ->and(config('converse.schedules.timezone'))->toBeNull()
         ->and(config('converse.agent'))->toBeNull();
 });
 
 it('keeps package defaults for nested keys the published config omits', function (): void {
-    config()->set('converse.processing', ['debounce' => 5]);
+    config()->set('converse.turns', ['debounce' => 5]);
 
     $this->app->register(new ConverseServiceProvider($this->app), true);
 
-    expect(config('converse.processing.debounce'))->toBe(5)
-        ->and(config('converse.processing.timeout'))->toBe(60);
+    expect(config('converse.turns.debounce'))->toBe(5)
+        ->and(config('converse.turns.timeout'))->toBe(60);
 });
 
 it('registers the webhook route under a name the application can resolve without refreshing its routes', function (): void {

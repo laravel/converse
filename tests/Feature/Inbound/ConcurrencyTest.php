@@ -54,11 +54,11 @@ function turn(string $bot, Thread $thread): void
 }
 
 it('retries a failing turn up to the configured attempt limit', function (): void {
-    config()->set('converse.processing.max_attempts', 4);
+    config()->set('converse.turns.max_attempts', 4);
 
     expect(new ProcessPendingMessages($this->thread->withBot('demo'))->tries())->toBe(4);
 
-    config()->set('converse.processing.max_attempts', 0);
+    config()->set('converse.turns.max_attempts', 0);
 
     expect(new ProcessPendingMessages($this->thread->withBot('demo'))->tries())->toBe(1);
 });
@@ -117,7 +117,7 @@ it('drains messages that arrive while a handler is running', function (): void {
 
 it('refuses a duplicate delivery while a queued turn is running', function (): void {
     Bus::fake([ProcessPendingMessages::class]);
-    config()->set('converse.processing.lock_wait', 0);
+    config()->set('converse.turns.lock_wait', 0);
 
     $duplicate = null;
     DirectMessageHandler::$callback = function (Message $message) use (&$duplicate): void {
@@ -160,11 +160,11 @@ it('keeps the schedule alive for the length of a bot debounce', function (): voi
 });
 
 it('bounds the queued turn with the configured timeout', function (): void {
-    config()->set('converse.processing.timeout', 120);
+    config()->set('converse.turns.timeout', 120);
 
     expect(new ProcessPendingMessages($this->thread->withBot('demo'))->timeout)->toBe(120);
 
-    config()->set('converse.processing.timeout', '120');
+    config()->set('converse.turns.timeout', '120');
 
     expect(new ProcessPendingMessages($this->thread->withBot('demo'))->timeout)->toBe(120);
 });
@@ -410,7 +410,7 @@ it('redelivers a whole batch after a failed turn', function (): void {
 });
 
 it('drops a batch that keeps failing and tells the thread', function (): void {
-    config()->set('converse.processing.max_attempts', 2);
+    config()->set('converse.turns.max_attempts', 2);
 
     $handling = DirectMessageHandler::$callback;
     DirectMessageHandler::$callback = function (): void {
@@ -434,7 +434,7 @@ it('drops a batch that keeps failing and tells the thread', function (): void {
 });
 
 it('forgets earlier failures once a turn succeeds', function (): void {
-    config()->set('converse.processing.max_attempts', 2);
+    config()->set('converse.turns.max_attempts', 2);
 
     $handling = DirectMessageHandler::$callback;
     DirectMessageHandler::$callback = function (): void {
@@ -695,7 +695,7 @@ it('answers a rate limited turn once the limit passes', function (): void {
 });
 
 it('drops a batch that stays rate limited without telling the thread', function (): void {
-    config()->set('converse.processing.max_attempts', 2);
+    config()->set('converse.turns.max_attempts', 2);
     Bus::fake([ProcessPendingMessages::class]);
     $this->manager = app(ConcurrencyManager::class);
 
@@ -715,7 +715,7 @@ it('drops a batch that stays rate limited without telling the thread', function 
 });
 
 it('gives a message that joins a rate limited batch its own attempts', function (): void {
-    config()->set('converse.processing.max_attempts', 2);
+    config()->set('converse.turns.max_attempts', 2);
     Bus::fake([ProcessPendingMessages::class]);
     $this->manager = app(ConcurrencyManager::class);
 

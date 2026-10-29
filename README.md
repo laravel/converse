@@ -154,10 +154,10 @@ CONVERSE_QUEUE_CONNECTION=redis
 CONVERSE_QUEUE_NAME=converse
 ```
 
-By default, Converse's queued jobs, which answer your bots' messages, will time out after 60 seconds. You may give your agents more time to answer, such as when they invoke several slow tools, by increasing the `CONVERSE_PROCESSING_TIMEOUT` environment variable. Your queue connection's [`retry_after`](/docs/{{version}}/queues#job-expiration) value should remain greater than the timeout:
+By default, Converse's queued jobs, which answer your bots' messages, will time out after 60 seconds. You may give your agents more time to answer, such as when they invoke several slow tools, by increasing the `CONVERSE_TURN_TIMEOUT` environment variable. Your queue connection's [`retry_after`](/docs/{{version}}/queues#job-expiration) value should remain greater than the timeout:
 
 ```ini
-CONVERSE_PROCESSING_TIMEOUT=180
+CONVERSE_TURN_TIMEOUT=180
 ```
 
 The same timeout applies to web chat turns, as described in the [web chat documentation](#running-web-turns).
@@ -165,16 +165,16 @@ The same timeout applies to web chat turns, as described in the [web chat docume
 <a name="rate-limits"></a>
 ### Rate Limits
 
-Converse waits as long as Slack, Telegram, or GitHub asks before retrying a rate limited request. For a short wait, Converse pauses the job and then sends the same request again. By default, waits of up to 5 seconds count as short. You may change this limit by adding a `rate_limit_wait` option to the `processing` array of your application's `config/converse.php` configuration file:
+Converse waits as long as Slack, Telegram, or GitHub asks before retrying a rate limited request. For a short wait, Converse pauses the job and then sends the same request again. By default, waits of up to 5 seconds count as short. You may change this limit by adding a `rate_limit_wait` option to the `turns` array of your application's `config/converse.php` configuration file:
 
 ```php
-'processing' => [
+'turns' => [
     // ...
     'rate_limit_wait' => 10,
 ],
 ```
 
-For a longer wait, Converse releases the job back onto your [queue](#queues), so the job runs again once the wait has passed. Actions, reactions, and commands go back onto the queue in the same way. By default, each job gets up to 3 attempts, and you may change this number using a `max_attempts` option within the same `processing` array. Once the attempts run out, Converse drops the turn without sending the usual failure message. However, the `sync`, `deferred`, and `background` queue connections cannot delay a job, so a rate limited job on these connections fails immediately, and the turn's messages are handled again along with the next message.
+For a longer wait, Converse releases the job back onto your [queue](#queues), so the job runs again once the wait has passed. Actions, reactions, and commands go back onto the queue in the same way. By default, each job gets up to 3 attempts, and you may change this number using a `max_attempts` option within the same `turns` array. Once the attempts run out, Converse drops the turn without sending the usual failure message. However, the `sync`, `deferred`, and `background` queue connections cannot delay a job, so a rate limited job on these connections fails immediately, and the turn's messages are handled again along with the next message.
 
 A handler runs again from the start, so it will send anything it sent before the rate limit a second time. For an agent bot, Converse keeps the agent's finished reply and sends it on the next attempt without prompting the agent again, unless a new message joined the turn in the meantime.
 
@@ -502,7 +502,7 @@ Converse::agent('support', SupportAgent::class)
     ->debounce(3);
 ```
 
-To debounce every bot, you may set the `CONVERSE_PROCESSING_DEBOUNCE` environment variable to the number of seconds instead.
+To debounce every bot, you may set the `CONVERSE_TURN_DEBOUNCE` environment variable to the number of seconds instead.
 
 <a name="middleware"></a>
 ### Middleware
@@ -796,10 +796,10 @@ Users may answer by clicking a button or by replying with a single word, such as
 
 The approval card displays each of the tool's arguments in full. Converse does not run a tool whose arguments are too large for the platform to display. Instead, Converse tells the user in the thread that the request was too large to review.
 
-On chat platforms, a pending approval will expire after one hour by default. You may change this duration, in seconds, by adding an `approval_ttl` option to the `processing` array of your application's `config/converse.php` configuration file:
+On chat platforms, a pending approval will expire after one hour by default. You may change this duration, in seconds, by adding an `approval_ttl` option to the `turns` array of your application's `config/converse.php` configuration file:
 
 ```php
-'processing' => [
+'turns' => [
     // ...
     'approval_ttl' => 7200,
 ],
@@ -1803,7 +1803,7 @@ The `web` connection is defined in your application's `config/converse.php` conf
 ],
 ```
 
-By default, Converse will dispatch each web turn to your queue, so a [queue worker](/docs/{{version}}/queues#running-the-queue-worker) must be running. A turn may run for the number of seconds in the `CONVERSE_PROCESSING_TIMEOUT` environment variable, unless you add a `run_timeout` option to the connection to give its turns a different number of seconds.
+By default, Converse will dispatch each web turn to your queue, so a [queue worker](/docs/{{version}}/queues#running-the-queue-worker) must be running. A turn may run for the number of seconds in the `CONVERSE_TURN_TIMEOUT` environment variable, unless you add a `run_timeout` option to the connection to give its turns a different number of seconds.
 
 > [!WARNING]
 > The [`retry_after`](/docs/{{version}}/queues#job-expiration) value of your queue connection must be greater than this timeout. Otherwise, Converse will throw an exception when a user sends a message.

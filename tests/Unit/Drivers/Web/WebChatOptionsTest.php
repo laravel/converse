@@ -18,7 +18,7 @@ it('queues turns unless the queue connection is sync', function (string $driver,
 ]);
 
 it('runs turns for the processing timeout unless the connection sets its own', function (array $config, int $seconds): void {
-    config()->set('converse.processing.timeout', 90);
+    config()->set('converse.turns.timeout', 90);
 
     expect(WebChatOptions::fromConfig($config)->runTimeoutSeconds())->toBe($seconds);
 })->with([

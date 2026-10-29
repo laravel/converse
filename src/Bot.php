@@ -133,7 +133,7 @@ class Bot
 
     public function debounceSeconds(): int
     {
-        return $this->debounce ?? (int) config('converse.processing.debounce');
+        return $this->debounce ?? (int) config('converse.turns.debounce');
     }
 
     public function poll(?float $interval = null): static

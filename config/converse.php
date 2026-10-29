@@ -96,7 +96,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Thread Processing
+    | Conversation Turns
     |--------------------------------------------------------------------------
     |
     | Each thread is answered by just one queued job at a time. The job waits
@@ -105,9 +105,9 @@ return [
     |
     */
 
-    'processing' => [
-        'debounce' => env('CONVERSE_PROCESSING_DEBOUNCE', 0),
-        'timeout' => env('CONVERSE_PROCESSING_TIMEOUT', 60),
+    'turns' => [
+        'debounce' => env('CONVERSE_TURN_DEBOUNCE', 0),
+        'timeout' => env('CONVERSE_TURN_TIMEOUT', 60),
     ],
 
     /*
@@ -123,6 +123,7 @@ return [
 
     'attachments' => [
         'disk' => env('CONVERSE_ATTACHMENTS_DISK', env('FILESYSTEM_DISK')),
+        'path' => env('CONVERSE_ATTACHMENTS_PATH', 'converse/attachments'),
         'max_bytes' => env('CONVERSE_ATTACHMENTS_MAX_BYTES', 10485760),
         'max_files' => env('CONVERSE_ATTACHMENTS_MAX_FILES', 5),
 
@@ -143,13 +144,14 @@ return [
     |--------------------------------------------------------------------------
     |
     | Card buttons with a callback URL deliver every click as a signed request
-    | from your queue. This secret signs those requests and it should be a
-    | dedicated random value rather than your application's own app key.
+    | from your queue. This secret signs those requests, and "ttl" sets how
+    | many seconds each button may be clicked before its callback expires.
     |
     */
 
     'callbacks' => [
         'signing_secret' => env('CONVERSE_CALLBACKS_SIGNING_SECRET', ''),
+        'ttl' => env('CONVERSE_CALLBACKS_TTL', 2592000),
     ],
 
     /*

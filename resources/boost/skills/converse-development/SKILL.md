@@ -108,11 +108,11 @@ $fake->assertSent('Deploying...');
 
 - Webhooks and web turns run on the queue, so a deployed bot answers only while a queue worker runs. When a bot ignores messages, check the worker first.
 - Converse answers a platform's webhook with `404` until the bot is registered on that connection. Register the bot before you configure Slack, Telegram, or GitHub.
-- Keep `CONVERSE_PROCESSING_TIMEOUT`, which also limits web turns unless a `web` connection sets its own `run_timeout`, below the queue connection's `retry_after`.
+- Keep `CONVERSE_TURN_TIMEOUT`, which also limits web turns unless a `web` connection sets its own `run_timeout`, below the queue connection's `retry_after`.
 - Use a cache store with atomic locks, shared by every server that runs a worker.
 - Converse limits each web user to 10 turns a minute with each bot through the `converse-send` rate limiter, guests on one IP to 30 a minute together, and each user to 3 running turns through the `web` connection's `concurrent_turns` option. Change those limits instead of adding `throttle` to the `web` connection's `middleware`, which would also limit streams and cancels.
 - A queued turn may run again after a failure. Make external side effects in handlers and tools idempotent, and pass a `key` to `prompt()` from code that may run twice.
-- A rate limit wait longer than the `processing.rate_limit_wait` option (5 seconds by default) sends the turn back onto the queue, and its handler runs again from the start. Outside a turn, catch `RateLimitedException` and release the job for `retryAfter()` seconds.
+- A rate limit wait longer than the `turns.rate_limit_wait` option (5 seconds by default) sends the turn back onto the queue, and its handler runs again from the start. Outside a turn, catch `RateLimitedException` and release the job for `retryAfter()` seconds.
 - Schedule `model:prune` with `--model` naming `Laravel\Converse\Models\ThreadEvent` and `Laravel\Converse\Models\Thread`, since the command finds only models in `app/Models`.
 
 ## Route each event to one owner

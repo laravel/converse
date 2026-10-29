@@ -16,7 +16,7 @@ it('records processed events per driver and event id', function (): void {
 });
 
 it('keeps processed events for the configured dedupe window', function (): void {
-    config()->set('converse.processing.dedupe_ttl', 3600);
+    config()->set('converse.turns.dedupe_ttl', 3600);
 
     $coordination = app(ThreadCoordinator::class);
     $coordination->markProcessed(new Thread('telegram', 'C1', bot: 'support'), 'e1');
@@ -40,7 +40,7 @@ it('isolates processed events between bots', function (): void {
 });
 
 it('provides a per-bot thread lock for serialized work', function (): void {
-    config()->set('converse.processing.lock_wait', 0);
+    config()->set('converse.turns.lock_wait', 0);
 
     $coordination = app(ThreadCoordinator::class);
     $thread = new Thread('telegram', 'C1', 'T1');
@@ -54,7 +54,7 @@ it('provides a per-bot thread lock for serialized work', function (): void {
 });
 
 it('coordinates threads when processing values arrive from the environment as strings', function (): void {
-    config()->set('converse.processing', [
+    config()->set('converse.turns', [
         'debounce' => '2',
         'timeout' => '120',
         'lock_ttl' => '90',
@@ -116,8 +116,8 @@ it('keeps bots apart when a name carries the key separator', function (): void {
 });
 
 it('never hands out a thread lock that cannot expire', function (): void {
-    config()->set('converse.processing.lock_ttl', 0);
-    config()->set('converse.processing.lock_wait', 0);
+    config()->set('converse.turns.lock_ttl', 0);
+    config()->set('converse.turns.lock_wait', 0);
 
     $coordination = app(ThreadCoordinator::class);
     $thread = new Thread('telegram', 'C1', 'T1')->withBot('support');

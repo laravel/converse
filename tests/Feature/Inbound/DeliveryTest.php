@@ -179,7 +179,7 @@ it('releases a rate limited event until the platform allows it', function (): vo
 });
 
 it('fails a rate limited event on its last attempt', function (): void {
-    config()->set('converse.processing.max_attempts', 2);
+    config()->set('converse.turns.max_attempts', 2);
 
     Http::fake(['api.telegram.org/*' => Http::response(['ok' => true, 'result' => true])]);
     LifecycleHandler::$callback = function (): void {
@@ -197,7 +197,7 @@ it('fails a rate limited event on its last attempt', function (): void {
 });
 
 it('fails the inbound job on its first exception while allowing rate limited attempts', function (): void {
-    config()->set('converse.processing.max_attempts', 4);
+    config()->set('converse.turns.max_attempts', 4);
 
     $queue = new class extends SyncQueue
     {
@@ -275,7 +275,7 @@ it('releases the thread lock after a handler fails', function (): void {
 });
 
 it('waits for the thread lock instead of dropping other events', function (): void {
-    config()->set('converse.processing.lock_wait', 0);
+    config()->set('converse.turns.lock_wait', 0);
 
     [$action] = iterator_to_array(Converse::connection('telegram')->events(payload('telegram/callback_query')));
     app(ThreadCoordinator::class)->withThreadLock($action->thread()->withBot('demo'), function (): void {
@@ -285,11 +285,11 @@ it('waits for the thread lock instead of dropping other events', function (): vo
 });
 
 it('bounds the inbound job with the configured timeout', function (): void {
-    config()->set('converse.processing.timeout', 120);
+    config()->set('converse.turns.timeout', 120);
 
     expect(new HandleInboundEvent('demo', 'telegram', [])->timeout)->toBe(120);
 
-    config()->set('converse.processing.timeout', '120');
+    config()->set('converse.turns.timeout', '120');
 
     expect(new HandleInboundEvent('demo', 'telegram', [])->timeout)->toBe(120);
 });

@@ -87,7 +87,7 @@ it('sends a request at most three times when rate limits of both shapes follow e
 });
 
 it('throws every rate limit when waiting inline is turned off', function (): void {
-    config()->set('converse.processing.rate_limit_wait', 0);
+    config()->set('converse.turns.rate_limit_wait', 0);
 
     Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'ratelimited'], 429, ['Retry-After' => '1'])]);
 

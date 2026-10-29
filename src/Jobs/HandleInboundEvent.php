@@ -53,7 +53,7 @@ class HandleInboundEvent implements ShouldQueue
 
     public function tries(): int
     {
-        return max(1, (int) config('converse.processing.max_attempts', 3));
+        return max(1, (int) config('converse.turns.max_attempts', 3));
     }
 
     public function handle(BotRegistrar $registrar, ConcurrencyManager $concurrency, StageInboundAttachmentsAction $action): void

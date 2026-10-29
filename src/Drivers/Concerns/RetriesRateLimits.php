@@ -34,7 +34,7 @@ trait RetriesRateLimits
             default => null,
         };
 
-        return $delay !== null && $delay <= (int) config('converse.processing.rate_limit_wait', 5) ? $delay : null;
+        return $delay !== null && $delay <= (int) config('converse.turns.rate_limit_wait', 5) ? $delay : null;
     }
 
     protected function requestFailed(string $message, Response $response): DriverRequestException

@@ -417,7 +417,7 @@ class AgentRunner
 
     protected function approvalSeconds(): int
     {
-        return max(1, (int) config('converse.processing.approval_ttl', 3600));
+        return max(1, (int) config('converse.turns.approval_ttl', 3600));
     }
 
     /**

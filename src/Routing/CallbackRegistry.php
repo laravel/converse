@@ -116,7 +116,7 @@ class CallbackRegistry
         $this->cache->put(
             $this->key($token),
             new ActionCallback($action->callbackUrl(), $action->value(), $channel, $action->id(), $bot, $action->isOnce()),
-            config()->integer('converse.callbacks.ttl', 60 * 60 * 24 * 30),
+            (int) config('converse.callbacks.ttl'),
         );
 
         return $action->withValue(static::PREFIX.$token);

@@ -13,6 +13,6 @@ trait RunsOnConverseQueue
         $this->onConnection(config('converse.queue.connection'));
         $this->onQueue(config('converse.queue.name'));
 
-        $this->timeout = (int) config('converse.processing.timeout');
+        $this->timeout = (int) config('converse.turns.timeout');
     }
 }

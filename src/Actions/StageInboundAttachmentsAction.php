@@ -36,7 +36,7 @@ class StageInboundAttachmentsAction
 
         $downloader = $driver instanceof SupportsDownloadAttachments ? $driver : null;
         $policy = UploadPolicy::fromConfig();
-        $deadline ??= microtime(true) + max(1.0, (float) config('converse.processing.timeout') / 2);
+        $deadline ??= microtime(true) + max(1.0, (float) config('converse.turns.timeout') / 2);
         $staged = collect();
         $unavailableAttachments = collect();
 

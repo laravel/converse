@@ -140,7 +140,7 @@ it('reports a turn that outlives its run timeout and tells the browser it took t
 
     $runId = Run::query()->sole()->id;
 
-    Exceptions::assertReported(fn (TurnTimedOutException $exception): bool => $exception->getMessage() === "The [support] bot's web turn [{$runId}] exceeded its [60] second run timeout and was stopped. Raise [converse.processing.timeout] (CONVERSE_PROCESSING_TIMEOUT), and keep the queue connection's [retry_after] above it."
+    Exceptions::assertReported(fn (TurnTimedOutException $exception): bool => $exception->getMessage() === "The [support] bot's web turn [{$runId}] exceeded its [60] second run timeout and was stopped. Raise [converse.turns.timeout] (CONVERSE_TURN_TIMEOUT), and keep the queue connection's [retry_after] above it."
         && $exception->getPrevious() === $timeout);
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Failed)

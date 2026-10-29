@@ -45,7 +45,7 @@ it('overrides the configured debounce per bot', function (): void {
 });
 
 it('coerces a configured debounce that arrives from the environment as a string', function (): void {
-    config()->set('converse.processing.debounce', '2');
+    config()->set('converse.turns.debounce', '2');
 
     expect(Converse::bot('configured')->debounceSeconds())->toBe(2);
 });

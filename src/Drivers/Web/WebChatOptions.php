@@ -37,7 +37,7 @@ class WebChatOptions
             guard: is_string($config['guard'] ?? null) ? $config['guard'] : null,
             guests: filter_var($config['guests'] ?? false, FILTER_VALIDATE_BOOL),
             execution: WebExecution::fromQueue(),
-            runTimeoutSeconds: (int) ($config['run_timeout'] ?? config('converse.processing.timeout', 60)),
+            runTimeoutSeconds: (int) ($config['run_timeout'] ?? config('converse.turns.timeout', 60)),
             idleTimeoutSeconds: (int) ($config['idle_timeout'] ?? 30),
             streamIntervalSeconds: (float) ($config['stream_interval'] ?? 0.1),
             streamHeartbeatSeconds: (int) ($config['stream_heartbeat'] ?? 2),
