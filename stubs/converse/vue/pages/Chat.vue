@@ -172,17 +172,7 @@ defineProps<{ chat: ChatPayload }>();
                     now are queued until then.
                 </p>
 
-                <ChatComposer
-                    v-model="composer.draft"
-                    :files="composer.files"
-                    :rejected-files="composer.rejectedFiles"
-                    :accept="composer.accept"
-                    :streaming
-                    @add-files="composer.addFiles($event)"
-                    @remove-file="composer.removeFile($event)"
-                    @submit="composer.submit()"
-                    @cancel="cancel()"
-                />
+                <ChatComposer :composer :streaming @cancel="cancel()" />
             </footer>
         </div>
     </Chat>

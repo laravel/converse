@@ -1,22 +1,15 @@
 <script setup lang="ts">
-import type { ChatRejectedFile } from '@laravel/converse-vue';
+import type { ChatComposerBindings } from '@laravel/converse-vue';
 import { useTemplateRef } from 'vue';
 
-defineProps<{
-    files: readonly File[];
-    rejectedFiles: readonly ChatRejectedFile[];
-    accept: string;
+const props = defineProps<{
+    composer: ChatComposerBindings;
     streaming: boolean;
 }>();
 
 const emit = defineEmits<{
-    addFiles: [files: File[]];
-    removeFile: [file: File];
-    submit: [];
     cancel: [];
 }>();
-
-const draft = defineModel<string>({ required: true });
 
 const textarea = useTemplateRef('textarea');
 
@@ -26,13 +19,13 @@ function submitOnEnter(event: KeyboardEvent): void {
     }
 
     event.preventDefault();
-    emit('submit');
+    props.composer.submit();
 }
 
 function attachPicked(event: Event): void {
     const input = event.target as HTMLInputElement;
 
-    emit('addFiles', Array.from(input.files ?? []));
+    props.composer.addFiles(Array.from(input.files ?? []));
 
     input.value = '';
     textarea.value?.focus();
@@ -44,19 +37,19 @@ function attachPasted(event: ClipboardEvent): void {
     // A copied file also carries its name as text.
     if (files.length > 0) {
         event.preventDefault();
-        emit('addFiles', files);
+        props.composer.addFiles(files);
     }
 }
 </script>
 
 <template>
-    <form @submit.prevent="emit('submit')">
+    <form @submit.prevent="composer.submit()">
         <ul
-            v-if="rejectedFiles.length"
+            v-if="composer.rejectedFiles.length"
             class="mb-2 space-y-1 px-1 text-xs text-red-600 dark:text-red-400"
         >
             <li
-                v-for="({ file, reason }, index) in rejectedFiles"
+                v-for="({ file, reason }, index) in composer.rejectedFiles"
                 :key="`${file.name}-${index}`"
             >
                 {{ file.name }}: {{ reason }}
@@ -66,9 +59,12 @@ function attachPasted(event: ClipboardEvent): void {
         <div
             class="rounded-xl border border-neutral-200 bg-white shadow-xs focus-within:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:focus-within:border-neutral-600"
         >
-            <ul v-if="files.length" class="flex flex-wrap gap-2 px-3 pt-3">
+            <ul
+                v-if="composer.files.length"
+                class="flex flex-wrap gap-2 px-3 pt-3"
+            >
                 <li
-                    v-for="(file, index) in files"
+                    v-for="(file, index) in composer.files"
                     :key="`${file.name}-${index}`"
                     class="flex items-center gap-1 rounded-md border border-neutral-200 bg-neutral-50 py-1 pr-1 pl-2.5 text-xs dark:border-neutral-800 dark:bg-neutral-800/50"
                 >
@@ -77,7 +73,7 @@ function attachPasted(event: ClipboardEvent): void {
                         type="button"
                         :aria-label="`Remove ${file.name}`"
                         class="rounded p-0.5 text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
-                        @click="emit('removeFile', file)"
+                        @click="composer.removeFile(file)"
                     >
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
@@ -121,7 +117,7 @@ function attachPasted(event: ClipboardEvent): void {
                     <input
                         type="file"
                         multiple
-                        :accept
+                        :accept="composer.accept"
                         class="sr-only"
                         @change="attachPicked"
                     />
@@ -129,7 +125,7 @@ function attachPasted(event: ClipboardEvent): void {
 
                 <textarea
                     ref="textarea"
-                    v-model="draft"
+                    v-model="composer.draft"
                     rows="1"
                     aria-label="Message"
                     placeholder="Message"
