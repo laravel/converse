@@ -45,9 +45,12 @@ export function MessagePart({ part, calls, streaming }: MessagePartProps) {
                 >
                     {streaming ? 'Thinking…' : 'Thought process'}
                 </summary>
-                <p className="mt-2 border-l-2 border-neutral-200 pl-3 leading-relaxed whitespace-pre-wrap dark:border-neutral-700">
-                    {part.text}
-                </p>
+                <div
+                    className="mt-2 space-y-2 border-l-2 border-neutral-200 pl-3 leading-relaxed dark:border-neutral-700 [&_a]:underline [&_a]:underline-offset-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_strong]:font-semibold [&_ul]:list-disc [&_ul]:pl-5"
+                    dangerouslySetInnerHTML={{
+                        __html: renderStreamingMarkdown(part.text),
+                    }}
+                />
             </details>
         );
     }
