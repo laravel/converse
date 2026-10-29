@@ -7,8 +7,8 @@ return [
     | Chat Platform Connections
     |--------------------------------------------------------------------------
     |
-    | Here you may define every chat platform connection your bots will use. A
-    | platform may be listed several times, each with its own credentials,
+    | Here you may define each and every chat platform connection the bots use.
+    | A platform may be listed several times, each with its own credentials,
     | and "web" connections serve the chat from your application's pages.
     |
     | Supported drivers: "slack", "telegram", "github", "web"
@@ -52,9 +52,9 @@ return [
     | Cache Store
     |--------------------------------------------------------------------------
     |
-    | Converse coordinates each reply using locks and other short lived values
-    | kept in this cache store, so the store must support atomic locks. If
-    | null, your application's default cache store will be used instead.
+    | This option controls the cache store that Converse uses to coordinate its
+    | replies, such as locking each thread while a bot answers it. The store
+    | must support atomic locks. If null, the default store will be used.
     |
     */
 
@@ -67,9 +67,9 @@ return [
     | Database Storage
     |--------------------------------------------------------------------------
     |
-    | Converse stores every thread and its full message transcript using this
-    | database connection, pruning threads idle for "retention" days. When
-    | null, your application's default database connection will be used.
+    | Converse keeps all threads and their message transcripts on this database
+    | connection, and threads idle for "retention" days may be pruned. If it
+    | is null, your application's default database connection will apply.
     |
     */
 
@@ -84,7 +84,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Webhook requests are acknowledged immediately and the real work then runs
-    | on your queue. Here you may choose the queue connection and the queue
+    | on your queue. Here you may choose both the queue connection and queue
     | name used for that work. When null, your own defaults will be used.
     |
     */
@@ -99,7 +99,7 @@ return [
     | Conversation Turns
     |--------------------------------------------------------------------------
     |
-    | Each thread is answered by just one queued job at a time. The job waits
+    | Each thread is answered by only one queued job at once, and the job waits
     | "debounce" seconds for further messages before its turn begins and may
     | then run for up to "timeout" seconds before Converse stops the job.
     |
@@ -115,9 +115,9 @@ return [
     | Inbound Attachments
     |--------------------------------------------------------------------------
     |
-    | Files that arrive on a message are staged on this disk before any handler
-    | runs. Keep this disk private, as these are files your users uploaded.
-    | Files outside of the limits below are discarded rather than staged.
+    | Files that arrive on messages are staged on this disk and path before any
+    | handler runs. Keep the disk private, as these are your users' uploads.
+    | Any files which fall outside the limits below will never be staged.
     |
     */
 
@@ -143,9 +143,9 @@ return [
     | Action Callbacks
     |--------------------------------------------------------------------------
     |
-    | Card buttons with a callback URL deliver every click as a signed request
-    | from your queue. This secret signs those requests, and "ttl" sets how
-    | many seconds each button may be clicked before its callback expires.
+    | Card buttons with a callback URL will deliver each click as a signed POST
+    | request from your queue. This secret signs it, and "ttl" sets how many
+    | seconds a button may be clicked before its stored callback expires.
     |
     */
 
@@ -159,9 +159,9 @@ return [
     | Bot Schedules
     |--------------------------------------------------------------------------
     |
-    | Schedules registered on your bots are run by Laravel's task scheduler, and
-    | here you may disable them all, such as on your local machine, or set
-    | the timezone that every one of your bot schedules is evaluated in.
+    | Schedules registered on your bots are run by Laravel's own scheduler. You
+    | may disable every schedule here, such as on your local machine, or set
+    | the default timezone in which your bot schedules will be evaluated.
     |
     */
 
