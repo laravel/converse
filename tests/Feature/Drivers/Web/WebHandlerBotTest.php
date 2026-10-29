@@ -166,8 +166,6 @@ it('stops a cancelled handler on its next message', function (): void {
 it('runs a queued handler turn on a worker', function (): void {
     Queue::fake();
 
-    config()->set('converse.connections.web.queue', true);
-
     DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send('From the worker.');
 
     Converse::bot('helper', DirectMessageHandler::class)->connection('web');

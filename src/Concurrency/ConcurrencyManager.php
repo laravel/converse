@@ -272,7 +272,7 @@ class ConcurrencyManager
 
     protected function attempts(): int
     {
-        return max(1, (int) config('converse.processing.max_attempts'));
+        return max(1, (int) config('converse.processing.max_attempts', 3));
     }
 
     /**

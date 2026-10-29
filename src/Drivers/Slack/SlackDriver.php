@@ -377,7 +377,7 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         }
 
         Http::setHandler($this->handler())
-            ->timeout((int) config('converse.attachments.timeout'))
+            ->timeout((int) config('converse.attachments.timeout', 30))
             ->attach('file', $contents, $name)
             ->post($uploadUrl)
             ->throw();

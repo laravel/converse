@@ -120,7 +120,6 @@ Converse's configuration file is located at `config/converse.php`. Within this f
         'app_id' => env('GITHUB_APP_ID'),
         'private_key' => env('GITHUB_PRIVATE_KEY'),
         'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
-        'base_url' => env('GITHUB_API_URL', 'https://api.github.com'),
     ],
 
     'web' => [
@@ -155,25 +154,27 @@ CONVERSE_QUEUE_CONNECTION=redis
 CONVERSE_QUEUE_NAME=converse
 ```
 
-By default, Converse's queued jobs, which answer your bots' messages, will time out after 60 seconds. You may give your agents more time to answer, such as when they invoke several slow tools, by increasing the `CONVERSE_PROCESSING_TIMEOUT` environment variable. Both the `CONVERSE_PROCESSING_LOCK_TTL` value and your queue connection's [`retry_after`](/docs/{{version}}/queues#job-expiration) value should remain greater than the timeout:
+By default, Converse's queued jobs, which answer your bots' messages, will time out after 60 seconds. You may give your agents more time to answer, such as when they invoke several slow tools, by increasing the `CONVERSE_PROCESSING_TIMEOUT` environment variable. Your queue connection's [`retry_after`](/docs/{{version}}/queues#job-expiration) value should remain greater than the timeout:
 
 ```ini
 CONVERSE_PROCESSING_TIMEOUT=180
-CONVERSE_PROCESSING_LOCK_TTL=210
 ```
 
-Web chats use the `web` connection's `run_timeout` option instead, as described in the [web chat documentation](#running-web-turns).
+The same timeout applies to web chat turns, as described in the [web chat documentation](#running-web-turns).
 
 <a name="rate-limits"></a>
 ### Rate Limits
 
-Converse waits as long as Slack, Telegram, or GitHub asks before retrying a rate limited request. For a short wait, Converse pauses the job and then sends the same request again. By default, waits of up to 5 seconds count as short. You may change this limit using the `CONVERSE_PROCESSING_RATE_LIMIT_WAIT` environment variable:
+Converse waits as long as Slack, Telegram, or GitHub asks before retrying a rate limited request. For a short wait, Converse pauses the job and then sends the same request again. By default, waits of up to 5 seconds count as short. You may change this limit by adding a `rate_limit_wait` option to the `processing` array of your application's `config/converse.php` configuration file:
 
-```ini
-CONVERSE_PROCESSING_RATE_LIMIT_WAIT=10
+```php
+'processing' => [
+    // ...
+    'rate_limit_wait' => 10,
+],
 ```
 
-For a longer wait, Converse releases the job back onto your [queue](#queues), so the job runs again once the wait has passed. Actions, reactions, and commands go back onto the queue in the same way. By default, each job gets up to 3 attempts, and you may change this number using the `CONVERSE_PROCESSING_MAX_ATTEMPTS` environment variable. Once the attempts run out, Converse drops the turn without sending the usual failure message. However, the `sync`, `deferred`, and `background` queue connections cannot delay a job, so a rate limited job on these connections fails immediately, and the turn's messages are handled again along with the next message.
+For a longer wait, Converse releases the job back onto your [queue](#queues), so the job runs again once the wait has passed. Actions, reactions, and commands go back onto the queue in the same way. By default, each job gets up to 3 attempts, and you may change this number using a `max_attempts` option within the same `processing` array. Once the attempts run out, Converse drops the turn without sending the usual failure message. However, the `sync`, `deferred`, and `background` queue connections cannot delay a job, so a rate limited job on these connections fails immediately, and the turn's messages are handled again along with the next message.
 
 A handler runs again from the start, so it will send anything it sent before the rate limit a second time. For an agent bot, Converse keeps the agent's finished reply and sends it on the next attempt without prompting the agent again, unless a new message joined the turn in the meantime.
 
@@ -393,10 +394,14 @@ MIIEpAIBAAKCAQEA...
 GITHUB_PRIVATE_KEY=file:///path/to/your-app.private-key.pem
 ```
 
-For repositories hosted on GitHub Enterprise Server, you may set the `GITHUB_API_URL` environment variable to your instance's API URL:
+For repositories hosted on GitHub Enterprise Server, you may add a `base_url` option containing your instance's API URL to the `github` connection:
 
-```ini
-GITHUB_API_URL=https://github.example.com/api/v3
+```php
+'github' => [
+    'driver' => 'github',
+    // ...
+    'base_url' => 'https://github.example.com/api/v3',
+],
 ```
 
 <a name="github-platform-differences"></a>
@@ -791,10 +796,13 @@ Users may answer by clicking a button or by replying with a single word, such as
 
 The approval card displays each of the tool's arguments in full. Converse does not run a tool whose arguments are too large for the platform to display. Instead, Converse tells the user in the thread that the request was too large to review.
 
-On chat platforms, a pending approval will expire after one hour by default. You may change this duration, in seconds, using the `CONVERSE_PROCESSING_APPROVAL_TTL` environment variable:
+On chat platforms, a pending approval will expire after one hour by default. You may change this duration, in seconds, by adding an `approval_ttl` option to the `processing` array of your application's `config/converse.php` configuration file:
 
-```ini
-CONVERSE_PROCESSING_APPROVAL_TTL=7200
+```php
+'processing' => [
+    // ...
+    'approval_ttl' => 7200,
+],
 ```
 
 On chat platforms, Converse dispatches the `ApprovalRequested` and `ApprovalResolved` [events](/docs/{{version}}/events) as approvals are requested and resolved. You may listen for these events to record each decision. Typically, these listeners should be registered in the `boot` method of your application's `AppServiceProvider`:
@@ -1791,23 +1799,16 @@ The `web` connection is defined in your application's `config/converse.php` conf
     'middleware' => ['web'],
     'guard' => env('CONVERSE_WEB_GUARD'),
     'guests' => env('CONVERSE_WEB_GUESTS', false),
-    'queue' => env('CONVERSE_WEB_QUEUE', true),
-    'run_timeout' => env('CONVERSE_WEB_RUN_TIMEOUT', 60),
-    'idle_timeout' => env('CONVERSE_WEB_IDLE_TIMEOUT', 30),
     'transport' => env('CONVERSE_WEB_TRANSPORT', 'stream'),
-    'stream_interval' => env('CONVERSE_WEB_STREAM_INTERVAL', 0.1),
-    'stream_heartbeat' => env('CONVERSE_WEB_STREAM_HEARTBEAT', 2),
-    'poll_interval' => env('CONVERSE_WEB_POLL_INTERVAL', 2),
-    'concurrent_turns' => env('CONVERSE_WEB_CONCURRENT_TURNS', 3),
 ],
 ```
 
-By default, Converse will dispatch each web turn to your queue, so a [queue worker](/docs/{{version}}/queues#running-the-queue-worker) must be running. A turn may run for the number of seconds in the `run_timeout` option, which replaces the `CONVERSE_PROCESSING_TIMEOUT` value for web turns.
+By default, Converse will dispatch each web turn to your queue, so a [queue worker](/docs/{{version}}/queues#running-the-queue-worker) must be running. A turn may run for the number of seconds in the `CONVERSE_PROCESSING_TIMEOUT` environment variable, unless you add a `run_timeout` option to the connection to give its turns a different number of seconds.
 
 > [!WARNING]
-> The [`retry_after`](/docs/{{version}}/queues#job-expiration) value of your queue connection must be greater than the `run_timeout` value. Otherwise, Converse will throw an exception when a user sends a message.
+> The [`retry_after`](/docs/{{version}}/queues#job-expiration) value of your queue connection must be greater than this timeout. Otherwise, Converse will throw an exception when a user sends a message.
 
-Converse will run the turn after sending the response when the `queue` option is `false` or your queue connection uses the `sync` driver, so you do not need a queue worker. However, this does not work with the `php artisan serve` command, since it is unable to finish a response early. Locally, you may use [Laravel Herd](https://herd.laravel.com) instead. The `run_timeout` option is not enforced for turns that run after the response.
+Converse will run the turn after sending the response when your queue connection uses the `sync` driver, so you do not need a queue worker. However, this does not work with the `php artisan serve` command, since it is unable to finish a response early. Locally, you may use [Laravel Herd](https://herd.laravel.com) instead. The timeout is not enforced for turns that run after the response.
 
 <a name="streaming-and-polling"></a>
 #### Streaming and Polling
@@ -1818,7 +1819,7 @@ By default, the browser reads each turn's events from a stream, which occupies a
 CONVERSE_WEB_TRANSPORT=poll
 ```
 
-With polling, the browser will request the thread's new events every `poll_interval` seconds, and answers will arrive in batches instead of token by token. You may also choose the transport for a single bot using the bot's `poll` or `stream` method. Both methods accept an interval in seconds:
+With polling, the browser will request the thread's new events every 2 seconds, or every `poll_interval` seconds when the connection defines that option, and answers will arrive in batches instead of token by token. You may also choose the transport for a single bot using the bot's `poll` or `stream` method. Both methods accept an interval in seconds:
 
 ```php
 use App\Ai\Agents\Assistant;
@@ -1877,10 +1878,14 @@ RateLimiter::for('converse-send', function (Request $request) {
 
 Converse answers a message over the limit with a `429` response. The chat's [`errorCode` value](#handling-errors) then contains `rate_limited`, and its `error` value tells the user how many seconds to wait. The chat queues that message again, along with any the user sends in the meantime, and sends them once those seconds have passed. Its `waitingUntil` value contains the time the wait ends, in milliseconds since the epoch, so you may show the user how long is left.
 
-In addition, each user may have at most 3 turns running at once with each bot, across all of their threads. Converse answers a message beyond this number with a `429` response and the `concurrent_turn_limit` error code. You may change the number using the `CONVERSE_WEB_CONCURRENT_TURNS` environment variable:
+In addition, each user may have at most 3 turns running at once with each bot, across all of their threads. Converse answers a message beyond this number with a `429` response and the `concurrent_turn_limit` error code. You may change the number by adding a `concurrent_turns` option to the `web` connection:
 
-```ini
-CONVERSE_WEB_CONCURRENT_TURNS=5
+```php
+'web' => [
+    'driver' => 'web',
+    // ...
+    'concurrent_turns' => 5,
+],
 ```
 
 A value of `0` allows any number of turns at once. You should not add Laravel's `throttle` middleware to the `web` connection's `middleware` option, since `throttle` would also limit the requests that stream and cancel turns.
@@ -2170,7 +2175,7 @@ You may also pass files to the `send` function, and a message may consist of fil
 send("Here is the receipt.", { files: [file] });
 ```
 
-The files appear on the user's message right away as `file` parts. Their `url` property contains a URL the browser may display the file from: an object URL for a file the user just sent, and a signed link for a file in a stored message. A signed link works only for the thread's owner and expires after the number of seconds in the `CONVERSE_ATTACHMENTS_URL_TTL` environment variable, which defaults to one day. The browser shows images, audio, and video from a signed link in place, while it downloads other files.
+The files appear on the user's message right away as `file` parts. Their `url` property contains a URL the browser may display the file from: an object URL for a file the user just sent, and a signed link for a file in a stored message. A signed link works only for the thread's owner and expires after one day by default, or after the number of seconds in the `url_ttl` option of the `attachments` configuration array. The browser shows images, audio, and video from a signed link in place, while it downloads other files.
 
 Converse stores the files on your attachment disk, like the [files sent on other platforms](#attachments). A handler receives them from the message's `attachments` method, and an [agent](#ai-agents) receives them as attachments of its prompt.
 

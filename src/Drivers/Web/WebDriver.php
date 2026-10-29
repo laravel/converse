@@ -96,7 +96,7 @@ class WebDriver extends Driver implements SuppliesAgentHistory, TreatsDirectMess
 
         return URL::temporarySignedRoute(
             "converse.{$this->connection()}.file",
-            Date::now()->addSeconds(max(1, (int) config('converse.attachments.url_ttl'))),
+            Date::now()->addSeconds(max(1, (int) config('converse.attachments.url_ttl', 86400))),
             ['bot' => $thread->bot(), 'thread' => $thread->id(), 'path' => $file, 'name' => $name],
             absolute: false,
         );

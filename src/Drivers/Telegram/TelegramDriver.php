@@ -232,7 +232,7 @@ class TelegramDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, 
         $token = $this->token('bot_token');
 
         try {
-            $response = Http::timeout((int) config('converse.attachments.timeout'))
+            $response = Http::timeout((int) config('converse.attachments.timeout', 30))
                 ->setHandler($this->handler())
                 ->retry(2, $this->rateLimitWait(...), $this->waitsOutRateLimit(...))
                 ->attach($field, $attachment->contents(), $attachment->label())

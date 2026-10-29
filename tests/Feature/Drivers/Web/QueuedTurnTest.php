@@ -27,7 +27,6 @@ use Laravel\Converse\User;
 beforeEach(function (): void {
     Queue::fake();
 
-    config()->set('converse.connections.web.queue', true);
     config()->set('converse.queue.connection', 'redis');
     config()->set('converse.queue.name', 'converse');
     config()->set('queue.connections.redis.retry_after', 90);
@@ -141,7 +140,7 @@ it('reports a turn that outlives its run timeout and tells the browser it took t
 
     $runId = Run::query()->sole()->id;
 
-    Exceptions::assertReported(fn (TurnTimedOutException $exception): bool => $exception->getMessage() === "The [support] bot's web turn [{$runId}] exceeded its [60] second run timeout and was stopped. Raise [converse.connections.web.run_timeout] (CONVERSE_WEB_RUN_TIMEOUT), and keep the queue connection's [retry_after] above it."
+    Exceptions::assertReported(fn (TurnTimedOutException $exception): bool => $exception->getMessage() === "The [support] bot's web turn [{$runId}] exceeded its [60] second run timeout and was stopped. Raise [converse.processing.timeout] (CONVERSE_PROCESSING_TIMEOUT), and keep the queue connection's [retry_after] above it."
         && $exception->getPrevious() === $timeout);
 
     expect(Run::query()->sole()->status)->toBe(RunStatus::Failed)
@@ -175,14 +174,6 @@ it('ends the thread stream with an error when the turn cannot be queued after it
         ->and(threadEventTypes())->toBe(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'TEXT_MESSAGE_END', 'RUN_ERROR'])
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Failed)
         ->and(app(RunStore::class)->liveRun(webThread()))->toBeNull();
-});
-
-it('runs turns after the response when told not to queue them', function (): void {
-    config()->set('converse.connections.web.queue', false);
-
-    postWebTurn();
-
-    expect(Queue::pushed(RunWebTurn::class)->sole()->connection)->toBe('sync');
 });
 
 it('runs turns after the response when the queue connection is sync', function (): void {

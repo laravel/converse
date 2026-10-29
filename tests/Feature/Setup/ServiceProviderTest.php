@@ -19,13 +19,7 @@ it('merges the default driver, storage, cache, queue, processing, callback, and 
         ->and(config('converse.queue.connection'))->toBeNull()
         ->and(config('converse.processing.debounce'))->toBe(0)
         ->and(config('converse.processing.timeout'))->toBe(60)
-        ->and(config('converse.processing.lock_ttl'))->toBe(90)
-        ->and(config('converse.processing.lock_wait'))->toBe(60)
-        ->and(config('converse.processing.approval_ttl'))->toBe(3600)
         ->and(config('converse.callbacks.signing_secret'))->toBe('')
-        ->and(config('converse.callbacks.ttl'))->toBe(2592000)
-        ->and(config('converse.callbacks.tries'))->toBe(3)
-        ->and(config('converse.callbacks.queue.connection'))->toBeNull()
         ->and(config('converse.schedules.enabled'))->toBeTrue()
         ->and(config('converse.schedules.timezone'))->toBeNull()
         ->and(config('converse.agent'))->toBeNull();
@@ -37,10 +31,7 @@ it('keeps package defaults for nested keys the published config omits', function
     $this->app->register(new ConverseServiceProvider($this->app), true);
 
     expect(config('converse.processing.debounce'))->toBe(5)
-        ->and(config('converse.processing.timeout'))->toBe(60)
-        ->and(config('converse.processing.lock_ttl'))->toBe(90)
-        ->and(config('converse.processing.lock_wait'))->toBe(60)
-        ->and(config('converse.processing.approval_ttl'))->toBe(3600);
+        ->and(config('converse.processing.timeout'))->toBe(60);
 });
 
 it('registers the webhook route under a name the application can resolve without refreshing its routes', function (): void {

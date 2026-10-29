@@ -15,7 +15,7 @@ class StagingDirectory
     public static function forThread(Thread $thread): string
     {
         return implode('/', [
-            trim(config()->string('converse.attachments.path'), '/'),
+            trim(config()->string('converse.attachments.path', 'converse/attachments'), '/'),
             Str::slug($thread->connection()) ?: 'connection',
             self::hash($thread->encode()),
         ]);

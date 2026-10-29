@@ -7,15 +7,23 @@ use Laravel\Converse\Enums\WebExecution;
 use Laravel\Converse\Enums\WebTransport;
 use Laravel\Converse\Exceptions\ConverseException;
 
-it('queues turns unless told not to or the queue connection is sync', function (array $config, string $driver, WebExecution $execution): void {
+it('queues turns unless the queue connection is sync', function (string $driver, WebExecution $execution): void {
     config()->set('queue.default', 'turns');
     config()->set('queue.connections.turns.driver', $driver);
 
-    expect(WebChatOptions::fromConfig($config)->execution())->toBe($execution);
+    expect(WebChatOptions::fromConfig([])->execution())->toBe($execution);
 })->with([
-    'queued by default' => [[], 'redis', WebExecution::Queued],
-    'not queued' => [['queue' => false], 'redis', WebExecution::AfterResponse],
-    'sync connection' => [['queue' => true], 'sync', WebExecution::AfterResponse],
+    'queued connection' => ['redis', WebExecution::Queued],
+    'sync connection' => ['sync', WebExecution::AfterResponse],
+]);
+
+it('runs turns for the processing timeout unless the connection sets its own', function (array $config, int $seconds): void {
+    config()->set('converse.processing.timeout', 90);
+
+    expect(WebChatOptions::fromConfig($config)->runTimeoutSeconds())->toBe($seconds);
+})->with([
+    'processing timeout' => [[], 90],
+    'connection timeout' => [['run_timeout' => '120'], 120],
 ]);
 
 it('reads the heartbeat interval from the config', function (array $config, int $milliseconds): void {

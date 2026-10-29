@@ -161,12 +161,12 @@ class ThreadCoordinator
 
     protected function dedupeSeconds(): int
     {
-        return max(1, (int) config('converse.processing.dedupe_ttl'));
+        return max(1, (int) config('converse.processing.dedupe_ttl', 86400));
     }
 
     protected function waitSeconds(): int
     {
-        return (int) config('converse.processing.lock_wait');
+        return (int) config('converse.processing.lock_wait', 60);
     }
 
     protected function channelWaitSeconds(): int
@@ -176,7 +176,7 @@ class ThreadCoordinator
 
     protected function lockSeconds(): int
     {
-        return max(1, (int) config('converse.processing.lock_ttl'));
+        return max(1, (int) config('converse.processing.lock_ttl', (int) config('converse.processing.timeout') + 30));
     }
 
     protected function lockProvider(): LockProvider

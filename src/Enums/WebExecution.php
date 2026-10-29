@@ -10,14 +10,11 @@ enum WebExecution: string
 
     case AfterResponse = 'after_response';
 
-    /**
-     * @param  array<string, mixed>  $config
-     */
-    public static function fromConfig(array $config): self
+    public static function fromQueue(): self
     {
         $connection = config('converse.queue.connection') ?? config('queue.default');
 
-        return (bool) ($config['queue'] ?? true) && config("queue.connections.{$connection}.driver") !== 'sync'
+        return config("queue.connections.{$connection}.driver") !== 'sync'
             ? self::Queued
             : self::AfterResponse;
     }

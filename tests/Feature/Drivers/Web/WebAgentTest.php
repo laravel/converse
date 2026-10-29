@@ -77,8 +77,8 @@ it('keeps the tools a web agent declares unless a declared tool does not registe
     expect(ToolAgent::$resolved)->toBe(['SendMessage', 'SendCard']);
 });
 
-it('hands the agent closure the sender as the participant when the turn runs in the request process', function (Closure $configure): void {
-    $configure();
+it('hands the agent closure the sender as the participant when the turn runs in the request process', function (): void {
+    config()->set('queue.default', 'sync');
 
     $participants = [];
 
@@ -92,10 +92,7 @@ it('hands the agent closure the sender as the participant when the turn runs in 
 
     expect(collect($participants)->map(fn (GenericUser $user): int => $user->getAuthIdentifier())->all())->toBe([7, 7])
         ->and(Run::query()->sole()->status)->toBe(RunStatus::Completed);
-})->with([
-    'sync queue connection' => fn (): mixed => config()->set('queue.default', 'sync'),
-    'queue disabled' => fn (): mixed => config()->set('converse.connections.web.queue', false),
-]);
+});
 
 it('streams a web agent inside its thread context and run', function (): void {
     Converse::agent('support', ContextRecordingAgent::class)->connection('web');
