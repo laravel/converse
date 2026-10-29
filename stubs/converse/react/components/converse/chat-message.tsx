@@ -133,15 +133,15 @@ export function ChatMessage({
                 </div>
             )}
 
-            {message.error && (
-                <p className="text-red-600 dark:text-red-400">
-                    {message.error}
-                </p>
-            )}
-
-            {(message.status === 'cancelled' || canRetry) && (
+            {(message.error || message.status === 'cancelled' || canRetry) && (
                 <div className="flex items-center gap-3 text-xs text-neutral-500">
-                    {message.status === 'cancelled' && <span>Stopped</span>}
+                    {message.error ? (
+                        <span className="text-red-600 dark:text-red-400">
+                            {message.error}
+                        </span>
+                    ) : (
+                        message.status === 'cancelled' && <span>Stopped</span>
+                    )}
                     {canRetry && (
                         <button
                             type="button"

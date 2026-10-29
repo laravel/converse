@@ -98,7 +98,6 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                                             streaming={streaming}
                                             canRetry={
                                                 can.retry &&
-                                                !error &&
                                                 waitingSeconds === null &&
                                                 index === messages.length - 1
                                             }
@@ -115,40 +114,30 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
                     </div>
 
                     <footer className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-                        {error && (
-                            <div
-                                role="alert"
-                                className="mb-2 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
-                            >
-                                <p className="flex-1">
-                                    {errorCode === 'rate_limited' &&
-                                    waitingSeconds !== null
-                                        ? `Too many messages. Sending again in ${waitingSeconds}s.`
-                                        : error}
-                                </p>
-                                {can.retry && (
+                        {error &&
+                            errorCode !== 'rate_limited' &&
+                            !messages[messages.length - 1]?.error && (
+                                <div
+                                    role="alert"
+                                    className="mb-2 flex items-center gap-3 px-1 text-xs text-neutral-500"
+                                >
+                                    <span className="text-red-600 dark:text-red-400">
+                                        {error}
+                                    </span>
                                     <button
                                         type="button"
-                                        className="font-medium underline underline-offset-2"
-                                        onClick={() => retry()}
+                                        className="font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
+                                        onClick={() => clearError()}
                                     >
-                                        Retry
+                                        Dismiss
                                     </button>
-                                )}
-                                <button
-                                    type="button"
-                                    className="font-medium underline underline-offset-2"
-                                    onClick={() => clearError()}
-                                >
-                                    Dismiss
-                                </button>
-                            </div>
-                        )}
+                                </div>
+                            )}
 
-                        {!error && waitingSeconds !== null && (
+                        {waitingSeconds !== null && (
                             <p className="mb-2 px-1 text-xs text-neutral-500">
-                                Sending again in {waitingSeconds}s. Messages you
-                                send now are queued until then.
+                                Too many messages. Sending again in{' '}
+                                {waitingSeconds}s.
                             </p>
                         )}
 

@@ -115,7 +115,6 @@ defineProps<{ chat: ChatPayload }>();
                                 :streaming
                                 :can-retry="
                                     can.retry &&
-                                    !error &&
                                     waitingSeconds === null &&
                                     index === messages.length - 1
                                 "
@@ -132,32 +131,20 @@ defineProps<{ chat: ChatPayload }>();
 
             <footer class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
                 <div
-                    v-if="error"
+                    v-if="
+                        error &&
+                        errorCode !== 'rate_limited' &&
+                        !messages[messages.length - 1]?.error
+                    "
                     role="alert"
-                    class="mb-2 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                    class="mb-2 flex items-center gap-3 px-1 text-xs text-neutral-500"
                 >
-                    <p
-                        v-if="
-                            errorCode === 'rate_limited' &&
-                            waitingSeconds !== null
-                        "
-                        class="flex-1"
-                    >
-                        Too many messages. Sending again in
-                        {{ waitingSeconds }}s.
-                    </p>
-                    <p v-else class="flex-1">{{ error }}</p>
-                    <button
-                        v-if="can.retry"
-                        type="button"
-                        class="font-medium underline underline-offset-2"
-                        @click="retry()"
-                    >
-                        Retry
-                    </button>
+                    <span class="text-red-600 dark:text-red-400">{{
+                        error
+                    }}</span>
                     <button
                         type="button"
-                        class="font-medium underline underline-offset-2"
+                        class="font-medium underline underline-offset-2 hover:text-neutral-900 dark:hover:text-neutral-100"
                         @click="clearError()"
                     >
                         Dismiss
@@ -165,11 +152,10 @@ defineProps<{ chat: ChatPayload }>();
                 </div>
 
                 <p
-                    v-else-if="waitingSeconds !== null"
+                    v-if="waitingSeconds !== null"
                     class="mb-2 px-1 text-xs text-neutral-500"
                 >
-                    Sending again in {{ waitingSeconds }}s. Messages you send
-                    now are queued until then.
+                    Too many messages. Sending again in {{ waitingSeconds }}s.
                 </p>
 
                 <ChatComposer :composer :streaming @cancel="cancel()" />

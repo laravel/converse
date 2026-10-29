@@ -111,15 +111,14 @@ const groups = computed(() => foldToolCalls(props.message.parts));
             />
         </div>
 
-        <p v-if="message.error" class="text-red-600 dark:text-red-400">
-            {{ message.error }}
-        </p>
-
         <div
-            v-if="message.status === 'cancelled' || canRetry"
+            v-if="message.error || message.status === 'cancelled' || canRetry"
             class="flex items-center gap-3 text-xs text-neutral-500"
         >
-            <span v-if="message.status === 'cancelled'">Stopped</span>
+            <span v-if="message.error" class="text-red-600 dark:text-red-400">
+                {{ message.error }}
+            </span>
+            <span v-else-if="message.status === 'cancelled'">Stopped</span>
             <button
                 v-if="canRetry"
                 type="button"
