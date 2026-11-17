@@ -326,7 +326,7 @@ class ApprovalResultRecorder
 
     public function for(AgentPrompt $prompt): ?Closure
     {
-        return $this->approvalResultRecorderFor($prompt, $results);
+        return $this->storeApprovalResultRecorderFor($prompt);
     }
 }
 
