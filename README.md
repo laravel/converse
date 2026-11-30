@@ -1,4 +1,9 @@
 <p align="center">
+    <img alt="Laravel Converse Logo Light Mode" src="/art/logo-light-mode.png#gh-light-mode-only" width="277"/>
+    <img alt="Laravel Converse Logo Dark Mode" src="/art/logo-dark-mode.png#gh-dark-mode-only" width="277"/>
+</p>
+
+<p align="center">
 <a href="https://github.com/laravel/converse/actions"><img src="https://github.com/laravel/converse/workflows/tests/badge.svg" alt="Build Status"></a>
 <a href="https://packagist.org/packages/laravel/converse"><img src="https://img.shields.io/packagist/dt/laravel/converse" alt="Total Downloads"></a>
 <a href="https://packagist.org/packages/laravel/converse"><img src="https://img.shields.io/packagist/v/laravel/converse" alt="Latest Stable Version"></a>
