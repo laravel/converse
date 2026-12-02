@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Slack;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Generator;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -14,6 +16,7 @@ use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Sleep;
@@ -28,6 +31,7 @@ use Laravel\Converse\BotEvents\MessageUpdated;
 use Laravel\Converse\BotEvents\Reaction;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Channel;
+use Laravel\Converse\Concerns\BuildsCacheKeys;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
@@ -62,11 +66,13 @@ use Laravel\Converse\Exceptions\RateLimitedException;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
 use Symfony\Component\HttpFoundation\Response;
 
 class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsAddReactions, SupportsCreateInlineResponses, SupportsDeleteMessages, SupportsDownloadAttachments, SupportsEditMessages, SupportsFindChannels, SupportsFindUsers, SupportsGetChannels, SupportsGetUsers, SupportsListMessages, SupportsOpenDirectMessages, SupportsRemoveReactions, SupportsSendAttachments, SupportsSendEphemeralMessages, SupportsUpdateStatuses
 {
+    use BuildsCacheKeys;
     use ConfiguresSlackApp;
     use RetriesRateLimits;
 
@@ -102,6 +108,13 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
 
     protected const int PER_PAGE = 200;
 
+    protected const int TEAM_TTL = 2592000;
+
+    /** @var (Closure(string, string): ?string)|null */
+    protected static ?Closure $tokenResolver = null;
+
+    protected ?string $teamId = null;
+
     protected string $botId = '';
 
     protected string $botUserId = '';
@@ -109,6 +122,14 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
     protected string $appId = '';
 
     protected bool $botIdentityResolved = false;
+
+    /**
+     * @param  (Closure(string, string): ?string)|null  $callback
+     */
+    public static function resolveTokensUsing(?Closure $callback): void
+    {
+        static::$tokenResolver = $callback;
+    }
 
     public function verify(Request $request): bool
     {
@@ -149,6 +170,8 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
             $payload = (array) json_decode($payload['payload'], true);
         }
 
+        $this->rememberTeam($payload);
+
         if (isset($payload['command'])) {
             yield $this->commandEvent($payload);
 
@@ -164,6 +187,61 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         if (($payload['type'] ?? null) === 'event_callback') {
             yield from $this->callbackEvents($payload);
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     *
+     * @see https://docs.slack.dev/apis/events-api/#authorizations
+     */
+    protected function rememberTeam(array $payload): void
+    {
+        if (! static::$tokenResolver instanceof Closure) {
+            return;
+        }
+
+        $team = (string) (data_get($payload, 'authorizations.0.team_id') ?? $payload['team_id'] ?? data_get($payload, 'team.id') ?? '');
+        $channel = (string) (data_get($payload, 'event.channel') ?? data_get($payload, 'event.item.channel') ?? data_get($payload, 'channel.id') ?? data_get($payload, 'container.channel_id') ?? $payload['channel_id'] ?? '');
+
+        $this->teamId = $team !== '' ? $team : null;
+
+        if ($team !== '' && $channel !== '') {
+            $this->cache()->put($this->teamCacheKey($channel), $team, static::TEAM_TTL);
+        }
+    }
+
+    protected function team(): ?string
+    {
+        $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+
+        if ($thread?->connection() === $this->connection()) {
+            $team = $this->cache()->get($this->teamCacheKey($thread->channel()->id()));
+
+            if (is_string($team)) {
+                return $team;
+            }
+        }
+
+        return $this->teamId;
+    }
+
+    protected function token(string $configKey): string
+    {
+        if ($configKey !== 'bot_token' || ! static::$tokenResolver instanceof Closure || ($team = $this->team()) === null) {
+            return parent::token($configKey);
+        }
+
+        return (static::$tokenResolver)($team, $this->connection()) ?? parent::token($configKey);
+    }
+
+    protected function teamCacheKey(string $channel): string
+    {
+        return $this->cacheKey('slack-team', null, $this->connection(), $channel);
+    }
+
+    protected function cache(): Repository
+    {
+        return Cache::store(config('converse.cache.store'));
     }
 
     /**
