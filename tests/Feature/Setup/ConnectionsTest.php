@@ -8,6 +8,7 @@ use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Drivers\Driver as BaseDriver;
 use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
+use Laravel\Converse\Drivers\Teams\TeamsDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Facades\Converse;
@@ -19,6 +20,7 @@ it('resolves each built-in connection from the manager by name', function (): vo
     expect(Converse::connection('slack'))->toBeInstanceOf(SlackDriver::class)
         ->and(Converse::connection('telegram'))->toBeInstanceOf(TelegramDriver::class)
         ->and(Converse::connection('github'))->toBeInstanceOf(GithubDriver::class)
+        ->and(Converse::connection('teams'))->toBeInstanceOf(TeamsDriver::class)
         ->and(Converse::connection('slack')->connection())->toBe('slack');
 });
 

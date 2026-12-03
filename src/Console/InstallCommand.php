@@ -46,7 +46,7 @@ class InstallCommand extends Command
 
     public function handle(Filesystem $files): int
     {
-        $web = ! $this->option('without-web') && confirm('Do you plan to use Converse to build a web chat with Vue or React?', default: true, hint: 'Choose no if your bots only live on platforms such as Slack or Telegram.');
+        $web = ! $this->option('without-web') && confirm('Do you plan to use Converse to build a web chat with Vue or React?', default: true, hint: 'Choose no if your bots only live on platforms such as Slack, Telegram, or Microsoft Teams.');
 
         $this->call('vendor:publish', ['--tag' => ['converse-config', 'converse-bots']]);
 

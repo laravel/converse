@@ -11,7 +11,7 @@ return [
     | A platform may be listed several times, each with its own credentials,
     | and "web" connections serve the chat from your application's pages.
     |
-    | Supported drivers: "slack", "telegram", "github", "web"
+    | Supported drivers: "slack", "telegram", "github", "teams", "web"
     |
     */
 
@@ -37,6 +37,13 @@ return [
             'webhook_secret' => env('GITHUB_WEBHOOK_SECRET'),
             'client_id' => env('GITHUB_CLIENT_ID'),
             'client_secret' => env('GITHUB_CLIENT_SECRET'),
+        ],
+
+        'teams' => [
+            'driver' => 'teams',
+            'client_id' => env('TEAMS_CLIENT_ID'),
+            'client_secret' => env('TEAMS_CLIENT_SECRET'),
+            'tenant_id' => env('TEAMS_TENANT_ID'),
         ],
 
         'web' => [

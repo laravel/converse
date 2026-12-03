@@ -1,0 +1,50 @@
+{
+    "type": "message",
+    "id": "1700000000002",
+    "timestamp": "2023-11-14T22:13:20.000Z",
+    "serviceUrl": "https://smba.trafficmanager.net/amer/",
+    "channelId": "msteams",
+    "from": {
+        "id": "29:1user-id",
+        "name": "Jane Doe",
+        "aadObjectId": "00000000-0000-0000-0000-00000000000a"
+    },
+    "conversation": {
+        "isGroup": true,
+        "conversationType": "channel",
+        "tenantId": "tenant-1",
+        "id": "19:general@thread.tacv2;messageid=1699999999999"
+    },
+    "recipient": {
+        "id": "28:bot-app-id",
+        "name": "Converse"
+    },
+    "textFormat": "plain",
+    "text": "<at>Converse</at> what is &quot;due&quot; for <at>Sam</at>?",
+    "entities": [
+        {
+            "type": "mention",
+            "text": "<at>Converse</at>",
+            "mentioned": {
+                "id": "28:bot-app-id",
+                "name": "Converse"
+            }
+        },
+        {
+            "type": "mention",
+            "text": "<at>Sam</at>",
+            "mentioned": {
+                "id": "29:sam-id",
+                "name": "Sam"
+            }
+        }
+    ],
+    "channelData": {
+        "tenant": {
+            "id": "tenant-1"
+        },
+        "channel": {
+            "id": "19:general@thread.tacv2"
+        }
+    }
+}

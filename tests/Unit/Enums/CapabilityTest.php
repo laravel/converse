@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Laravel\Converse\Contracts\Drivers\Driver;
 use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
+use Laravel\Converse\Drivers\Teams\TeamsDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Enums\Capability;
 
@@ -52,6 +53,11 @@ it('reports the capabilities of every platform driver', function (Driver $driver
         'open-direct-message',
         'remove-reaction',
         'send-attachment',
+        'update-status',
+    ]],
+    'teams' => [new TeamsDriver(['name' => 'teams']), [
+        'delete-message',
+        'edit-message',
         'update-status',
     ]],
 ]);
