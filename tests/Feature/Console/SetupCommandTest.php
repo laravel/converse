@@ -28,7 +28,7 @@ it('refuses a connection that cannot be set up from the terminal', function (): 
     Converse::bot('support', MessageHandler::class)->connection('web');
 
     $this->artisan('converse:setup', ['connection' => 'web'])
-        ->expectsOutputToContain('The [web] connection does not support terminal setup. Choose one of [slack, telegram, github].')
+        ->expectsOutputToContain('The [web] connection does not support terminal setup. Choose one of [slack, telegram, github, teams].')
         ->assertFailed();
 
     Http::assertNothingSent();
@@ -65,7 +65,7 @@ it('asks which connection and bot to set up', function (): void {
     ]);
 
     $this->artisan('converse:setup')
-        ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'telegram-sales', 'Slack', 'Telegram', 'GitHub', 'Telegram (telegram-sales)'])
+        ->expectsChoice('Which connection would you like to set up?', 'telegram', ['slack', 'telegram', 'github', 'teams', 'telegram-sales', 'Slack', 'Telegram', 'GitHub', 'Microsoft Teams', 'Telegram (telegram-sales)'])
         ->expectsChoice('Which bot should answer on this connection?', 'sales', ['support', 'sales'])
         ->expectsOutputToContain('Connecting sales bot to Telegram')
         ->expectsConfirmation('Continue setup with @sales_bot?', 'yes')

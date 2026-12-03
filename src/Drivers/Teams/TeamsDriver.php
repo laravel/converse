@@ -18,12 +18,14 @@ use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Concerns\BuildsCacheKeys;
+use Laravel\Converse\Contracts\Drivers\ProvidesSetup;
 use Laravel\Converse\Contracts\Drivers\ReceivesWebhooks;
 use Laravel\Converse\Contracts\Drivers\SupportsDeleteMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsEditMessages;
 use Laravel\Converse\Contracts\Drivers\SupportsUpdateStatuses;
 use Laravel\Converse\Drivers\Concerns\RetriesRateLimits;
 use Laravel\Converse\Drivers\Driver;
+use Laravel\Converse\Drivers\Teams\Concerns\ConfiguresTeamsBot;
 use Laravel\Converse\Enums\ThreadStatus;
 use Laravel\Converse\Exceptions\DriverException;
 use Laravel\Converse\Exceptions\DriverRequestException;
@@ -32,9 +34,10 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
 
-class TeamsDriver extends Driver implements ReceivesWebhooks, SupportsDeleteMessages, SupportsEditMessages, SupportsUpdateStatuses
+class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, SupportsDeleteMessages, SupportsEditMessages, SupportsUpdateStatuses
 {
     use BuildsCacheKeys;
+    use ConfiguresTeamsBot;
     use RetriesRateLimits;
 
     /** @see https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication#connector-to-bot */
