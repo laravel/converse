@@ -34,7 +34,7 @@ afterEach(function (): void {
 it('connects a bot after Microsoft Entra accepts its credentials', function (): void {
     $this->artisan('converse:setup', ['connection' => 'teams'])
         ->expectsQuestion('What is the public URL of your application?', 'https://bots.example.com')
-        ->expectsOutputToContain('https://bots.example.com/converse/support/teams')
+        ->expectsOutputToContain('Create your Teams bot')
         ->expectsQuestion('What is your bot ID?', '11111111-2222-3333-4444-555555555555')
         ->expectsQuestion('What is the client secret?', 'valid-secret')
         ->expectsQuestion('What is your Microsoft Entra tenant ID?', '99999999-8888-7777-6666-555555555555')
