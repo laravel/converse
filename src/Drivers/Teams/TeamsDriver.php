@@ -49,6 +49,8 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
 
     protected const string MULTI_TENANT = 'botframework.com';
 
+    protected const string CHANNEL = 'msteams';
+
     /** @see https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference#base-uri */
     protected const string GLOBAL_SERVICE_URL = 'https://smba.trafficmanager.net/teams/';
 
@@ -69,11 +71,11 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         $token = (string) $request->bearerToken();
         $clientId = $this->token('client_id');
 
-        if ($token === '' || $clientId === '' || ! $this->allowsTenant($this->tenantOf((array) $request->json()->all()))) {
+        if ($token === '' || $clientId === '' || $request->json('channelId') !== static::CHANNEL || ! $this->allowsTenant($this->tenantOf((array) $request->json()->all()))) {
             return false;
         }
 
-        $claims = $this->verifiedClaims($token, (string) $request->json('channelId', ''));
+        $claims = $this->verifiedClaims($token, static::CHANNEL);
         $now = CarbonImmutable::now()->getTimestamp();
 
         return $claims !== null
@@ -134,7 +136,7 @@ class TeamsDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         $certificate = data_get($key, 'x5c.0');
         $endorsements = data_get($key, 'endorsements');
 
-        if (! is_string($certificate) || (is_array($endorsements) && ! in_array($channel, $endorsements, true))) {
+        if (! is_string($certificate) || ! is_array($endorsements) || ! in_array($channel, $endorsements, true)) {
             return null;
         }
 

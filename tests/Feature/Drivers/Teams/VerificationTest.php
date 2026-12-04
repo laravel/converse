@@ -123,11 +123,41 @@ it('rejects tokens that are not RS256 or not a JWT', function (): void {
 });
 
 it('rejects keys that are not endorsed for the activity channel', function (): void {
+    $this->keys = [['kid' => 'key-1', 'x5c' => [teamsSigningKey()['x5c']], 'endorsements' => ['webchat']]];
+
+    expect($this->driver->verify(teamsRequest(teamsToken())))->toBeFalse();
+});
+
+it('rejects keys without endorsements', function (): void {
+    $this->keys = [['kid' => 'key-1', 'x5c' => [teamsSigningKey()['x5c']]]];
+
+    expect($this->driver->verify(teamsRequest(teamsToken())))->toBeFalse();
+});
+
+it('rejects activities from channels other than Teams', function (): void {
+    $this->keys = [['kid' => 'key-1', 'x5c' => [teamsSigningKey()['x5c']], 'endorsements' => ['msteams', 'webchat', 'directline']]];
+
     $payload = payload('teams/personal_message');
     $payload['channelId'] = 'webchat';
 
     expect($this->driver->verify(teamsRequest(teamsToken(), $payload)))->toBeFalse();
 });
+
+it('rejects activities without a string channel id', function (mixed $channel): void {
+    $payload = payload('teams/personal_message');
+
+    if ($channel === null) {
+        unset($payload['channelId']);
+    } else {
+        $payload['channelId'] = $channel;
+    }
+
+    expect($this->driver->verify(teamsRequest(teamsToken(), $payload)))->toBeFalse();
+})->with([
+    'missing' => [null],
+    'array' => [['msteams']],
+    'integer' => [1],
+]);
 
 it('rejects activities from another tenant', function (): void {
     $payload = payload('teams/personal_message');
