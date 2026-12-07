@@ -77,7 +77,7 @@ it('stores the prompt once when the turn completes', function (): void {
     $runner = app(TurnRunner::class);
 
     $runner->recordPrompt($turn, 'run-1');
-    $runner->run($turn, 'run-1', 30, 30);
+    $runner->run($turn, 'run-1', 30);
 
     expect(userRows())->toHaveCount(1)
         ->and(DB::table('agent_conversation_messages')->where('role', 'assistant')->value('content'))->toBe('Hello!')
@@ -107,7 +107,7 @@ it('prompts the agent with the files it was handed and stores them with the prom
     $runner = app(TurnRunner::class);
 
     $runner->recordPrompt($turn, 'run-1');
-    $runner->run($turn, 'run-1', 30, 30);
+    $runner->run($turn, 'run-1', 30);
 
     PersistentMemoryAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->prompt === 'Hi there' && $prompt->attachments->count() === 1);
 
@@ -149,7 +149,7 @@ it('restores the conversation store when the turn throws', function (): void {
     $turn = webAgentTurn(new ThrowingMemoryAgent);
     $turn->recordPrompt();
 
-    expect(fn () => $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30)))->toThrow(RuntimeException::class)
+    expect(fn () => $turn->run(new RunEventWriter(app(RunStore::class), 'run-1')))->toThrow(RuntimeException::class)
         ->and(app(AiConversationStore::class))->toBe($store);
 });
 
@@ -177,14 +177,14 @@ it('sends the agent its history without the prompt it recorded ahead of the turn
 
     $first = webAgentTurn(new HistoryCapturingAgent, agentChatInput('first'));
     $first->recordPrompt();
-    $first->run(new RunEventWriter(app(RunStore::class), 'run-1', 30));
+    $first->run(new RunEventWriter(app(RunStore::class), 'run-1'));
 
     app(RunStore::class)->finish('run-1', RunStatus::Completed);
     app(RunStore::class)->claim($this->thread, 'run-2', 30);
 
     $second = webAgentTurn(new HistoryCapturingAgent, agentChatInput('second'), runId: 'run-2');
     $second->recordPrompt();
-    $second->run(new RunEventWriter(app(RunStore::class), 'run-2', 30));
+    $second->run(new RunEventWriter(app(RunStore::class), 'run-2'));
 
     expect(HistoryCapturingAgent::$history)->toBe(['first', 'First']);
 });
@@ -214,7 +214,7 @@ class HistoryCapturingAgent extends PersistentMemoryAgent
 it('adds no error of its own when the provider already streamed one', function (): void {
     $turn = webAgentTurn(new ProviderErrorAgent);
 
-    expect(fn () => $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30)))->toThrow(StreamErrorException::class)
+    expect(fn () => $turn->run(new RunEventWriter(app(RunStore::class), 'run-1')))->toThrow(StreamErrorException::class)
         ->and($turn->failed(new StreamErrorException))->toBeEmpty();
 });
 
@@ -242,7 +242,7 @@ it('leaves a conversation store bound per resolve unshared after the turn', func
     $runner = app(TurnRunner::class);
 
     $runner->recordPrompt($turn, 'run-1');
-    $runner->run($turn, 'run-1', 30, 30);
+    $runner->run($turn, 'run-1', 30);
 
     expect(app(AiConversationStore::class))->not->toBe(app(AiConversationStore::class))
         ->and(app(AiConversationStore::class))->not->toBeInstanceOf(RecordedPromptConversationStore::class);
@@ -263,7 +263,7 @@ it('checks ownership on the full conversation store and restores it once the tur
         ->toBeInstanceOf(VerifiesConversationOwnership::class)
         ->and($store->ownershipChecks)->toBe(1);
 
-    $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30));
+    $turn->run(new RunEventWriter(app(RunStore::class), 'run-1'));
 
     expect(app(AiConversationStore::class))->toBe($store)
         ->and($store->ownershipChecks)->toBe(1);
@@ -276,7 +276,7 @@ it('records resolved approvals on the full conversation store while the recorded
 
     $turn = webAgentTurn(new ApprovalRecordingAgent);
     $turn->recordPrompt();
-    $turn->run(new RunEventWriter(app(RunStore::class), 'run-1', 30));
+    $turn->run(new RunEventWriter(app(RunStore::class), 'run-1'));
 
     expect(ApprovalRecordingAgent::$swapped)->toBeTrue()
         ->and($store->approvalResults)->toBe([[$turn->conversationId(), [['id' => 'tool-1', 'result' => 'Deployment deleted.']]]]);
@@ -333,7 +333,7 @@ class ApprovalResultRecorder
 it('names the stored messages on the run an approval finishes', function (): void {
     $turn = webAgentTurn(new PausingAgent(storesMessages: true));
 
-    app(TurnRunner::class)->run($turn, 'run-1', 30, 30);
+    app(TurnRunner::class)->run($turn, 'run-1', 30);
 
     expect(collect(threadEventPayloads())->last())->toMatchArray([
         'type' => 'RUN_FINISHED',
@@ -345,7 +345,7 @@ it('names the stored messages on the run an approval finishes', function (): voi
 it('fails the run an approval finishes when its messages cannot be stored', function (): void {
     $turn = webAgentTurn(new PausingAgent(storesMessages: false));
 
-    $status = app(TurnRunner::class)->run($turn, 'run-1', 30, 30);
+    $status = app(TurnRunner::class)->run($turn, 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(threadEventTypes())->not->toContain('RUN_FINISHED')
