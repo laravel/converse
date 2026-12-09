@@ -268,6 +268,36 @@ it('refuses to open a thread that does not exist', function (): void {
     Converse::chatThread('helper', 'thread-1');
 })->throws(NotFoundHttpException::class);
 
+it("lists the user's handler threads, newest activity first", function (): void {
+    postWebTurn('first', 'helper');
+    $this->travel(1)->second();
+    postWebTurn('second', 'helper', 'm2', 'thread-2');
+    $this->travel(1)->second();
+    postWebTurn('again', 'helper', 'm3');
+
+    expect(Converse::chatThreads('helper')->map->id()->all())->toBe(['thread-1', 'thread-2']);
+});
+
+it("lists the user's agent threads, newest activity first", function (): void {
+    postWebTurn('first');
+    $this->travel(1)->second();
+    postWebTurn('second', messageId: 'm2', threadId: 'thread-2');
+    $this->travel(1)->second();
+    postWebTurn('again', messageId: 'm3');
+
+    expect(Converse::chatThreads('support')->map->id()->all())->toBe(['thread-1', 'thread-2']);
+});
+
+it("lists only the user's own threads of the bot", function (): void {
+    postWebTurn('first', 'helper');
+    postWebTurn('other bot');
+
+    $this->actingAs(new GenericUser(['id' => 8]));
+    postWebTurn('other user', 'helper', 'm2', 'thread-2');
+
+    expect(Converse::chatThreads('helper')->map->id()->all())->toBe(['thread-2']);
+});
+
 it('hands a new conversation an empty first page', function (): void {
     seedHandlerTurns(3);
 

@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\LazyCollection;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Accounts\LinkCode;
 use Laravel\Converse\AgentBot;
@@ -33,6 +34,7 @@ use Laravel\Converse\User;
  * @method static Model|null linkedAccount(string $connection, User|string $user)
  * @method static ChatProps chat(string $bot, bool $new = false, ?string $connection = null)
  * @method static ChatProps chatThread(string $bot, string $thread, ?string $connection = null)
+ * @method static LazyCollection<int, Thread> chatThreads(string $bot, ?string $connection = null)
  * @method static bool has(string $name)
  * @method static Bot get(string $name)
  * @method static Collection<string, Bot> bots()
