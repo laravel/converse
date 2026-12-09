@@ -187,7 +187,7 @@ class InstallCommand extends Command
 
         $imports = [$this->laravel->getNamespace().'Ai\\Agents\\'.static::BOT_CLASS, Converse::class];
 
-        $files->put($routes, $this->withImports($contents, $imports).$registration);
+        $files->put($routes, str_replace("\r\n", "\n", $this->withImports($contents, $imports).$registration));
 
         $this->components->info('Registered the ['.static::BOT.'] bot in [routes/bot.php].');
     }
@@ -281,7 +281,7 @@ class InstallCommand extends Command
      */
     protected function withImports(string $contents, array $classes): string
     {
-        preg_match_all('/^use ([\\w\\\\]+);\n/m', $contents, $matches);
+        preg_match_all('/^use ([\\w\\\\]+);\r?\n/m', $contents, $matches);
 
         $imports = collect($matches[1])
             ->merge($classes)
@@ -296,7 +296,7 @@ class InstallCommand extends Command
 
         $position = (int) strpos($contents, $matches[0][0]);
 
-        return substr_replace((string) preg_replace('/^use [\\w\\\\]+;\n/m', '', $contents), $imports, $position, 0);
+        return substr_replace((string) preg_replace('/^use [\\w\\\\]+;\r?\n/m', '', $contents), $imports, $position, 0);
     }
 
     protected function installNodeDependencies(string $framework): void

@@ -11,6 +11,7 @@ use Laravel\Converse\Drivers\Teams\TeamsDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Exceptions\InvalidConnectionException;
 use Laravel\Converse\Models\Message;
 use Laravel\Converse\Models\Run;
@@ -156,5 +157,13 @@ class ConverseManager extends MultipleInstanceManager
     protected function createWebDriver(array $config): WebDriver
     {
         return new WebDriver($config);
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function createWhatsAppDriver(array $config): WhatsAppDriver
+    {
+        return new WhatsAppDriver($config);
     }
 }

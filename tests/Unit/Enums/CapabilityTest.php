@@ -8,6 +8,7 @@ use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Teams\TeamsDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Enums\Capability;
 
 it('reports the capabilities of every platform driver', function (Driver $driver, array $expected): void {
@@ -60,6 +61,7 @@ it('reports the capabilities of every platform driver', function (Driver $driver
         'edit-message',
         'update-status',
     ]],
+    'whatsapp' => [new WhatsAppDriver(['name' => 'whatsapp']), []],
 ]);
 
 it('labels every capability for unsupported operation messages', function (): void {
