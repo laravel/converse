@@ -8,7 +8,6 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\ProvidesInertiaProperty;
-use InvalidArgumentException;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
@@ -27,25 +26,38 @@ class WebChat
         protected Request $request,
     ) {}
 
-    public function for(Bot $bot, bool $new = false, ?string $connection = null, ?string $thread = null): ChatProps
+    public function for(Bot $bot, bool $new = false, ?string $connection = null): ChatProps
     {
-        if ($new && $thread !== null) {
-            throw new InvalidArgumentException('A chat may not open a new thread and an existing thread at once.');
-        }
-
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
+        $owner = $this->owner($bot, $driver);
 
-        $chat = $driver->thread($owner, $thread ?? $this->threadId($bot, $driver, $owner, $new), $bot->name());
+        return $this->props($bot, $driver, $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name()));
+    }
 
-        abort_if($thread !== null && ! $this->exists($chat), 404);
+    public function forThread(Bot $bot, string $thread, ?string $connection = null): ChatProps
+    {
+        $driver = $this->registrar->webConnection($bot->name(), $connection);
 
+        $chat = $driver->thread($this->owner($bot, $driver), $thread, $bot->name());
+
+        abort_unless($this->exists($chat), 404);
+
+        return $this->props($bot, $driver, $chat);
+    }
+
+    protected function props(Bot $bot, WebDriver $driver, Thread $thread): ChatProps
+    {
         if (! $this->rendersWithInertia()) {
-            return new ChatProps($bot, $driver, $chat, $this->snapshots, $this->transcript);
+            return new ChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
         }
 
-        return new InertiaChatProps($bot, $driver, $chat, $this->snapshots, $this->transcript);
+        return new InertiaChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
+    }
+
+    protected function owner(Bot $bot, WebDriver $driver): string
+    {
+        return $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
     }
 
     protected function exists(Thread $thread): bool
