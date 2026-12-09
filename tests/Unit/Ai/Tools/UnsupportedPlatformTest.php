@@ -12,6 +12,9 @@ use Laravel\Converse\Ai\Tools\EditMessage;
 use Laravel\Converse\Ai\Tools\RemoveReaction;
 use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendContact;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendLocation;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendSticker;
 use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Drivers\Driver;
 use Laravel\Converse\Markdown;
@@ -36,6 +39,9 @@ it('reports unsupported platform capabilities instead of throwing', function (st
     [DownloadAttachment::class, ['attachment_id' => 'F1'], 'The [bare] connection does not support receiving attachments.'],
     [UpdateStatus::class, ['status' => 'Working'], 'The [bare] connection does not support typing indicators.'],
     [SendEphemeralMessage::class, ['text' => 'Only for you'], 'The [bare] connection does not support ephemeral messages.'],
+    [SendLocation::class, ['latitude' => 1.0, 'longitude' => 2.0], 'WhatsApp location messages are only available on WhatsApp connections.'],
+    [SendContact::class, ['formatted_name' => 'Taylor', 'phones' => [['phone' => '+1 555 0100']]], 'WhatsApp contact messages are only available on WhatsApp connections.'],
+    [SendSticker::class, ['link' => 'https://example.com/sticker.webp'], 'WhatsApp sticker messages are only available on WhatsApp connections.'],
 ]);
 
 class BareToolDriver extends Driver

@@ -15,6 +15,7 @@ use Laravel\Converse\Cards\Card;
 use Laravel\Converse\Cards\Field;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Image;
+use Laravel\Converse\Cards\LinkButton;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Contracts\BotEvent;
 use Laravel\Converse\Contracts\HandlesActions;
@@ -31,6 +32,7 @@ use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Markdown;
 use Laravel\Converse\Thread;
 use Laravel\Converse\User;
+use Throwable;
 use Workbench\App\Ai\KnowledgeAgent;
 
 class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMessages, HandlesFallback, HandlesMentions, HandlesMessages, HandlesReactions, HandlesSubscribedMessages
@@ -44,6 +46,10 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             'ping' => $thread->send('pong'),
             'docs' => $this->docs($command),
             'card' => $this->card($thread),
+            'cta' => $this->cta($thread),
+            'location' => $this->location($thread),
+            'contact' => $this->contact($thread),
+            'sticker' => $this->sticker($thread),
             'raw' => $this->rawCard($thread),
             'markdown' => $this->markdown($thread),
             'lifecycle' => $this->lifecycle($thread),
@@ -123,6 +129,10 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
             '/docs <query> - Search the Laravel ecosystem documentation over MCP',
             '/ping - Confirm the bot is online',
             '/card - Portable card with a subtitle, image, fields, and buttons',
+            '/cta - Single link button as a WhatsApp CTA URL message',
+            '/location - Raw WhatsApp location payload',
+            '/contact - Raw WhatsApp contacts payload',
+            '/sticker - Native WhatsApp sticker (512x512 WebP sticker asset)',
             '/raw - Card carrying a raw Slack payload with a portable fallback',
             '/markdown - Standard Markdown through each platform renderer',
             '/lifecycle - Send, react, edit, then delete one message',
@@ -181,6 +191,57 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
                 )
                 ->withFallback('Refund request for order #1042'),
         );
+    }
+
+    protected function cta(Thread $thread): void
+    {
+        $thread->send(
+            Card::make('Laravel documentation')
+                ->withChildren(Text::make('Tap the button to open the docs in your browser.'))
+                ->add(Actions::make(
+                    LinkButton::make('Open docs', 'https://laravel.com/docs'),
+                )),
+        );
+    }
+
+    protected function location(Thread $thread): void
+    {
+        $thread->send(Card::make()->withRaw('whatsapp', [
+            'type' => 'location',
+            'location' => [
+                'latitude' => 37.483847,
+                'longitude' => -122.148736,
+                'name' => 'Meta HQ',
+                'address' => '1 Hacker Way, Menlo Park, CA',
+            ],
+        ]));
+    }
+
+    protected function contact(Thread $thread): void
+    {
+        $thread->send(Card::make()->withRaw('whatsapp', [
+            'type' => 'contacts',
+            'contacts' => [[
+                'name' => [
+                    'formatted_name' => 'Taylor Otwell',
+                    'first_name' => 'Taylor',
+                ],
+                'phones' => [[
+                    'phone' => '+1 555 0100',
+                    'type' => 'CELL',
+                ]],
+            ]],
+        ]));
+    }
+
+    protected function sticker(Thread $thread): void
+    {
+        $thread->send(Card::make()->withRaw('whatsapp', [
+            'type' => 'sticker',
+            'sticker' => [
+                'link' => 'https://raw.githubusercontent.com/WhatsApp/stickers/main/Android/app/src/main/assets/1/01_Cuppy_smile.webp',
+            ],
+        ]));
     }
 
     protected function rawCard(Thread $thread): void
@@ -243,7 +304,12 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
         $sent = $thread->send('React target. Add a thumbs up to trigger the reaction handler.');
 
         $sent->addReaction(Emoji::Rocket);
-        $sent->addReaction(':unicorn_face:');
+
+        try {
+            $sent->addReaction(':unicorn_face:');
+        } catch (Throwable) {
+            $thread->send('Skipped [:unicorn_face:] — WhatsApp only accepts real unicode emoji or Converse Emoji shortcodes.');
+        }
 
         $thread->send(sprintf(
             'Slack sees [%s] and Telegram sees [%s].',
@@ -370,9 +436,29 @@ class KnowledgeBot implements HandlesActions, HandlesCommands, HandlesDirectMess
 
         $lines = [
             "Routed through the {$route} handler.",
-            'text: '.$message->text(),
+            'text: '.($message->text() === '' ? '(none)' : $message->text()),
             'edited: '.($message->isEdited() ? 'yes, at '.$message->editedAt()?->format('c') : 'no'),
+            'attachments: '.$message->attachments()->count(),
+            'unavailable attachments: '.$message->unavailableAttachments()->count(),
         ];
+
+        foreach ($message->attachments() as $attachment) {
+            $lines[] = sprintf(
+                '- %s id=%s mime=%s stored=%s',
+                $attachment->type()->value,
+                $attachment->id() ?? 'none',
+                $attachment->mimeType(),
+                $attachment->isStored() ? 'yes' : 'no',
+            );
+        }
+
+        foreach ($message->unavailableAttachments() as $attachment) {
+            $lines[] = sprintf(
+                '- unavailable %s: %s',
+                $attachment->type()->value,
+                $attachment->unavailable() ?? 'unknown reason',
+            );
+        }
 
         if ($batch->count() > 1) {
             $lines[] = sprintf('Queued %d messages into this turn: %s', $batch->count(), $batch->map(fn (Message $queued): string => $queued->text())->implode(' | '));

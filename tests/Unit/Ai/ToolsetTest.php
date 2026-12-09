@@ -21,6 +21,9 @@ use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
 use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendContact;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendLocation;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendSticker;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Thread;
@@ -144,6 +147,9 @@ it('describes every tool and exposes its parameters', function (): void {
     $tools = [
         ...($this->withinConverse)(fn (): object => Converse::tools()),
         new SendEphemeralMessage,
+        new SendLocation,
+        new SendContact,
+        new SendSticker,
     ];
 
     $parameters = [];
@@ -171,6 +177,9 @@ it('describes every tool and exposes its parameters', function (): void {
         'Subscribe' => [],
         'Unsubscribe' => [],
         'SendEphemeralMessage' => ['text'],
+        'SendLocation' => ['latitude', 'longitude', 'name', 'address'],
+        'SendContact' => ['formatted_name', 'first_name', 'last_name', 'phones'],
+        'SendSticker' => ['link', 'id'],
     ]);
 });
 

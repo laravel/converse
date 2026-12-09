@@ -8,6 +8,7 @@ use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
 use Laravel\Converse\Drivers\Teams\TeamsDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
+use Laravel\Converse\Drivers\WhatsApp\WhatsAppDriver;
 use Laravel\Converse\Enums\Capability;
 
 it('reports the capabilities of every platform driver', function (Driver $driver, array $expected): void {
@@ -58,6 +59,14 @@ it('reports the capabilities of every platform driver', function (Driver $driver
     'teams' => [new TeamsDriver(['name' => 'teams']), [
         'delete-message',
         'edit-message',
+        'update-status',
+    ]],
+    'whatsapp' => [new WhatsAppDriver(['name' => 'whatsapp']), [
+        'add-reaction',
+        'download-attachment',
+        'open-direct-message',
+        'remove-reaction',
+        'send-attachment',
         'update-status',
     ]],
 ]);

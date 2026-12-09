@@ -59,9 +59,9 @@ beforeEach(function (): void {
 });
 
 $commands = [
-    'help', 'ping', 'docs', 'card', 'raw', 'markdown', 'lifecycle', 'emoji', 'meta',
-    'subscribe', 'unsubscribe', 'typing', 'whoami', 'channel', 'history',
-    'attach', 'ephemeral', 'dm', 'event', 'nonsense',
+    'help', 'ping', 'docs', 'card', 'cta', 'location', 'contact', 'sticker', 'raw',
+    'markdown', 'lifecycle', 'emoji', 'meta', 'subscribe', 'unsubscribe', 'typing',
+    'whoami', 'channel', 'history', 'attach', 'ephemeral', 'dm', 'event', 'nonsense',
 ];
 
 it('handles every demo command', function (string $name): void {
@@ -172,6 +172,6 @@ it('loads the demo composition from the workbench routes', function (): void {
     $bot = Converse::bot('knowledge');
 
     expect($bot->handlers()->all())->toBe([KnowledgeBot::class])
-        ->and($bot->getConnections()->all())->toBe(['slack', 'telegram'])
+        ->and($bot->getConnections()->all())->toBe(['slack', 'telegram', 'whatsapp'])
         ->and($bot->handlerFor(RoutingSlot::Fallback))->toBe([KnowledgeBot::class, 'handleFallback']);
 });

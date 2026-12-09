@@ -11,7 +11,7 @@ return [
     | A platform may be listed several times, each with its own credentials,
     | and "web" connections serve the chat from your application's pages.
     |
-    | Supported drivers: "slack", "telegram", "github", "teams", "web"
+    | Supported drivers: "slack", "telegram", "github", "teams", "whatsapp", "web"
     |
     */
 
@@ -44,6 +44,15 @@ return [
             'client_id' => env('TEAMS_CLIENT_ID'),
             'client_secret' => env('TEAMS_CLIENT_SECRET'),
             'tenant_id' => env('TEAMS_TENANT_ID'),
+        ],
+
+        'whatsapp' => [
+            'driver' => 'whatsapp',
+            'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+            'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+            'business_account_id' => env('WHATSAPP_BUSINESS_ACCOUNT_ID'),
+            'app_secret' => env('WHATSAPP_APP_SECRET'),
+            'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
         ],
 
         'web' => [

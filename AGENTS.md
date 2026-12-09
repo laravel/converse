@@ -1,11 +1,11 @@
 # Laravel Converse
 
-This repository is `laravel/converse`, a first-party Laravel package for building chat bots on Slack, Telegram, GitHub, and the web, with Socialite-style extensible drivers and `laravel/ai` agent support. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
+This repository is `laravel/converse`, a first-party Laravel package for building chat bots on Slack, Telegram, GitHub, Microsoft Teams, WhatsApp, and the web, with Socialite-style extensible drivers and `laravel/ai` agent support. Keep it focused, idiomatic, and easy for Laravel developers to install, test, and maintain.
 
 ## Package Conventions
 
 - Use Laravel-native package APIs and the existing service provider shape before adding abstractions.
-- Package name is `laravel/converse`, namespace `Laravel\Converse`, config file `config/converse.php`, publish tags `converse-*`, env prefix per platform (`SLACK_*`, `TELEGRAM_*`, `GITHUB_*`, `CONVERSE_*`).
+- Package name is `laravel/converse`, namespace `Laravel\Converse`, config file `config/converse.php`, publish tags `converse-*`, env prefix per platform (`SLACK_*`, `TELEGRAM_*`, `GITHUB_*`, `TEAMS_*`, `WHATSAPP_*`, `CONVERSE_*`).
 - Every class under `Laravel\Converse` declares `declare(strict_types=1)` and carries native parameter, return, and property types. Type coverage is gated at 100%.
 - No class under `src/` declares a public property. State is always `protected` and reached through methods: plain noun readers (`$message->text()`), `is`/`has` prefixes for booleans (`$button->isOnce()`), and `with*` for fluent derivations whose name a reader already owns (`$card->withSubtitle('...')`). Values and builders are immutable: anything that reads as a setter (`with*`, `add`, `row`, `option`, `once`, `primary`) returns a new instance and leaves the receiver untouched, so a derivation must be assigned or chained to be seen. The bot registry is the exception — `Bot`, `Schedule`, and `ConverseFake` are registered instances configured in place. The only exceptions to the property rule are properties a framework reads by name — a queued job's `$timeout` and `AgentParticipant::$id`, which Laravel AI resolves a conversation participant through — plus whatever Laravel base classes and traits declare. Test fixtures under `tests/` and the workbench app are exempt; their public static spies stay as they are.
 - Nothing is `final` or `readonly` — not classes, methods, properties, or promoted constructor parameters — and `new self` is never used. Instantiate with `new static` so consumers can extend and override; PHPStan's `new.static` identifier is ignored in `phpstan.neon.dist`.
