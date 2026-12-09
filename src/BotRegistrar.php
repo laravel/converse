@@ -183,7 +183,7 @@ class BotRegistrar
     /**
      * @return LazyCollection<int, Thread>
      */
-    public function chatThreads(string $bot, ?string $connection = null): LazyCollection
+    public function chats(string $bot, ?string $connection = null): LazyCollection
     {
         return Container::getInstance()->make(WebChat::class)->threads($this->get($bot), $connection);
     }

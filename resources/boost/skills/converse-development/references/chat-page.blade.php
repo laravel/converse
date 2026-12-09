@@ -19,7 +19,7 @@ This reference ships with the installed Converse release. Every prop, slot value
 - Load older messages as the user scrolls up → Inertia's `<InfiniteScroll v-bind="infiniteScrollProps">` around the messages
 - Start a new conversation → Inertia's `<Form>`, which posts to the server's new-thread route and resets `chat.messages`
 - Open a past conversation from a link → `Converse::chatThread($bot, $threadId)`, which answers `404` for a thread the user does not own
-- List the user's past conversations → `Converse::chatThreads($bot)`, newest activity first, each linking by `id()`
+- List the user's past conversations → `Converse::chats($bot)`, newest activity first, each linking by `id()`
 - Show turns sent from another tab or device → `sync()` through a template ref on `<Chat>`, such as from an Echo listener
 
 ## Render a minimal page
@@ -100,7 +100,7 @@ This reference ships with the installed Converse release. Every prop, render pro
 - Load older messages as the user scrolls up → Inertia's `<InfiniteScroll {...infiniteScrollProps}>` around the messages
 - Start a new conversation → Inertia's `<Form>`, which posts to the server's new-thread route and resets `chat.messages`
 - Open a past conversation from a link → `Converse::chatThread($bot, $threadId)`, which answers `404` for a thread the user does not own
-- List the user's past conversations → `Converse::chatThreads($bot)`, newest activity first, each linking by `id()`
+- List the user's past conversations → `Converse::chats($bot)`, newest activity first, each linking by `id()`
 - Show turns sent from another tab or device → `sync()` through a `ref` on `<Chat>`, such as from an Echo listener
 
 ## Render a minimal page
@@ -185,7 +185,7 @@ No Converse frontend package is installed. A client reaches a bot's `web` connec
 - `POST /converse/{bot}/web/{thread}/runs/{run}/cancel` cancels a running turn.
 - `Converse::chat($bot)` returns the payload a page renders, with the thread's newest messages and these URLs.
 - `Converse::chatThread($bot, $threadId)` opens one of the user's past threads, and answers `404` for any other.
-- `Converse::chatThreads($bot)` lists the user's threads, newest activity first.
+- `Converse::chats($bot)` lists the user's threads, newest activity first.
 
 For a Vue or React page, install `@laravel/converse-vue` or `@laravel/converse-react`, then run `php artisan boost:update`.
 @endverbatim

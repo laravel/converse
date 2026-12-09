@@ -275,7 +275,7 @@ it("lists the user's handler threads, newest activity first", function (): void 
     $this->travel(1)->second();
     postWebTurn('again', 'helper', 'm3');
 
-    expect(Converse::chatThreads('helper')->map->id()->all())->toBe(['thread-1', 'thread-2']);
+    expect(Converse::chats('helper')->map->id()->all())->toBe(['thread-1', 'thread-2']);
 });
 
 it("lists the user's agent threads, newest activity first", function (): void {
@@ -285,7 +285,7 @@ it("lists the user's agent threads, newest activity first", function (): void {
     $this->travel(1)->second();
     postWebTurn('again', messageId: 'm3');
 
-    expect(Converse::chatThreads('support')->map->id()->all())->toBe(['thread-1', 'thread-2']);
+    expect(Converse::chats('support')->map->id()->all())->toBe(['thread-1', 'thread-2']);
 });
 
 it("lists only the user's own threads of the bot", function (): void {
@@ -295,7 +295,7 @@ it("lists only the user's own threads of the bot", function (): void {
     $this->actingAs(new GenericUser(['id' => 8]));
     postWebTurn('other user', 'helper', 'm2', 'thread-2');
 
-    expect(Converse::chatThreads('helper')->map->id()->all())->toBe(['thread-2']);
+    expect(Converse::chats('helper')->map->id()->all())->toBe(['thread-2']);
 });
 
 it('hands a new conversation an empty first page', function (): void {
