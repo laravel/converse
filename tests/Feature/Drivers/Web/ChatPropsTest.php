@@ -21,6 +21,7 @@ use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
 use Laravel\Converse\Tests\Fixtures\DirectMessageHandler;
 use Laravel\Converse\Tests\Fixtures\PersistentMemoryAgent;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 beforeEach(function (): void {
     DirectMessageHandler::$callback = fn (Message $message): SentMessage => $message->thread()->send("Re: {$message->text()}");
@@ -232,6 +233,44 @@ it('reads the thread id the chat shows', function (): void {
     expect($chat->threadId())->toBe('thread-1')
         ->and(Converse::chat('helper', new: true)->threadId())->not->toBe('thread-1')->toMatch('/^'.WebDriver::ID_PATTERN.'$/');
 });
+
+it('opens an older handler thread by its id', function (): void {
+    postWebTurn('first', 'helper');
+    $this->travel(1)->second();
+    postWebTurn('second', 'helper', 'm2', 'thread-2');
+
+    $chat = Converse::chat('helper', thread: 'thread-1');
+
+    expect($chat->threadId())->toBe('thread-1')
+        ->and(collect($chat->toArray()['messages'])->pluck('content')->all())->toBe(['first', 'Re: first']);
+});
+
+it('opens an older agent thread by its id', function (): void {
+    postWebTurn('first');
+    $this->travel(1)->second();
+    postWebTurn('second', messageId: 'm2', threadId: 'thread-2');
+
+    $chat = Converse::chat('support', thread: 'thread-1');
+
+    expect($chat->threadId())->toBe('thread-1')
+        ->and(collect($chat->toArray()['messages'])->pluck('content')->all())->toBe(['first', 'Re: first']);
+});
+
+it("refuses to open another user's thread", function (): void {
+    postWebTurn('first', 'helper');
+
+    $this->actingAs(new GenericUser(['id' => 8]));
+
+    Converse::chat('helper', thread: 'thread-1');
+})->throws(NotFoundHttpException::class);
+
+it('refuses to open a thread that does not exist', function (): void {
+    Converse::chat('helper', thread: 'thread-1');
+})->throws(NotFoundHttpException::class);
+
+it('refuses to open a new thread and an existing thread at once', function (): void {
+    Converse::chat('helper', new: true, thread: 'thread-1');
+})->throws(InvalidArgumentException::class);
 
 it('hands a new conversation an empty first page', function (): void {
     seedHandlerTurns(3);

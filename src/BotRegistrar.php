@@ -169,9 +169,9 @@ class BotRegistrar
         return Container::getInstance()->make(AccountLinker::class);
     }
 
-    public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps
+    public function chat(string $bot, bool $new = false, ?string $connection = null, ?string $thread = null): ChatProps
     {
-        return Container::getInstance()->make(WebChat::class)->for($this->get($bot), $new, $connection);
+        return Container::getInstance()->make(WebChat::class)->for($this->get($bot), $new, $connection, $thread);
     }
 
     public function has(string $name): bool

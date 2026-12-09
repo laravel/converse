@@ -8,6 +8,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\ProvidesInertiaProperty;
+use InvalidArgumentException;
 use Laravel\Converse\AgentBot;
 use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
@@ -26,19 +27,30 @@ class WebChat
         protected Request $request,
     ) {}
 
-    public function for(Bot $bot, bool $new = false, ?string $connection = null): ChatProps
+    public function for(Bot $bot, bool $new = false, ?string $connection = null, ?string $thread = null): ChatProps
     {
+        if ($new && $thread !== null) {
+            throw new InvalidArgumentException('A chat may not open a new thread and an existing thread at once.');
+        }
+
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
         $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
 
-        $thread = $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name());
+        $chat = $driver->thread($owner, $thread ?? $this->threadId($bot, $driver, $owner, $new), $bot->name());
+
+        abort_if($thread !== null && ! $this->exists($chat), 404);
 
         if (! $this->rendersWithInertia()) {
-            return new ChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
+            return new ChatProps($bot, $driver, $chat, $this->snapshots, $this->transcript);
         }
 
-        return new InertiaChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
+        return new InertiaChatProps($bot, $driver, $chat, $this->snapshots, $this->transcript);
+    }
+
+    protected function exists(Thread $thread): bool
+    {
+        return $this->conversations->messages($thread, 1)->isNotEmpty() || $this->conversations->agentConversation($thread) !== null;
     }
 
     protected function rendersWithInertia(): bool
