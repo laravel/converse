@@ -18,7 +18,7 @@ This reference ships with the installed Converse release. Every prop, slot value
 - Read chat state outside the template → `useChat(() => props.chat, options)`, with `useChatComposer` and `useTranscriptScroll` wired by hand
 - Load older messages as the user scrolls up → Inertia's `<InfiniteScroll v-bind="infiniteScrollProps">` around the messages
 - Start a new conversation → Inertia's `<Form>`, which posts to the server's new-thread route and resets `chat.messages`
-- Open a past conversation from a link → `Converse::chatThread($bot, $threadId)`, which answers `404` for a thread the user does not own
+- Open a past conversation from a link → `Converse::chat($bot, thread: $threadId)`, which answers `404` for a thread the user does not own
 - List the user's past conversations → `Converse::chats($bot)`, newest activity first, each linking by `id()`
 - Show turns sent from another tab or device → `sync()` through a template ref on `<Chat>`, such as from an Echo listener
 
@@ -99,7 +99,7 @@ This reference ships with the installed Converse release. Every prop, render pro
 - Read chat state outside the render prop → `useChat(chat, options)` at the top of a component, with `useChatComposer` and `useTranscriptScroll` wired by hand
 - Load older messages as the user scrolls up → Inertia's `<InfiniteScroll {...infiniteScrollProps}>` around the messages
 - Start a new conversation → Inertia's `<Form>`, which posts to the server's new-thread route and resets `chat.messages`
-- Open a past conversation from a link → `Converse::chatThread($bot, $threadId)`, which answers `404` for a thread the user does not own
+- Open a past conversation from a link → `Converse::chat($bot, thread: $threadId)`, which answers `404` for a thread the user does not own
 - List the user's past conversations → `Converse::chats($bot)`, newest activity first, each linking by `id()`
 - Show turns sent from another tab or device → `sync()` through a `ref` on `<Chat>`, such as from an Echo listener
 
@@ -184,7 +184,7 @@ No Converse frontend package is installed. A client reaches a bot's `web` connec
 - `GET /converse/{bot}/web/{thread}/stream` streams the turn's events from `offset` as server-sent events.
 - `POST /converse/{bot}/web/{thread}/runs/{run}/cancel` cancels a running turn.
 - `Converse::chat($bot)` returns the payload a page renders, with the thread's newest messages and these URLs.
-- `Converse::chatThread($bot, $threadId)` opens one of the user's past threads, and answers `404` for any other.
+- `Converse::chat($bot, thread: $threadId)` opens one of the user's past threads, and answers `404` for any other.
 - `Converse::chats($bot)` lists the user's threads, newest activity first.
 
 For a Vue or React page, install `@laravel/converse-vue` or `@laravel/converse-react`, then run `php artisan boost:update`.

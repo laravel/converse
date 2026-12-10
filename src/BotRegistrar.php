@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
+use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Accounts\LinkCode;
@@ -170,14 +171,15 @@ class BotRegistrar
         return Container::getInstance()->make(AccountLinker::class);
     }
 
-    public function chat(string $bot, bool $new = false, ?string $connection = null): ChatProps
+    public function chat(string $bot, bool $new = false, ?string $connection = null, ?string $thread = null): ChatProps
     {
-        return Container::getInstance()->make(WebChat::class)->for($this->get($bot), $new, $connection);
-    }
+        if ($new && $thread !== null) {
+            throw new InvalidArgumentException('A chat may not open a new thread and an existing thread at once.');
+        }
 
-    public function chatThread(string $bot, string $thread, ?string $connection = null): ChatProps
-    {
-        return Container::getInstance()->make(WebChat::class)->forThread($this->get($bot), $thread, $connection);
+        $chat = Container::getInstance()->make(WebChat::class);
+
+        return $thread === null ? $chat->for($this->get($bot), $new, $connection) : $chat->forThread($this->get($bot), $thread, $connection);
     }
 
     /**
