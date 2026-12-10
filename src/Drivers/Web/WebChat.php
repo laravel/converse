@@ -30,15 +30,39 @@ class WebChat
     {
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        $owner = $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
+        $owner = $this->owner($bot, $driver);
 
-        $thread = $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name());
+        return $this->props($bot, $driver, $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name()));
+    }
 
+    public function forThread(Bot $bot, string $thread, ?string $connection = null): ChatProps
+    {
+        $driver = $this->registrar->webConnection($bot->name(), $connection);
+
+        $chat = $driver->thread($this->owner($bot, $driver), $thread, $bot->name());
+
+        abort_unless($this->exists($chat), 404);
+
+        return $this->props($bot, $driver, $chat);
+    }
+
+    protected function props(Bot $bot, WebDriver $driver, Thread $thread): ChatProps
+    {
         if (! $this->rendersWithInertia()) {
             return new ChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
         }
 
         return new InertiaChatProps($bot, $driver, $thread, $this->snapshots, $this->transcript);
+    }
+
+    protected function owner(Bot $bot, WebDriver $driver): string
+    {
+        return $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
+    }
+
+    protected function exists(Thread $thread): bool
+    {
+        return $this->conversations->messages($thread, 1)->isNotEmpty() || $this->conversations->agentConversation($thread) !== null;
     }
 
     protected function rendersWithInertia(): bool
