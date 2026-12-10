@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Laravel\Converse\Drivers\Web;
 
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Inertia\ProvidesInertiaProperty;
 use Laravel\Converse\AgentBot;
@@ -13,10 +15,14 @@ use Laravel\Converse\Bot;
 use Laravel\Converse\BotRegistrar;
 use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Contracts\RunStore;
+use Laravel\Converse\Models\Thread as ThreadModel;
+use Laravel\Converse\Storage\Concerns\InteractsWithThreadRows;
 use Laravel\Converse\Thread;
 
 class WebChat
 {
+    use InteractsWithThreadRows;
+
     public function __construct(
         protected BotRegistrar $registrar,
         protected ConversationStore $conversations,
@@ -44,6 +50,21 @@ class WebChat
         abort_unless($this->exists($chat), 404);
 
         return $this->props($bot, $driver, $chat);
+    }
+
+    /**
+     * @return LazyCollection<int, Thread>
+     */
+    public function threads(Bot $bot, ?string $connection = null): LazyCollection
+    {
+        $driver = $this->registrar->webConnection($bot->name(), $connection);
+
+        return $this->channelQuery($driver->thread($this->owner($bot, $driver), null, $bot->name()))
+            ->where(fn (Builder $query): Builder => $query->whereNotNull('agent_conversation_id')->orHas('messages'))
+            ->latest('updated_at')
+            ->latest('id')
+            ->cursor()
+            ->map(fn (ThreadModel $thread): Thread => $thread->toThread());
     }
 
     protected function props(Bot $bot, WebDriver $driver, Thread $thread): ChatProps

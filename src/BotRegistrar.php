@@ -11,6 +11,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Converse\Accounts\AccountLinker;
@@ -179,6 +180,14 @@ class BotRegistrar
         $chat = Container::getInstance()->make(WebChat::class);
 
         return $thread === null ? $chat->for($this->get($bot), $new, $connection) : $chat->forThread($this->get($bot), $thread, $connection);
+    }
+
+    /**
+     * @return LazyCollection<int, Thread>
+     */
+    public function chats(string $bot, ?string $connection = null): LazyCollection
+    {
+        return Container::getInstance()->make(WebChat::class)->threads($this->get($bot), $connection);
     }
 
     public function has(string $name): bool
