@@ -41,15 +41,15 @@ class WebChat
         return $this->props($bot, $driver, $driver->thread($owner, $this->threadId($bot, $driver, $owner, $new), $bot->name()));
     }
 
-    public function forThread(Bot $bot, string $thread, ?string $connection = null): ChatProps
+    public function forThread(Bot $bot, string $threadId, ?string $connection = null): ChatProps
     {
         $driver = $this->registrar->webConnection($bot->name(), $connection);
 
-        $chat = $driver->thread($this->owner($bot, $driver), $thread, $bot->name());
+        $thread = $driver->thread($this->owner($bot, $driver), $threadId, $bot->name());
 
-        abort_unless($this->exists($chat), 404);
+        abort_unless($this->hasHistory($thread), 404);
 
-        return $this->props($bot, $driver, $chat);
+        return $this->props($bot, $driver, $thread);
     }
 
     /**
@@ -81,7 +81,7 @@ class WebChat
         return $driver->owner($this->request, $this->registrar->webUser($this->request, $driver), $bot) ?? throw new AuthenticationException;
     }
 
-    protected function exists(Thread $thread): bool
+    protected function hasHistory(Thread $thread): bool
     {
         return $this->conversations->messages($thread, 1)->isNotEmpty() || $this->conversations->agentConversation($thread) !== null;
     }

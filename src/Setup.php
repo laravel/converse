@@ -92,7 +92,7 @@ class Setup
         $content = [];
 
         if ($this->written !== []) {
-            $content[] = 'Saved '.$this->names($this->written)." to [{$this->environmentPath()}].";
+            $content[] = 'Saved '.$this->names($this->written)." to [{$this->environmentPath()}]. Restart running queue workers to load them.";
         }
 
         if ($next !== null) {

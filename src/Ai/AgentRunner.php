@@ -162,8 +162,8 @@ class AgentRunner
 
         if (! $continuation instanceof ApprovalContinuation) {
             $this->notify($thread, $this->conversations->pendingApproval($thread) === $token
-                ? 'Only the person who asked can answer this approval request.'
-                : 'This approval request is invalid or has expired.');
+                ? __('Only the person who asked can answer this approval request.')
+                : __('This approval request is invalid or has expired.'));
 
             return;
         }
@@ -363,7 +363,7 @@ class AgentRunner
             return;
         }
 
-        $thread->send(static::REJECTED);
+        $thread->send(__(static::REJECTED));
     }
 
     protected function requestApproval(Message $message, Thread $thread, ?StreamedAgentResponse $response): bool
@@ -407,7 +407,7 @@ class AgentRunner
         try {
             $card = $thread->requestApproval($approval);
         } catch (InvalidCardException) {
-            $thread->send(static::TOO_LARGE);
+            $thread->send(__(static::TOO_LARGE));
 
             return false;
         }

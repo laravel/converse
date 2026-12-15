@@ -1,0 +1,28 @@
+{
+    "type": "message",
+    "id": "1700000000001",
+    "timestamp": "2023-11-14T22:13:20.000Z",
+    "serviceUrl": "https://smba.trafficmanager.net/amer/",
+    "channelId": "msteams",
+    "from": {
+        "id": "29:1user-id",
+        "name": "Jane Doe",
+        "aadObjectId": "00000000-0000-0000-0000-00000000000a"
+    },
+    "conversation": {
+        "conversationType": "personal",
+        "tenantId": "tenant-1",
+        "id": "a:1personal-conversation"
+    },
+    "recipient": {
+        "id": "28:bot-app-id",
+        "name": "Converse"
+    },
+    "textFormat": "plain",
+    "text": "Hello there",
+    "channelData": {
+        "tenant": {
+            "id": "tenant-1"
+        }
+    }
+}

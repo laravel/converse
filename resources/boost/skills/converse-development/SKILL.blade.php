@@ -1,7 +1,7 @@
 ---
 name: converse-development
 description: >-
-  Laravel Converse chat bots on Slack, Telegram, GitHub, and the server side of the web chat. Use when work touches `routes/bot.php`, the `Converse` facade, a `Laravel\Converse` class, `config/converse.php`, or a `converse:*` or `make:bot` command, or when a Converse bot ignores messages, replies twice, or fails webhook verification.
+  Laravel Converse chat bots on Slack, Telegram, GitHub, Microsoft Teams, and the server side of the web chat. Use when work touches `routes/bot.php`, the `Converse` facade, a `Laravel\Converse` class, `config/converse.php`, or a `converse:*` or `make:bot` command, or when a Converse bot ignores messages, replies twice, or fails webhook verification.
 @if ($assist->hasPackage('@laravel/converse-vue'))
   Also use when a Vue page renders a `Converse::chat()` payload or imports from `@laravel/converse-vue`.
 @endif
@@ -17,7 +17,7 @@ metadata:
 
 # Converse development
 
-Laravel Converse runs one bot across Slack, Telegram, GitHub, and the application's own web pages. Either a Laravel AI SDK agent or a handler class answers each bot. Converse owns the webhooks, threads, message formats, and queued turns. A turn is one run of the bot over the new messages in a thread, and Converse runs one turn per thread at a time.
+Laravel Converse runs one bot across Slack, Telegram, GitHub, Microsoft Teams, and the application's own web pages. Either a Laravel AI SDK agent or a handler class answers each bot. Converse owns the webhooks, threads, message formats, and queued turns. A turn is one run of the bot over the new messages in a thread, and Converse runs one turn per thread at a time.
 
 ## Find a feature's documentation
 
@@ -120,7 +120,7 @@ Read `references/chat-page.md` before you change a chat page or a client of the 
 ## Keep delivery working
 
 - Webhooks and web turns run on the queue, so a deployed bot answers only while a queue worker runs. When a bot ignores messages, check the worker first.
-- Converse answers a platform's webhook with `404` until the bot is registered on that connection. Register the bot before you configure Slack, Telegram, or GitHub.
+- Converse answers a platform's webhook with `404` until the bot is registered on that connection. Register the bot before you configure Slack, Telegram, GitHub, or Microsoft Teams.
 - Keep `CONVERSE_TURN_TIMEOUT`, which also limits web turns unless a `web` connection sets its own `run_timeout`, below the queue connection's `retry_after`.
 - Use a cache store with atomic locks, shared by every server that runs a worker.
 - Converse limits each web user to 10 turns a minute with each bot through the `converse-send` rate limiter, guests on one IP to 30 a minute together, and each user to 3 running turns through the `web` connection's `concurrent_turns` option. Change those limits instead of adding `throttle` to the `web` connection's `middleware`, which would also limit streams and cancels.

@@ -7,6 +7,7 @@ namespace Laravel\Converse;
 use Illuminate\Support\MultipleInstanceManager;
 use Laravel\Converse\Drivers\Github\GithubDriver;
 use Laravel\Converse\Drivers\Slack\SlackDriver;
+use Laravel\Converse\Drivers\Teams\TeamsDriver;
 use Laravel\Converse\Drivers\Telegram\TelegramDriver;
 use Laravel\Converse\Drivers\Terminal\TerminalDriver;
 use Laravel\Converse\Drivers\Web\WebDriver;
@@ -123,6 +124,14 @@ class ConverseManager extends MultipleInstanceManager
     protected function createSlackDriver(array $config): SlackDriver
     {
         return new SlackDriver($config);
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    protected function createTeamsDriver(array $config): TeamsDriver
+    {
+        return new TeamsDriver($config);
     }
 
     /**

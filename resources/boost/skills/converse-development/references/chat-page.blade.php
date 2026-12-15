@@ -18,7 +18,7 @@ This reference ships with the installed Converse release. Every prop, slot value
 - Read chat state outside the template → `useChat(() => props.chat, options)`, with `useChatComposer` and `useTranscriptScroll` wired by hand
 - Load older messages as the user scrolls up → Inertia's `<InfiniteScroll v-bind="infiniteScrollProps">` around the messages
 - Start a new conversation → Inertia's `<Form>`, which posts to the server's new-thread route and resets `chat.messages`
-- Open a past conversation from a link → `Converse::chat($bot, thread: $threadId)`, which answers `404` for a thread the user does not own
+- Open a past conversation from a link → a `{thread}` route parameter constrained to `WebDriver::ID_PATTERN` and passed to `Converse::chat($bot, thread: $thread)`, which answers `404` for a thread the user does not own and opens the latest thread when `$thread` is `null`
 - List the user's past conversations → `Converse::chats($bot)`, newest activity first, each linking by `id()`
 - Show turns sent from another tab or device → `sync()` through a template ref on `<Chat>`, such as from an Echo listener
 
@@ -66,6 +66,7 @@ defineProps<{ chat: ChatPayload }>();
 - Place only the messages inside `<InfiniteScroll>`. Without Inertia, `infiniteScrollProps` is `null`.
 - Attach files with `composer.addFiles()`. Put `:accept="composer.accept"` on the file input, clear its `value` after each pick so the same file may be picked again, and show `composer.rejectedFiles`, which lists each file the upload limits rejected with its `reason`. A paste that carries files should call `preventDefault()`, or a copied file's name lands in the draft as text.
 - Start a new conversation with Inertia's `<Form>` and `reset: ['chat.messages']`. A `<Link>` cannot reset the paged transcript, so the new thread would show the previous thread's older messages.
+- Switch to a past conversation with `router.visit(url, { reset: ['chat.messages'] })`, for the same reason.
 - The component is SSR safe. Keep `window` access and thread reads in `onMounted` or later.
 - To link a local Converse checkout, link both `@laravel/converse-vue` and `@laravel/converse`. Then add `resolve: { dedupe: ['vue'] }` to `vite.config.ts`.
 
@@ -99,7 +100,7 @@ This reference ships with the installed Converse release. Every prop, render pro
 - Read chat state outside the render prop → `useChat(chat, options)` at the top of a component, with `useChatComposer` and `useTranscriptScroll` wired by hand
 - Load older messages as the user scrolls up → Inertia's `<InfiniteScroll {...infiniteScrollProps}>` around the messages
 - Start a new conversation → Inertia's `<Form>`, which posts to the server's new-thread route and resets `chat.messages`
-- Open a past conversation from a link → `Converse::chat($bot, thread: $threadId)`, which answers `404` for a thread the user does not own
+- Open a past conversation from a link → a `{thread}` route parameter constrained to `WebDriver::ID_PATTERN` and passed to `Converse::chat($bot, thread: $thread)`, which answers `404` for a thread the user does not own and opens the latest thread when `$thread` is `null`
 - List the user's past conversations → `Converse::chats($bot)`, newest activity first, each linking by `id()`
 - Show turns sent from another tab or device → `sync()` through a `ref` on `<Chat>`, such as from an Echo listener
 
@@ -160,6 +161,7 @@ export default function ChatPage({ chat }: { chat: ChatPayload }) {
 - Place only the messages inside `<InfiniteScroll>`. Without Inertia, `infiniteScrollProps` is `null`.
 - Attach files with `composer.addFiles()`. Put `accept={composer.accept}` on the file input, clear its `value` after each pick so the same file may be picked again, and show `composer.rejectedFiles`, which lists each file the upload limits rejected with its `reason`. A paste that carries files should call `event.preventDefault()`, or a copied file's name lands in the draft as text.
 - Start a new conversation with Inertia's `<Form>` and `reset: ['chat.messages']`. A `<Link>` cannot reset the paged transcript, so the new thread would show the previous thread's older messages.
+- Switch to a past conversation with `router.visit(url, { reset: ['chat.messages'] })`, for the same reason.
 - The component is SSR safe. Keep `window` access and thread reads in effects.
 - When the component unmounts, remove any interval or listener that calls `sync()`.
 - To link a local Converse checkout, link both `@laravel/converse-react` and `@laravel/converse`. Then add `resolve: { dedupe: ['react', 'react-dom'] }` to `vite.config.ts`. Last, in `tsconfig.json` `paths`, point `react` and `react/*` at the application's `node_modules/@types/react`.
@@ -184,7 +186,7 @@ No Converse frontend package is installed. A client reaches a bot's `web` connec
 - `GET /converse/{bot}/web/{thread}/stream` streams the turn's events from `offset` as server-sent events.
 - `POST /converse/{bot}/web/{thread}/runs/{run}/cancel` cancels a running turn.
 - `Converse::chat($bot)` returns the payload a page renders, with the thread's newest messages and these URLs.
-- `Converse::chat($bot, thread: $threadId)` opens one of the user's past threads, and answers `404` for any other.
+- `Converse::chat($bot, thread: $thread)` opens one of the user's past threads, and answers `404` for any other. Take `$thread` from a route parameter constrained to `WebDriver::ID_PATTERN`.
 - `Converse::chats($bot)` lists the user's threads, newest activity first.
 
 For a Vue or React page, install `@laravel/converse-vue` or `@laravel/converse-react`, then run `php artisan boost:update`.

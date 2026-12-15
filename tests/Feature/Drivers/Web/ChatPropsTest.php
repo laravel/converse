@@ -16,6 +16,7 @@ use Laravel\Converse\Drivers\Web\ChatProps;
 use Laravel\Converse\Drivers\Web\InertiaChatProps;
 use Laravel\Converse\Drivers\Web\WebChat;
 use Laravel\Converse\Drivers\Web\WebDriver;
+use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Tests\Fixtures\BasicConversationStore;
@@ -256,13 +257,43 @@ it('opens an older agent thread by its id', function (): void {
         ->and(collect($chat->toArray()['messages'])->pluck('content')->all())->toBe(['first', 'Re: first']);
 });
 
-it("refuses to open another user's thread", function (): void {
-    postWebTurn('first', 'helper');
+it("refuses to open another user's thread", function (string $bot): void {
+    postWebTurn('first', $bot);
 
     $this->actingAs(new GenericUser(['id' => 8]));
 
-    Converse::chat('helper', thread: 'thread-1');
-})->throws(NotFoundHttpException::class);
+    Converse::chat($bot, thread: 'thread-1');
+})->with(['helper', 'support'])->throws(NotFoundHttpException::class);
+
+it("opens a guest's thread only for the session that started it", function (): void {
+    config()->set('converse.connections.web.guests', true);
+
+    $this->app['auth']->forgetGuards();
+    $this->app['request']->setLaravelSession($this->app['session.store']);
+
+    $this->withSession(['converse.session' => 'visitor-a']);
+
+    postWebTurn('first', 'helper')->assertAccepted();
+
+    expect(Converse::chat('helper', thread: 'thread-1')->threadId())->toBe('thread-1');
+
+    $this->withSession(['converse.session' => 'visitor-b']);
+
+    expect(fn (): ChatProps => Converse::chat('helper', thread: 'thread-1'))->toThrow(NotFoundHttpException::class);
+});
+
+it('opens a thread on the named web connection only', function (): void {
+    config()->set('converse.connections.admin', ['driver' => 'web', 'middleware' => ['web']]);
+
+    reregisterWebRoutes();
+
+    Converse::bot('helper', DirectMessageHandler::class)->connection('web', 'admin');
+
+    $this->postJson('/converse/helper/admin', webTurnPayload('first'))->assertAccepted();
+
+    expect(Converse::chat('helper', connection: 'admin', thread: 'thread-1')->threadId())->toBe('thread-1')
+        ->and(fn (): ChatProps => Converse::chat('helper', thread: 'thread-1'))->toThrow(NotFoundHttpException::class);
+});
 
 it('refuses to open a thread that does not exist', function (): void {
     Converse::chat('helper', thread: 'thread-1');
@@ -300,7 +331,7 @@ it("lists only the user's own threads of the bot", function (): void {
 
 it('refuses to open a new thread and an existing thread at once', function (): void {
     Converse::chat('helper', new: true, thread: 'thread-1');
-})->throws(InvalidArgumentException::class);
+})->throws(ConverseException::class, 'A chat may not open a new thread and an existing thread at once.');
 
 it('hands a new conversation an empty first page', function (): void {
     seedHandlerTurns(3);

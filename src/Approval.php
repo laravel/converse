@@ -50,7 +50,7 @@ class Approval implements Arrayable, JsonSerializable
 
     public function summary(): string
     {
-        return 'Approval required';
+        return __('Approval required');
     }
 
     /**
@@ -71,9 +71,9 @@ class Approval implements Arrayable, JsonSerializable
         $approved = array_filter($decisions);
 
         return match (count($approved)) {
-            count($decisions) => 'Approved tool request',
-            0 => 'Rejected tool request',
-            default => 'Resolved tool request',
+            count($decisions) => __('Approved tool request'),
+            0 => __('Rejected tool request'),
+            default => __('Resolved tool request'),
         };
     }
 

@@ -23,7 +23,7 @@
 
 This package provides the Vue components for the web chat of [Laravel Converse](https://github.com/laravel/converse).
 
-**To add a chat to your application, follow the [web chat documentation](https://github.com/laravel/converse#web-chat).** It covers the server side, the `<Chat>` component, streaming, approvals, errors, and paging older messages.
+**To add a chat to your application, follow the [web chat documentation](https://laravel.com/php/docs/converse#web-chat).** It covers the server side, the `<Chat>` component, streaming, approvals, errors, and paging older messages.
 
 This README documents the lower-level API that the `<Chat>` component is built on, for building your own chat component using the `useChat` composable.
 
@@ -122,7 +122,7 @@ Each message's `content` property holds the answer as one string. The `parts` pr
 </template>
 ```
 
-A part is added when its content arrives, so a message that is still thinking has none at all. The [Laravel Converse documentation](https://github.com/laravel/converse#rendering-the-chat) covers the `isAwaitingContent`, `isAwaitingNextPart`, and `renderStreamingMarkdown` helpers. The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
+A part is added when its content arrives, so a message that is still thinking has none at all. The [Laravel Converse documentation](https://laravel.com/php/docs/converse#rendering-the-chat) covers the `isAwaitingContent`, `isAwaitingNextPart`, and `renderStreamingMarkdown` helpers. The `reasoning` and `citations` properties remain on the message as flattened conveniences, but they do not express ordering.
 
 Each message also carries its `status`, the `error` of a turn that failed, the `provider` and `model` that answered, its token `usage`, and `createdAt`. Besides the parts above, a part may be a `file` or a `data-*` extension part. A provider's own tools, such as web search, arrive as `data-provider-tool` parts, so you may show the search next to the answer it informed.
 
@@ -130,7 +130,7 @@ A message sent from the browser is rendered immediately. Once the server stores 
 
 ## Sending
 
-The [Laravel Converse documentation](https://github.com/laravel/converse#sending-messages-from-the-browser) covers the `send` and `cancel` methods and the `queue` modes. Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
+The [Laravel Converse documentation](https://laravel.com/php/docs/converse#sending-messages-from-the-browser) covers the `send` and `cancel` methods and the `queue` modes. Per-page settings, such as a persona or a model, belong in the server route that renders `Converse::chat`, since a turn carries nothing but the message.
 
 The `queue` mode also applies to a message the server refuses because another tab's run holds the thread. Depending on the mode, the chat sends the message once that run finishes, drops it, or stops that run first and then sends it. A dropped message returns to the composer's draft, so it is never lost silently.
 
@@ -232,7 +232,7 @@ type ChatProps = {
 };
 ```
 
-The `hasPrevious` and `loadPrevious` props are passed straight through to the slot, for a page driving pagination itself rather than nesting `<InfiniteScroll>`. The `anchorPrompts` and `anchorOffset` props are covered in the [Laravel Converse documentation](https://github.com/laravel/converse#scrolling-the-transcript).
+The `hasPrevious` and `loadPrevious` props are passed straight through to the slot, for a page driving pagination itself rather than nesting `<InfiniteScroll>`. The `anchorPrompts` and `anchorOffset` props are covered in the [Laravel Converse documentation](https://laravel.com/php/docs/converse#scrolling-the-transcript).
 
 A template ref on `<Chat>` receives the same values as the slot, already unwrapped, so you may use them from your script.
 

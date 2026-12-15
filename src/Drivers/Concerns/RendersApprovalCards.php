@@ -45,8 +45,8 @@ trait RendersApprovalCards
         $children = $this->approvalDetails($approval);
 
         $children[] = Actions::make(
-            Button::make(Approval::APPROVE_ACTION)->withLabel('Approve')->withValue($approval->token())->primary(),
-            Button::make(Approval::REJECT_ACTION)->withLabel('Reject')->withValue($approval->token())->danger(),
+            Button::make(Approval::APPROVE_ACTION)->withLabel(__('Approve'))->withValue($approval->token())->primary(),
+            Button::make(Approval::REJECT_ACTION)->withLabel(__('Reject'))->withValue($approval->token())->danger(),
         );
 
         return Card::make($approval->summary())->withChildren(...$children);
@@ -65,11 +65,11 @@ trait RendersApprovalCards
      */
     protected function approvalToolDetails(ApprovalTool $tool): array
     {
-        $fields = [Field::make('Tool', $tool->name())];
+        $fields = [Field::make(__('Tool'), $tool->name())];
         $blocks = [];
 
         if ($tool->reason() !== null && $tool->reason() !== '') {
-            $fields[] = Field::make('Reason', $tool->reason());
+            $fields[] = Field::make(__('Reason'), $tool->reason());
         }
 
         foreach ($tool->arguments() as $name => $value) {

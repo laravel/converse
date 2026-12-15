@@ -11,7 +11,7 @@
 
 The framework-free core of the [Laravel Converse](https://github.com/laravel/converse) web chat. It holds the transcript, the composer draft and the transport, and is what the Vue and React packages are built on. You won't usually install it yourself:
 
-- [Laravel Converse](https://github.com/laravel/converse#web-chat): the server side, `converse:install`, and the `Converse::chat()` payload
+- [Laravel Converse](https://laravel.com/php/docs/converse#web-chat): the server side, `converse:install`, and the `Converse::chat()` payload
 - [@laravel/converse-vue](https://github.com/laravel/converse/tree/1.x/packages/vue#readme): the `<Chat>` component and the `useChat` composable
 - [@laravel/converse-react](https://github.com/laravel/converse/tree/1.x/packages/react#readme): the `<Chat>` component and the `useChat` hook
 
