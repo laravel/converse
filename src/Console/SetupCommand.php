@@ -116,6 +116,7 @@ class SetupCommand extends Command
         return match ($platform) {
             'github' => 'GitHub',
             'teams' => 'Microsoft Teams',
+            'whatsapp' => 'WhatsApp',
             default => ucfirst($platform),
         };
     }
