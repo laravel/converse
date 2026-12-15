@@ -58,7 +58,7 @@ it('runs an agent turn into the log and completes the run', function (): void {
 
     $turn = webAgentTurn(new PersistentMemoryAgent);
 
-    expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Completed)
+    expect($this->runner->run($turn, 'run-1', 30))->toBe(RunStatus::Completed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Completed)
         ->and(threadEventTypes()[0])->toBe('RUN_STARTED')
         ->and(threadEventTypes())->toContain('TEXT_MESSAGE_CONTENT')
@@ -70,7 +70,7 @@ it('ends a turn that throws midway with a masked error and fails the run', funct
 
     $turn = webAgentTurn(new ThrowingAgent);
 
-    expect($this->runner->run($turn, 'run-1', 30, 30))->toBe(RunStatus::Failed)
+    expect($this->runner->run($turn, 'run-1', 30))->toBe(RunStatus::Failed)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Failed)
         ->and(collect(threadEventTypes())->last())->toBe('RUN_ERROR')
         ->and(threadEventTypes())->toContain('TEXT_MESSAGE_CONTENT')
@@ -82,7 +82,7 @@ it('ends a turn that throws midway with a masked error and fails the run', funct
 it('starts the run before the error when a turn throws before writing anything', function (): void {
     Exceptions::fake();
 
-    $status = $this->runner->run(turnThatRuns(fn (): never => throw new RuntimeException('Nope.')), 'run-1', 30, 30);
+    $status = $this->runner->run(turnThatRuns(fn (): never => throw new RuntimeException('Nope.')), 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(threadEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
@@ -94,7 +94,7 @@ it('adds no second error when the turn already ended the run', function (): void
         $events->write(['type' => 'RUN_ERROR', 'message' => 'The provider failed.']);
 
         throw new StreamErrorException;
-    }), 'run-1', 30, 30);
+    }), 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(threadEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
@@ -103,7 +103,7 @@ it('adds no second error when the turn already ended the run', function (): void
 it('does not report a provider error, which already reached the user', function (): void {
     Exceptions::fake();
 
-    $this->runner->run(turnThatRuns(fn (): never => throw new StreamErrorException), 'run-1', 30, 30);
+    $this->runner->run(turnThatRuns(fn (): never => throw new StreamErrorException), 'run-1', 30);
 
     Exceptions::assertNothingReported();
 });
@@ -113,7 +113,7 @@ it('leaves a run alone when something else ended it', function (): void {
         $this->runs->finish('run-1', RunStatus::Cancelled);
 
         $events->write(['type' => 'RUN_STARTED']);
-    }), 'run-1', 30, 30);
+    }), 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Cancelled)
         ->and(threadEventTypes())->toBeEmpty();
@@ -126,7 +126,7 @@ it('ends a turn that runs past its timeout with an error', function (): void {
         $this->travel(31)->seconds();
 
         $events->write(['type' => 'TEXT_MESSAGE_START', 'messageId' => 'a1', 'role' => 'assistant']);
-    }), 'run-1', 30, 30);
+    }), 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and(threadEventTypes())->toBe(['RUN_STARTED', 'RUN_ERROR']);
@@ -139,14 +139,16 @@ it('stays quiet when the run ends while it writes the error', function (): void 
         $this->runs->finish('run-1', RunStatus::Cancelled);
 
         throw new RuntimeException('Nope.');
-    }), 'run-1', 30, 30);
+    }), 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Cancelled)
         ->and($this->runs->status('run-1'))->toBe(RunStatus::Cancelled);
 });
 
 it('batches deltas and writes every other event at once', function (): void {
-    $events = new RunEventWriter($this->runs, 'run-1', 30);
+    $this->freezeTime();
+
+    $events = new RunEventWriter($this->runs, 'run-1');
 
     $events->write(['type' => 'RUN_STARTED']);
     expect(ThreadEvent::query()->count())->toBe(1);
@@ -163,7 +165,9 @@ it('batches deltas and writes every other event at once', function (): void {
 });
 
 it('writes a batch once it holds enough deltas, bytes or time', function (string $limit): void {
-    $events = new RunEventWriter($this->runs, 'run-1', 30);
+    $this->freezeTime();
+
+    $events = new RunEventWriter($this->runs, 'run-1');
 
     match ($limit) {
         'events' => collect(range(1, 32))->each(fn () => $events->write(['type' => 'TOOL_CALL_ARGS', 'delta' => 'x'])),
@@ -172,7 +176,7 @@ it('writes a batch once it holds enough deltas, bytes or time', function (string
     };
 
     if ($limit === 'time') {
-        $this->travel(8)->seconds();
+        $this->travel(150)->milliseconds();
 
         $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'b']);
     }
@@ -180,14 +184,40 @@ it('writes a batch once it holds enough deltas, bytes or time', function (string
     expect(ThreadEvent::query()->count())->toBeGreaterThan(0);
 })->with(['events', 'bytes', 'time']);
 
-it('lets a batch wait without limit when there is no idle window', function (): void {
-    $events = new RunEventWriter($this->runs, 'run-1', 0);
+it('writes each delta of a slow provider without waiting for a full batch', function (): void {
+    $this->freezeTime();
+
+    $events = new RunEventWriter($this->runs, 'run-1');
 
     $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'a']);
-    $this->travel(1)->hour();
-    $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'b']);
+    expect(ThreadEvent::query()->count())->toBe(0);
+
+    collect(range(1, 3))->each(function () use ($events): void {
+        $this->travel(200)->milliseconds();
+
+        $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'b']);
+    });
+
+    expect(ThreadEvent::query()->count())->toBe(4);
+});
+
+it('keeps batching deltas written within the age window', function (): void {
+    $this->freezeTime();
+
+    $events = new RunEventWriter($this->runs, 'run-1');
+
+    collect(range(1, 5))->each(function () use ($events): void {
+        $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'a']);
+
+        $this->travel(20)->milliseconds();
+    });
 
     expect(ThreadEvent::query()->count())->toBe(0);
+
+    $this->travel(50)->milliseconds();
+    $events->write(['type' => 'TEXT_MESSAGE_CONTENT', 'delta' => 'b']);
+
+    expect(ThreadEvent::query()->count())->toBe(6);
 });
 
 class ThrowingAgent extends PersistentMemoryAgent
@@ -215,7 +245,7 @@ it('does not run a turn whose run already finished', function (): void {
 
     $status = $this->runner->run(turnThatRuns(function () use (&$ran): void {
         $ran = true;
-    }), 'run-1', 30, 30);
+    }), 'run-1', 30);
 
     expect($status)->toBe(RunStatus::Failed)
         ->and($ran)->toBeFalse()

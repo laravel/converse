@@ -57,7 +57,7 @@ class RunWebTurn implements ShouldQueue
 
         $options = $registrar->webConnection($this->bot(), $this->thread->connection())->options();
 
-        $turns->run($turn, $this->runId, $options->expirySeconds(), $options->idleTimeoutSeconds());
+        $turns->run($turn, $this->runId, $options->expirySeconds());
     }
 
     public function failed(?Throwable $exception = null): void
