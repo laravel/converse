@@ -590,12 +590,12 @@ class SlackDriver extends Driver implements ProvidesSetup, ReceivesWebhooks, Sup
         }
 
         $status ??= ThreadStatus::Thinking;
+        $status = $status instanceof ThreadStatus ? $status->value : $status;
 
-        $this->api('assistant.threads.setStatus', [
+        $this->api('agents.sessions.setStatus', [
             'channel_id' => $thread->channel()->id(),
             'thread_ts' => $thread->id(),
-            'status' => $status instanceof ThreadStatus ? $status->value : $status,
-            ...is_string($status) ? ['loading_messages' => [$status]] : [],
+            'status' => $status === '' ? 'active' : 'processing',
         ]);
     }
 

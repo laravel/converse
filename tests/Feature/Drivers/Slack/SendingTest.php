@@ -141,38 +141,38 @@ it('deletes messages and removes Slack reactions', function (): void {
         && $request['name'] === 'tada');
 });
 
-it('sets an assistant status while typing in a thread', function (): void {
+it('sets the agent session to processing while typing in a thread', function (ThreadStatus|string|null $status): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'));
+    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'), $status);
 
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'agents.sessions.setStatus')
         && $request['channel_id'] === 'C123'
         && $request['thread_ts'] === '1700.0'
-        && $request['status'] === 'is thinking...'
+        && $request['status'] === 'processing'
         && ! isset($request['loading_messages']));
-});
+})->with([
+    'default' => [null],
+    'thinking' => [ThreadStatus::Thinking],
+    'custom' => ['Running get_weather...'],
+]);
 
-it('sends a custom assistant status as a loading message', function (): void {
+it('sets the agent session to active when clearing the status', function (ThreadStatus|string $status): void {
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
 
-    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'), 'Running get_weather...');
+    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'), $status);
 
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
-        && $request['status'] === 'Running get_weather...'
-        && $request['loading_messages'] === ['Running get_weather...']);
-});
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'agents.sessions.setStatus')
+        && $request['channel_id'] === 'C123'
+        && $request['thread_ts'] === '1700.0'
+        && $request['status'] === 'active'
+        && ! isset($request['loading_messages']));
+})->with([
+    'idle' => [ThreadStatus::Idle],
+    'empty' => [''],
+]);
 
-it('clears the assistant status with an empty status', function (): void {
-    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
-
-    $this->driver->updateStatus(new Thread('slack', 'C123', '1700.0'), status: ThreadStatus::Idle);
-
-    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'assistant.threads.setStatus')
-        && $request['status'] === '');
-});
-
-it('does not set an assistant status without a thread', function (): void {
+it('does not set an agent session status without a thread', function (): void {
     Http::fake();
 
     $this->driver->updateStatus(new Thread('slack', 'C123'));
