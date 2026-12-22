@@ -73,6 +73,13 @@ it('renders tables as a native table preceded by the caption', function (): void
         ->and($blocks[2]['rows'][1][0])->toBe(['type' => 'raw_text', 'text' => 'Alice']);
 });
 
+it('rejects a table caption beyond the Slack section limit after formatting', function (string $caption): void {
+    BlockKitRenderer::render(Card::make('Orders')->withChildren(Table::make()->withHeaders(['ID'])->withCaption($caption)));
+})->with([
+    'bold formatting' => str_repeat('a', 2999),
+    'escaped characters' => str_repeat('&', 600),
+])->throws(InvalidCardException::class, 'exceeds the 3000 character limit');
+
 it('renders a table without rows as a native table of headers alone', function (): void {
     $card = Card::make('Payments')->withChildren(Table::make()->withHeaders(['Name', 'Status']));
 

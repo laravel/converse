@@ -198,10 +198,16 @@ class BlockKitRenderer implements ActionRenderer, CardRenderer
             throw new InvalidCardException('Slack card table exceeds the '.static::MAX_TABLE_LENGTH.' character limit.');
         }
 
+        $caption = $table->caption() === null ? null : '*'.static::mrkdwn($table->caption()).'*';
+
+        if ($caption !== null && Str::length($caption) > static::MAX_TEXT_LENGTH) {
+            throw new InvalidCardException('Slack card table caption exceeds the '.static::MAX_TEXT_LENGTH.' character limit.');
+        }
+
         $rows = $cells->map(fn (array $row): array => array_map(fn (string $value): array => ['type' => 'raw_text', 'text' => $value], $row))->all();
 
         return [
-            ...($table->caption() === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*'.static::mrkdwn($table->caption()).'*']]]),
+            ...($caption === null ? [] : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => $caption]]]),
             ['type' => 'table', 'rows' => $rows],
         ];
     }
