@@ -12,6 +12,9 @@ use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Promptable;
 use Laravel\Converse\Ai\Tools\AddReaction;
 use Laravel\Converse\Ai\Tools\SendMessage;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendContact;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendLocation;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendSticker;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Mcp\Client;
 use Laravel\Mcp\Client\Primitives\Tool;
@@ -41,6 +44,8 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
             'Pass several phrasings at once when a term is ambiguous, and narrow by package when you know it.',
             'Quote the relevant code samples and keep answers short enough for a chat message.',
             'Say plainly when the documentation does not cover something. Mention that /help lists the handler-driven demo commands.',
+            'On WhatsApp you may share a location pin, contact card, or sticker with the WhatsApp tools when that helps the user.',
+            'For stickers, only use assets you were given: Cuppy smile at https://raw.githubusercontent.com/WhatsApp/stickers/main/Android/app/src/main/assets/1/01_Cuppy_smile.webp. Do not invent sticker URLs.',
         ]);
     }
 
@@ -53,6 +58,9 @@ class KnowledgeAgent implements Agent, HasTools, RemembersConversations
             ...Converse::tools()->threadContext(),
             new SendMessage()->withoutApproval(),
             new AddReaction()->withoutApproval(),
+            new SendLocation()->withoutApproval(),
+            new SendContact()->withoutApproval(),
+            new SendSticker()->withoutApproval(),
         ];
     }
 

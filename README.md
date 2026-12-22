@@ -12,7 +12,7 @@
 
 ## Introduction
 
-Laravel Converse provides a unified API for building chat bots that communicate across Slack, Telegram, GitHub, Microsoft Teams, and your application's web pages, with first-class support for Laravel AI agents.
+Laravel Converse provides a unified API for building chat bots that communicate across Slack, Telegram, GitHub, Microsoft Teams, WhatsApp, and your application's web pages, with first-class support for Laravel AI agents.
 
 ## Official Documentation
 

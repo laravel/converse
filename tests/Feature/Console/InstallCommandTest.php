@@ -86,6 +86,7 @@ it('publishes Converse, registers an assistant agent on the web connection and s
                     // 'slack',
                     // 'telegram',
                     // 'teams',
+                    // 'whatsapp',
                 ]);
 
             PHP)
@@ -150,6 +151,7 @@ it('imports the bot into a routes file without imports', function (): void {
                 // 'slack',
                 // 'telegram',
                 // 'teams',
+                // 'whatsapp',
             ]);
 
         PHP);
@@ -461,7 +463,7 @@ it('registers the assistant agent without scaffolding the web chat when told to'
         ->and(File::glob(database_path('migrations/*_create_converse_web_tables.php')))->toBeEmpty()
         ->and(File::glob(database_path('migrations/*_create_agent_conversations_table.php')))->not->toBeEmpty()
         ->and(File::exists(app_path('Ai/Agents/Assistant.php')))->toBeTrue()
-        ->and(File::get(base_path('routes/bot.php')))->toEndWith("\nConverse::agent('assistant', Assistant::class)\n    ->connections([\n        // 'slack',\n        // 'telegram',\n        // 'teams',\n    ]);\n")
+        ->and(File::get(base_path('routes/bot.php')))->toEndWith("\nConverse::agent('assistant', Assistant::class)\n    ->connections([\n        // 'slack',\n        // 'telegram',\n        // 'teams',\n        // 'whatsapp',\n    ]);\n")
         ->and(File::exists(resource_path('js/pages/Chat.vue')))->toBeFalse()
         ->and(File::get(base_path('routes/web.php')))->not->toContain('Converse::chat');
 

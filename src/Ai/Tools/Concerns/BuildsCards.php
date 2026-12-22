@@ -70,7 +70,7 @@ trait BuildsCards
             'subtitle' => $schema->string()->nullable()->required(),
             'fallback' => $schema->string()->description('Plain text for notifications and surfaces that cannot render the card.')->nullable()->required(),
             'elements' => $schema->array()->items($element)->description('The card body, rendered top to bottom. Fill only the keys that belong to each element type and pass null for the rest.')->required(),
-            'raw' => $schema->string()->description('Optional JSON object of native payloads keyed by platform, e.g. {"slack": {"blocks": [...]}, "telegram": {"text": "..."}, "github": {"body": "..."}, "teams": {"type": "AdaptiveCard", ...}}. Each listed platform renders its payload instead of the portable elements.')->nullable()->required(),
+            'raw' => $schema->string()->description('Optional JSON object of native payloads keyed by platform, e.g. {"slack": {"blocks": [...]}, "telegram": {"text": "..."}, "github": {"body": "..."}, "teams": {"type": "AdaptiveCard", ...}, "whatsapp": {"type": "interactive", "interactive": {...}}}. Each listed platform renders its payload instead of the portable elements.')->nullable()->required(),
         ];
     }
 

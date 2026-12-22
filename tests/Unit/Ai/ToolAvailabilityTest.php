@@ -22,6 +22,9 @@ use Laravel\Converse\Ai\Tools\Slack\SendEphemeralMessage;
 use Laravel\Converse\Ai\Tools\Subscribe;
 use Laravel\Converse\Ai\Tools\Unsubscribe;
 use Laravel\Converse\Ai\Tools\UpdateStatus;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendContact;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendLocation;
+use Laravel\Converse\Ai\Tools\WhatsApp\SendSticker;
 use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Tests\Fixtures\BareReactingDriver;
@@ -123,6 +126,16 @@ it('registers the ephemeral message tool only where the driver can send one', fu
 
     expect(toolNamesOn('fake', fn (): Toolset => Toolset::from([SendEphemeralMessage::class]), user: new User('U1')))->toBe([SendEphemeralMessage::class])
         ->and(toolNamesOn('fake', fn (): Toolset => Toolset::from([SendEphemeralMessage::class]), user: User::anonymous()))->toBeEmpty();
+});
+
+it('registers WhatsApp message tools only on WhatsApp connections', function (): void {
+    bindConnection(new BareReactingDriver(['name' => 'bare']), 'bare');
+    bindConnection(new BareReactingDriver(['name' => 'whatsapp', 'driver' => 'whatsapp']), 'whatsapp');
+
+    $tools = [SendLocation::class, SendContact::class, SendSticker::class];
+
+    expect(toolNamesOn('bare', fn (): Toolset => Toolset::from($tools)))->toBeEmpty()
+        ->and(toolNamesOn('whatsapp', fn (): Toolset => Toolset::from($tools)))->toBe($tools);
 });
 
 it('hands the hook the thread by type and injects its other dependencies', function (): void {
