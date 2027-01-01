@@ -20,6 +20,8 @@ class RunEventWriter implements RunEvents
 
     protected const int MAX_BATCH_BYTES = 32768;
 
+    protected const int MAX_BATCH_AGE_MILLISECONDS = 150;
+
     /** @var list<array<string, mixed>> */
     protected array $batch = [];
 
@@ -32,7 +34,6 @@ class RunEventWriter implements RunEvents
     public function __construct(
         protected RunStore $runs,
         protected string $runId,
-        protected int $idleTimeoutSeconds,
     ) {}
 
     /**
@@ -99,8 +100,6 @@ class RunEventWriter implements RunEvents
 
     protected function batchReachedAgeLimitOnWrite(): bool
     {
-        $batchAgeInSeconds = (Date::now()->getPreciseTimestamp(3) - $this->batchStartedAt) / 1000;
-
-        return $this->idleTimeoutSeconds > 0 && $batchAgeInSeconds >= $this->idleTimeoutSeconds / 4;
+        return Date::now()->getPreciseTimestamp(3) - $this->batchStartedAt >= static::MAX_BATCH_AGE_MILLISECONDS;
     }
 }

@@ -23,13 +23,13 @@ class TurnRunner
         return $this->runs->appendPrompt($runId, $turn->promptMessageId(), $events);
     }
 
-    public function run(Turn $turn, string $runId, int $timeoutSeconds, int $idleTimeoutSeconds): RunStatus
+    public function run(Turn $turn, string $runId, int $timeoutSeconds): RunStatus
     {
         if (! $this->runs->start($runId, $timeoutSeconds)) {
             return RunStatus::Failed;
         }
 
-        $events = new RunEventWriter($this->runs, $runId, $idleTimeoutSeconds);
+        $events = new RunEventWriter($this->runs, $runId);
 
         try {
             $turn->run($events);

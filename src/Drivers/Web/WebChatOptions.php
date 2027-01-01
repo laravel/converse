@@ -75,11 +75,6 @@ class WebChatOptions
         return $this->runTimeoutSeconds;
     }
 
-    public function idleTimeoutSeconds(): int
-    {
-        return $this->idleTimeoutSeconds;
-    }
-
     public function streamIntervalMilliseconds(): int
     {
         return max(1, (int) round($this->streamIntervalSeconds * 1000));
